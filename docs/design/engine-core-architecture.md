@@ -141,6 +141,10 @@ verified-by: pending（待作者确认 Open Questions）
   `reload_script` 先装新版本，**失败则保留旧 ref**（`LuaEngine.cpp:783-878,936-981`）。
   失败尝试同时落观测到的文件状态——观察者只在文件状态再次变化时重试，
   已删除或持续损坏的文件不按心跳节拍重复报错刷屏。
+  脚本路径每次加载/重载都按「扫描树 → 用户根/默认根平铺回退」重新解析，
+  两个 reload 入口（按名 / all）重载前先重扫目录树：启动后新增的文件
+  （含子目录）不重启也能被 reload 发现；扫描树本身仍只在启动时建一次，
+  心跳不重扫（新增文件靠首次加载的平铺回退或手动 reload 接住）。
 - **频道配置数据驱动**：C++ 只硬编码 10 个机制频道（sys/new/news/wiz/chat/ad/noise/
   rumor/party/corps——`do_channel` 的按动词特判渲染与权限/分组机制依赖这些键）；
   f1-f4、answer 等**扩展频道属数据集内容**，由各数据集自带 `data/channel_config.lua`

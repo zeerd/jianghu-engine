@@ -45,6 +45,12 @@
  *                   mingjiao_db 把 on_mj_special 写成全局函数，35 处
  *                   mj_db.on_mj_special(...) 全取到 nil）。与模块自己的导出
  *                   面对账，不看"语料里有没有人定义过这个名字"。
+ *  10. 返回表形状   走 load_script 的脚本与 command/ 模块必须返回 table：
+ *                   顶层没有 return，或顶层 return 出的是字面量/function
+ *                   字面量，运行期分别报 "script must return a table" /
+ *                   "must return a module table"（数据集 pub_monster 缺 return
+ *                   一例；command/addcard 等 5 例返回 function）。块栈只判
+ *                   「在不在 function 体内」，函数体内的 return 不算。
  *
  *  第 3、4 道必须拿到"引擎到底绑了什么"才有判断依据，故本文件自持调用
  *  lua_bind_init()（幂等），不依赖调用方是否已初始化——历史上 check-lua 只跑
@@ -69,7 +75,11 @@
  *   6. 防线9 只跟踪字面量 require 直接绑定的局部：别名转发（local a = m）、
  *      经字段保存的 require、m.sub.fn() 的 fn、require "lit".field 无括号
  *      直链都追不到接收者，不判；模块导出面静态不可判（动态键 / 元表 /
- *      返回值不是表 / 分支返回）时整模块不报。
+ *      分支返回）时整模块不报——其中"整个模块没返回表"这一形态已由防线10
+ *      在受检范围内兜住。
+ *   7. 防线10 只认静态可判的形状：顶层 return 出的是调用、括号包裹或其它
+ *      表达式时无法确定类型，放行；顶层 return 藏在 if/else 分支里、而某些
+ *      分支不返回时，控制流可达性不在本道。
  */
 
 #include <windows.h>
@@ -2170,6 +2180,158 @@ void detect_module_field_calls(const std::vector<LexTok>& toks,
     }
 }
 
+// ======================== 防线 10：脚本必须返回 table ========================
+//
+// CLuaEngine::load_script 在 lua_pcall 之后用 lua_istable 判 chunk 返回值，
+// 非 table 即 LOG_ERROR "script must return a table" 并拒绝挂载——脚本的
+// create / hit_ob / do_talk 等字段全部取不到，表现为整块功能静默缺失。
+// command/ 模块同理：LuaHook.cpp 的分发器要求 type(mod)=="table"，否则
+// log_error "must return a module table" 且该命令永远解析不出来。
+// 两处都是运行期才暴露，静态只能在词法层判：
+//   1. chunk 顶层（不在任何 function 体内）必须出现过 return，否则返回 nil；
+//   2. 顶层 return 的首个表达式若是字面量或 function 字面量，恒非 table。
+// 调用、括号、其它表达式形态静态定不了类型，不判。
+//
+// 受检范围 = 路径里含类型目录组件的文件，与引擎侧口径一一对应：scan_dir 只
+// 注册 npc/item/skill/room/condition/data 六个目录，command/ 由 LuaHook.cpp
+// 的分发器取用。类型目录之外的文件（damage_msg.lua、quest/*.lua、测试夹具
+// 片段）不走这条契约，不在本道。
+//
+// 根脚本豁免：damage_msg.lua / data/constants.lua / data/hooks.lua /
+// data/prelude.lua 由 load_root_script、hook_run_script、prelude_run_script
+// 以 lua_pcall(L, 0, 0, 0) 加载，契约是"跑完即可"、不要求返回值。清单按
+// 文件名匹配（语料内四个名字各自唯一）；tests/unit/test_lua_checker.cpp 的
+// RootScriptExemption/ReconcileWithSource 反查 src/ 的加载点与本清单对账。
+
+bool has_script_contract(const std::string& rel_path)
+{
+    static const char* kScriptDirs[]
+        = {"npc", "item", "skill", "room", "condition", "data", "command"};
+    size_t start = 0;
+    while (start <= rel_path.size()) {
+        size_t end = rel_path.find('/', start);
+        if (end == std::string::npos) end = rel_path.size();
+        const std::string comp = rel_path.substr(start, end - start);
+        for (const char* d : kScriptDirs) {
+            if (comp == d) return true;
+        }
+        start = end + 1;
+    }
+    return false;
+}
+
+bool is_root_script(const std::string& rel_path)
+{
+    static const char* kRootScripts[] = {
+        "damage_msg.lua",  // GameInit.cpp：load_root_script
+        "constants.lua",   // LuaHook.cpp：hook_run_script
+        "hooks.lua",       // LuaHook.cpp：hook_run_script
+        "prelude.lua",     // LuaBind.cpp：prelude_run_script
+    };
+    const size_t slash = rel_path.find_last_of('/');
+    const std::string base
+        = (slash == std::string::npos) ? rel_path : rel_path.substr(slash + 1);
+    for (const char* name : kRootScripts) {
+        if (base == name) return true;
+    }
+    return false;
+}
+
+// 顶层 return 的首个表达式形状；返回 nullptr 表示"静态定不了，不判"。
+// 返回的字符串是违规原因（已排除一切可能是 table 的形态）。
+const char* top_return_not_table(const std::vector<LexTok>& toks, size_t k)
+{
+    if (k + 1 >= toks.size()) return "returns nothing (nil)";
+    const LexTok& v = toks[k + 1];
+    if (v.kind == LT_NUM) return "returns a number";
+    if (v.kind == LT_STR) return "returns a string";
+    if (v.kind == LT_OP && v.text == "{") return nullptr;  // table 构造器
+    if (v.kind == LT_NAME) return nullptr;  // 名字：多半是 local t = {} 的 t
+    if (v.kind != LT_KW) return nullptr;
+    if (v.text == "nil" || v.text == "true" || v.text == "false")
+        return "returns a boolean/nil literal";
+    if (v.text == "function") return "returns a function";
+    // return 后直接是块结束符 = 空 return，Lua 里等价于 return nil
+    if (v.text == "end" || v.text == "until" || v.text == "else"
+        || v.text == "elseif" || v.text == "then")
+        return "returns nothing (nil)";
+    return nullptr;
+}
+
+void detect_missing_table_return(const std::vector<LexTok>& toks,
+                                 const std::string& rel_path,
+                                 std::vector<Violation>& out)
+{
+    if (!has_script_contract(rel_path) || is_root_script(rel_path)) return;
+
+    // 块栈只区分「在 function 体内」与「其它块」：function/if/for/while/do/
+    // repeat 开块，end/until 闭块。for/while 自带的 do 属于该语句本身，不重复
+    // 开块（否则它的 end 会把栈弹错层，后续 return 的归属全乱）。
+    std::vector<bool> stack;        // true = function 体
+    bool expect_do        = false;  // for/while 的 do 尚未出现
+    bool found_top_return = false;
+
+    for (size_t k = 0; k < toks.size(); ++k) {
+        const LexTok& t = toks[k];
+        if (t.kind != LT_KW) continue;
+
+        if (t.text == "function") {
+            stack.push_back(true);
+        }
+        else if (t.text == "for" || t.text == "while") {
+            stack.push_back(false);
+            expect_do = true;
+        }
+        else if (t.text == "if" || t.text == "repeat") {
+            stack.push_back(false);
+        }
+        else if (t.text == "do") {
+            if (expect_do && !stack.empty() && !stack.back()) {
+                expect_do = false;  // 是刚开的 for/while 的 do
+            }
+            else {
+                stack.push_back(false);
+            }
+        }
+        else if (t.text == "end" || t.text == "until") {
+            if (!stack.empty()) stack.pop_back();
+        }
+        else if (t.text == "return") {
+            bool inside_function = false;
+            for (size_t i = 0; i < stack.size(); ++i) {
+                if (stack[i]) {
+                    inside_function = true;
+                    break;
+                }
+            }
+            if (inside_function) continue;  // 函数自己的返回值，与本道无关
+
+            found_top_return = true;
+            const char* why  = top_return_not_table(toks, k);
+            if (!why) continue;
+
+            Violation v;
+            v.line = t.line;
+            v.key  = "T:" + rel_path;
+            v.detail = std::string("top-level ") + why
+                       + ", but load_script requires the chunk to return a "
+                         "table (\"script must return a table\" at runtime)";
+            out.push_back(v);
+        }
+    }
+
+    if (found_top_return) return;
+
+    Violation v;
+    v.line = 0;
+    v.key  = "T:" + rel_path;
+    v.detail
+        = "script has no top-level return, so the chunk yields nil; "
+          "load_script requires the chunk to return a table "
+          "(\"script must return a table\" at runtime)";
+    out.push_back(v);
+}
+
 // ======================== 每文件结果 ========================
 
 struct FileOutcome {
@@ -2339,6 +2501,9 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
         // 防线9：字面量 require 绑定的局部与其模块导出面的对账
         detect_module_field_calls(toks, rel_paths[i], L, module_surfaces,
                                   o.violations);
+
+        // 防线10：chunk 必须返回 table（load_script / command 分发器的契约）
+        detect_missing_table_return(toks, rel_paths[i], o.violations);
 
         // A1 候选：全局读（先按活 _G 过滤，剩余待全量 script_defs 消解）
         // A2 候选：`x:name(` 冒号调用（先按对象/标准库方法过滤）

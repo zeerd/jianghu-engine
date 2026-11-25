@@ -468,6 +468,8 @@
     <!-- Core logic is in jianghu_core.lib; only these files compile directly -->
     <ClCompile Include="src\main.cpp" />
     <ClCompile Include="src\util\CreateDump.cpp" />
+    <ClCompile Include="src\util\CrashLog.cpp" />
+    <ClCompile Include="src\util\CrashReport.cpp" />
     <ClCompile Include="src\db\Sql.cpp" />
     <ClCompile Include="src\db\SqlContainer.cpp" />
     <ClCompile Include="src\db\SqlAccount.cpp" />
@@ -490,6 +492,8 @@
   <ItemGroup>
     <ClInclude Include="src\config\MainConfig.h" />
     <ClInclude Include="src\util\CreateDump.h" />
+    <ClInclude Include="src\util\CrashLog.h" />
+    <ClInclude Include="src\util\CrashReport.h" />
     <ClInclude Include="src\item\dx_book1.h" />
     <ClInclude Include="src\item\dx_book2.h" />
     <ClInclude Include="src\item\piqiu.h" />

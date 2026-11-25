@@ -1,7 +1,41 @@
-// Minimal resource script for application icon only
+// 应用资源：图标 + 版本信息（属性→详细信息 读的就是 VERSIONINFO）。
+// 源文件为 UTF-8，rc 默认按系统代码页读，中文串会解析失败，故先声明代码页。
+#pragma code_page(65001)
 #include <windows.h>
 // 必须带上 resource.h：否则 IDR_MAINFRAME 未定义，RC 会把它当成字符串名，
 // 而代码里用 MAKEINTRESOURCE(128) 查不到 → LoadIcon 返回 NULL
 // （托盘图标透明、标题栏无图标）。
 #include "../src/resource.h"
+// 版本头由 tools/gen-version.ps1 在构建前生成，版本串与服务端运行时下发的
+// MAIN_VERSION 同源，避免属性页与协议里的版本各说各话。
+#include "../src/config/VersionAuto.h"
 IDR_MAINFRAME ICON "mud.ico"
+
+VS_VERSION_INFO VERSIONINFO
+ FILEVERSION MAIN_VERSION_YEAR,MAIN_VERSION_MONTH,MAIN_VERSION_DAY,0
+ PRODUCTVERSION MAIN_VERSION_YEAR,MAIN_VERSION_MONTH,MAIN_VERSION_DAY,0
+ FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
+ FILEFLAGS 0x0L
+ FILEOS VOS_NT_WINDOWS32
+ FILETYPE VFT_APP
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404B0"
+        BEGIN
+            VALUE "CompanyName", "jianghu-engine"
+            VALUE "FileDescription", "金剑江湖游戏服务端引擎"
+            VALUE "FileVersion", MAIN_VERSION
+            VALUE "InternalName", "jianghu"
+            VALUE "LegalCopyright", "Copyright (c) 2026 Charles Chan"
+            VALUE "OriginalFilename", "jianghu.exe"
+            VALUE "ProductName", "金剑江湖引擎"
+            VALUE "ProductVersion", MAIN_VERSION
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x804, 1200
+    END
+END

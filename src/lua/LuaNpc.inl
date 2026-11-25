@@ -86,7 +86,7 @@ void CLuaNpcT<T>::create()
         m_script_ref
             = g_LuaEngine->load_script(m_script_name.c_str(), LUA_SCRIPT_NPC);
         if (m_script_ref == LUA_NOREF) {
-            LOG_ERROR("%s: LoadScript Failed.");
+            LOG_ERROR("%s: LoadScript Failed.", m_script_name.c_str());
             // 脚本加载失败，回退到基类
             T::create();
             break;
@@ -98,7 +98,7 @@ void CLuaNpcT<T>::create()
         lua_rawgeti(L, LUA_REGISTRYINDEX, m_script_ref);
         lua_getfield(L, -1, "create");
         if (!lua_isfunction(L, -1)) {
-            LOG_DEBUG("%s: script no create().");
+            LOG_DEBUG("%s: script no create().", m_script_name.c_str());
             lua_pop(L, 2);
             T::create();
             break;

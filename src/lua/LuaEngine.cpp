@@ -300,6 +300,14 @@ std::string CLuaEngine::get_script_dir(LuaScriptType type)
     }
 }
 
+// 文件是否存在（平铺回退按存在性在两根间择一；目录不算脚本文件）
+static bool file_exists(const char* path)
+{
+    const DWORD attr = GetFileAttributesA(path);
+    return attr != INVALID_FILE_ATTRIBUTES
+           && !(attr & FILE_ATTRIBUTE_DIRECTORY);
+}
+
 std::string CLuaEngine::get_script_path(const char* name, LuaScriptType type)
 {
     // 先查映射表（复合 key：type_dir/name，按类型隔离同名脚本）
@@ -308,14 +316,16 @@ std::string CLuaEngine::get_script_path(const char* name, LuaScriptType type)
         = m_script_map.find(compositeKey);
     if (it != m_script_map.end()) return it->second;
 
-    // 回退到平铺路径
-    std::string path = m_script_root;
-    path += "/";
-    path += get_script_dir(type);
-    path += "/";
-    path += name;
-    path += ".lua";
-    return path;
+    // 平铺回退按存在性在两根里择一：扫描树只在启动时建立，运行中新增
+    // 的文件进不了映射表，只探用户根会让默认根的新文件永远解析不到。
+    // 用户根在前维持「同名覆盖默认根」的优先级；两根都缺席时回用户根
+    // 路径——报错与负缓存观测都落在用户根这条上。
+    const std::string rel      = "/" + get_script_dir(type) + "/" + name;
+    const std::string userPath = m_script_root + rel + ".lua";
+    if (m_default_script_root.empty() || file_exists(userPath.c_str()))
+        return userPath;
+    const std::string defaultPath = m_default_script_root + rel + ".lua";
+    return file_exists(defaultPath.c_str()) ? defaultPath : userPath;
 }
 
 // 脚本加载失败时打印调用来源（BACKTRACE 格式）：
@@ -413,6 +423,9 @@ void CLuaEngine::scan_script_tree()
     LOG_TRACE("Scan Script Tree started.");
     try {
         m_script_map.clear();
+        // 来源标记与映射表同源重建：文件挪根/删除后残留的旧标记会把
+        // 重新解析的路径判错来源
+        m_script_default_flag.clear();
 
         // 1. 先扫描默认目录（服务器自带脚本）
         if (!m_default_script_root.empty()) {
@@ -676,6 +689,25 @@ const char* CLuaEngine::get_script_type(const char* name, LuaScriptType type,
     return get_script_field(name, type, "type", def);
 }
 
+// 来源判定：扫描标记优先——用户根同名脚本覆盖默认根时标记为非默认；
+// 扫描树缺席（启动后新增、reload 尚未重扫）时按解析出的路径落在哪个根
+// 判定，平铺回退解析到的默认脚本同样受「不参与自动热重载、reload all
+// 非 force 跳过」的生产基线保护。
+bool CLuaEngine::is_default_sourced(const std::string& compositeKey,
+                                    const std::string& path) const
+{
+    std::map<std::string, bool>::const_iterator it
+        = m_script_default_flag.find(compositeKey);
+    if (it != m_script_default_flag.end()) return it->second;
+    if (m_default_script_root.empty()) return false;
+    // 前缀后必须紧跟分隔符：防止 "lua-default2" 被判成 "lua-default"
+    const std::string& root = m_default_script_root;
+    if (path.size() <= root.size() || path.compare(0, root.size(), root) != 0)
+        return false;
+    const char sep = path[root.size()];
+    return sep == '/' || sep == '\\';
+}
+
 int CLuaEngine::load_script(const char* name, LuaScriptType type)
 {
     if (!m_state) return LUA_NOREF;
@@ -787,9 +819,7 @@ int CLuaEngine::load_script(const char* name, LuaScriptType type)
     script.file_size   = fp.size;
     script.loaded      = true;
     // 标记来源：默认目录的脚本不参与自动热重载
-    std::map<std::string, bool>::iterator dfIt
-        = m_script_default_flag.find(compositeKey);
-    script.fromDefault = (dfIt != m_script_default_flag.end()) && dfIt->second;
+    script.fromDefault      = is_default_sourced(compositeKey, path);
     m_scripts[compositeKey] = script;
 
     return ref;
@@ -814,9 +844,7 @@ void CLuaEngine::record_script_load_failure(const std::string& compositeKey,
     script.errorMsg    = errorMsg ? errorMsg : "load failed";
     script.errorTime   = time(NULL);
     // 标记来源：默认目录的脚本不参与自动热重载
-    std::map<std::string, bool>::iterator dfIt
-        = m_script_default_flag.find(compositeKey);
-    script.fromDefault = (dfIt != m_script_default_flag.end()) && dfIt->second;
+    script.fromDefault      = is_default_sourced(compositeKey, path);
     m_scripts[compositeKey] = script;
 }
 
@@ -847,6 +875,11 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
     // 从复合 key 提取 bareName 用于日志（不含 type_dir/ 前缀）
     const char* slash    = strchr(compositeKey, '/');
     const char* bareName = slash ? slash + 1 : compositeKey;
+
+    // 路径每次重载重新解析：负缓存条目存的是首载时的解析结果，启动后
+    // 新增/挪动的文件必须经最新扫描树与两根平铺回退重新定位，否则重载
+    // 永远读着首载时那条（可能已不存在的）路径；观测态随之落到新路径。
+    script.file = get_script_path(bareName, script.type);
 
     // 先尝试加载新脚本（不释放旧引用，语法错误时保留旧版本）
     unsigned long hash     = get_file_hash(script.file.c_str());
@@ -932,6 +965,8 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
     script.loaded      = true;
     script.hasError    = false;
     script.errorMsg.clear();
+    // 来源随重载结果更新：负缓存条目首次装入的可能已是默认根文件
+    script.fromDefault = is_default_sourced(compositeKey, script.file);
     if (reloaded) *reloaded = true;
 
     return script.ref;
@@ -944,6 +979,10 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
 bool CLuaEngine::reload_script_by_name(const char* bareName)
 {
     if (!bareName || !bareName[0]) return false;
+
+    // 重载前重扫：扫描树只在启动时建立，启动后新增（含子目录）的文件
+    // 不重扫就进不了映射表，按名重载永远找不到它们
+    scan_script_tree();
 
     bool any_reloaded = false;
     std::map<std::string, LuaScript>::iterator it;
@@ -971,6 +1010,10 @@ LuaScript* CLuaEngine::get_script(const char* name, LuaScriptType type)
 
 int CLuaEngine::reload_all_scripts(bool force)
 {
+    // 重载前重扫：平铺回退只覆盖两根根目录的新增，子目录的新增文件要
+    // 进了映射表才谈得上被本轮重载发现
+    scan_script_tree();
+
     // 全部重载前，清空 package.loaded 全部模块缓存，使重载后的脚本 require
     // 到全新版本。 仅在"全部重载"时清除，不影响单个 reload
     // 与自动热重载的原有机制。

@@ -72,6 +72,12 @@ struct CheckLuaOptions {
 //   9. 模块表字段    字面量 require 绑定的局部调用模块没导出的字段 → 运行期
 //                    "attempt to call a nil value (field 'x')"；与模块自己的
 //                    导出面对账，导出面静态不可判的模块整道跳过
+//   10. 返回表形状   走 load_script 的脚本与 command/ 模块必须返回 table：
+//                    顶层没有 return、或顶层 return 出的是字面量/function
+//                    字面量 → 运行期 "script must return a table" /
+//                    "must return a module table"。按路径里的类型目录
+//                    （npc/item/skill/room/condition/data/command）划受检范围，
+//                    根脚本（damage_msg / constants / hooks / prelude）豁免
 //
 // 返回: 0=全部通过, 1=有失败
 int run_lua_checker(const char* cmdLine);

@@ -747,6 +747,136 @@ TEST_F(LuaCheckerRequireTest, ModuleReassignedBindingNotTracked)
         << "已改指向的局部不得按模块字段误报";
 }
 
+// ---------------- 防线 10：脚本必须返回 table ----------------
+//
+// load_script 在 lua_pcall 之后用 lua_istable 判返回值（运行期报 "script
+// must return a table" 并拒绝挂载）；command/ 分发器要求 type(mod)=="table"
+// （"must return a module table"）。两处都只在运行期暴露，本道在词法层判。
+//
+// 受检范围由路径里的类型目录组件决定（npc/item/skill/room/condition/data/
+// command），与引擎侧 scan_dir + command 分发器的口径一致——夹具必须落在
+// 这类目录下才受检，这本身也是被测行为。
+class TableReturnTest : public LuaCheckerRequireTest {
+protected:
+    int check_in(const char* dir, const char* name, const std::string& body)
+    {
+        const ScopedLuaFile file(test_tmp_dir() / dir, name, body);
+        return check(file.c_str());
+    }
+};
+
+// 顶层没有 return：chunk 返回 nil，运行期拒绝挂载（数据集 pub_monster 的原形）
+TEST_F(TableReturnTest, MissingTopLevelReturnFails)
+{
+    EXPECT_EQ(check_in("npc", "no_return_bad.lua",
+                       "local npc = {}\n"
+                       "function npc.ping()\n"
+                       "    return 1\n"
+                       "end\n"),
+              1)
+        << "顶层没有 return → load_script 报 script must return a table";
+}
+
+// return 只出现在 function 体内：那不是 chunk 的返回值，仍算顶层缺 return
+TEST_F(TableReturnTest, FunctionBodyReturnDoesNotCount)
+{
+    EXPECT_EQ(check_in("npc", "fn_only_return_bad.lua",
+                       "local function f()\n"
+                       "    return {}\n"
+                       "end\n"),
+              1)
+        << "函数体内的 return 不是 chunk 返回值，不得当成顶层 return";
+}
+
+// 顶层 return 出的是数字字面量
+TEST_F(TableReturnTest, NumericTopLevelReturnFails)
+{
+    EXPECT_EQ(check_in("npc", "number_return_bad.lua", "return 0\n"), 1)
+        << "return 0 恒非 table，运行期拒绝挂载";
+}
+
+// 顶层 return 出的是 function 字面量（command/ 分发器的真实故障形态）
+TEST_F(TableReturnTest, FunctionLiteralReturnFails)
+{
+    EXPECT_EQ(check_in("command", "fn_literal_bad.lua",
+                       "return function(me, target, arg)\n"
+                       "    return 1\n"
+                       "end\n"),
+              1)
+        << "return function(...) 得到 function，分发器报 must return a "
+           "module table";
+}
+
+// 顶层 return 出的是 nil 字面量
+TEST_F(TableReturnTest, NilTopLevelReturnFails)
+{
+    EXPECT_EQ(check_in("data", "nil_return_bad.lua", "return nil\n"), 1)
+        << "return nil 恒非 table";
+}
+
+// 顶层 return 出的是 table 构造器
+TEST_F(TableReturnTest, TableCtorReturnPasses)
+{
+    EXPECT_EQ(check_in("npc", "table_ctor_ok.lua", "return {}\n"), 0)
+        << "return { } 是标准写法，不得误报";
+}
+
+// 顶层 return 出的是名字（local t = {} … return t 的常规形态）
+TEST_F(TableReturnTest, NamedTableReturnPasses)
+{
+    EXPECT_EQ(check_in("npc", "named_table_ok.lua",
+                       "local npc = {}\n"
+                       "function npc.ping()\n"
+                       "    return 1\n"
+                       "end\n"
+                       "return npc\n"),
+              0)
+        << "return <名字> 是标准写法，不得误报";
+}
+
+// 函数体内的 return 0 是脚本常态（大量 dataset 脚本如此），必须放行
+TEST_F(TableReturnTest, FunctionBodyLiteralReturnNotFlagged)
+{
+    EXPECT_EQ(check_in("npc", "fn_literal_return_ok.lua",
+                       "local npc = {}\n"
+                       "function npc.hit_ob()\n"
+                       "    return 0\n"
+                       "end\n"
+                       "function npc.chat()\n"
+                       "    return 0\n"
+                       "end\n"
+                       "return npc\n"),
+              0)
+        << "函数体内的 return 0 不属本道，误报会让全语料无法通过";
+}
+
+// 顶层 return 藏在 if 块里：仍属 chunk 返回值
+TEST_F(TableReturnTest, TopLevelReturnInsideIfCounts)
+{
+    EXPECT_EQ(check_in("npc", "if_return_ok.lua",
+                       "local M = {}\n"
+                       "if M then\n"
+                       "    return M\n"
+                       "end\n"),
+              0)
+        << "if 块里的顶层 return 必须被识别为 chunk 返回值";
+}
+
+// 根脚本由 load_root_script / hook_run_script / prelude 以 pcall(L,0,0,0)
+// 加载，契约是「跑完即可」，不要求返回值
+TEST_F(TableReturnTest, RootScriptExempt)
+{
+    EXPECT_EQ(check_in("data", "hooks.lua", "-- 根脚本，只要副作用\n"), 0)
+        << "根脚本 data/hooks.lua 不受「必须返回 table」契约约束";
+}
+
+// 类型目录之外的文件不走这条契约（damage_msg.lua、quest/*.lua、夹具片段）
+TEST_F(TableReturnTest, OutsideScriptDirsNotChecked)
+{
+    EXPECT_EQ(check_in("plain_dir", "snippet.lua", "-- 没有 return\n"), 0)
+        << "类型目录之外的文件不受本道约束，不得误报";
+}
+
 // ---------------- 防线 8：整型实参 ----------------
 //
 // 绑定形参经 luaL_checkinteger / luaL_optinteger：实参含 '/' 会产出没有整数
@@ -1160,4 +1290,135 @@ TEST(IntegerArgBindings, ReconcileWithSource)
     EXPECT_EQ(expected, listed)
         << "kIntegerArgSpecs 必须与 src/ 逐条对账：新增整型绑定（或改了整型"
            "形参位置）而未登记 → 静默漏检；绑定已改非整型而未摘除 → 误报";
+}
+
+// ---------------- 防线 10：根脚本豁免清单与源码对账 ----------------
+//
+// is_root_script() 的 kRootScripts 是手抄的：源码新增一条「按副作用 chunk
+// 加载」的路径而未登记，那个脚本就会被误判成"必须返回 table"；清单里残留
+// 已经不存在的加载点，则会白白放过真违规。本用例从 src/ 反查三条加载路径的
+// 字面量，与清单双向比对。
+namespace {
+std::vector<std::filesystem::path> source_cpp_files(
+    const std::filesystem::path& root)
+{
+    std::vector<std::filesystem::path> out;
+    std::error_code ec;
+    for (auto it
+         = std::filesystem::recursive_directory_iterator(root / "src", ec);
+         !ec && it != std::filesystem::recursive_directory_iterator(); ++it) {
+        std::error_code f_ec;
+        if (it->is_regular_file(f_ec) && it->path().extension() == ".cpp") {
+            out.push_back(it->path());
+        }
+    }
+    return out;
+}
+
+// `load_root_script("<file>")`：定义处首参是 const char* 而非引号，天然跳过
+void collect_load_root_script(const std::filesystem::path& root,
+                              std::set<std::string>& out)
+{
+    static const char* kCall                       = "load_root_script(";
+    const std::vector<std::filesystem::path> files = source_cpp_files(root);
+    for (const std::filesystem::path& p : files) {
+        const std::string src = read_source_file(p);
+        size_t pos            = 0;
+        while ((pos = src.find(kCall, pos)) != std::string::npos) {
+            size_t j = pos + strlen(kCall);
+            while (j < src.size() && isspace((unsigned char)src[j])) ++j;
+            if (j < src.size() && src[j] == '"') {
+                const size_t e = src.find('"', j + 1);
+                if (e != std::string::npos) {
+                    out.insert(src.substr(j + 1, e - j - 1));
+                }
+            }
+            pos = j + 1;
+        }
+    }
+}
+
+// `hook_run_script(<args>, "<name>")`：名字不带 .lua 后缀，由函数内部拼接
+void collect_hook_run_script(const std::filesystem::path& root,
+                             std::set<std::string>& out)
+{
+    static const char* kCall = "hook_run_script(";
+    const std::string src
+        = read_source_file(root / "src" / "lua" / "LuaHook.cpp");
+    size_t pos = 0;
+    while ((pos = src.find(kCall, pos)) != std::string::npos) {
+        const size_t open  = pos + strlen(kCall) - 1;
+        const size_t close = src.find(')', open);
+        if (close == std::string::npos) break;
+        const size_t q = src.find('"', open);
+        if (q != std::string::npos && q < close) {
+            const size_t e = src.find('"', q + 1);
+            if (e != std::string::npos && e < close) {
+                out.insert(src.substr(q + 1, e - q - 1) + ".lua");
+            }
+        }
+        pos = close + 1;
+    }
+}
+
+// `"/data/<file>.lua"`：prelude 走 prelude_run_script 拼出来的路径
+void collect_data_root_scripts(const std::filesystem::path& root,
+                               std::set<std::string>& out)
+{
+    const std::string src
+        = read_source_file(root / "src" / "lua" / "LuaBind.cpp");
+    size_t pos = 0;
+    while ((pos = src.find("\"/data/", pos)) != std::string::npos) {
+        const size_t q = pos + 1;
+        const size_t e = src.find('"', q + 1);
+        if (e == std::string::npos) break;
+        const std::string lit = src.substr(q, e - q);  // /data/xxx.lua
+        if (lit.size() > 4 && lit.compare(lit.size() - 4, 4, ".lua") == 0) {
+            out.insert(lit.substr(lit.find_last_of('/') + 1));
+        }
+        pos = e + 1;
+    }
+}
+
+// 清单里登记的名字（LuaSyntaxChecker.cpp 的 kRootScripts）
+std::set<std::string> listed_root_scripts(const std::filesystem::path& root)
+{
+    std::set<std::string> out;
+    const std::string src
+        = read_source_file(root / "src" / "lua" / "LuaSyntaxChecker.cpp");
+    const size_t begin = src.find("kRootScripts[] = {");
+    if (begin == std::string::npos) return out;
+    const size_t end = src.find("};", begin);
+    size_t r         = begin;
+    while (r < end) {
+        const size_t q = src.find('"', r);
+        if (q == std::string::npos || q >= end) break;
+        const size_t e = src.find('"', q + 1);
+        if (e == std::string::npos || e >= end) break;
+        out.insert(src.substr(q + 1, e - q - 1));
+        r = e + 1;
+    }
+    return out;
+}
+}  // namespace
+
+TEST(RootScriptExemption, ReconcileWithSource)
+{
+    const std::filesystem::path root = repo_root();
+    ASSERT_FALSE(root.empty())
+        << "从当前目录上溯找不到仓库根（src/lua/LuaBind.cpp）";
+
+    std::set<std::string> expected;
+    collect_load_root_script(root, expected);
+    collect_hook_run_script(root, expected);
+    collect_data_root_scripts(root, expected);
+    ASSERT_FALSE(expected.empty())
+        << "src/ 里一条根脚本加载点都没扫到，反查逻辑失效了";
+
+    const std::set<std::string> listed = listed_root_scripts(root);
+    ASSERT_FALSE(listed.empty()) << "找不到 kRootScripts，清单搬家了？";
+
+    EXPECT_EQ(expected, listed)
+        << "根脚本豁免清单必须与 src/ 逐条对账：新增副作用加载点未登记 → 该"
+           "脚本被误判成必须返回 table；清单残留已删除的加载点 → 真违规被放过";
 }

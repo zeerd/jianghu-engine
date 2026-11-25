@@ -1,6 +1,7 @@
 #include <windows.h>
 
 #include "CreateDump.h"
+#include "CrashLog.h"
 #include <DbgHelp.h>
 #pragma comment(lib, "dbghelp.lib")
 
@@ -13,6 +14,14 @@ CCreateDump::~CCreateDump(void) {}
 
 long CCreateDump::UnhandleExceptionFilter(_EXCEPTION_POINTERS* ExceptionInfo)
 {
+    // 文本报告先行：dump 写入可能失败（磁盘满、路径无效），而自包含报告
+    // 是符号缺失时唯一可读的现场——先保证它落地，再尝试二进制 dump。
+    if (!strDumpFile.empty()) {
+        char log_file[MAX_PATH] = {0};
+        crash_log_path_for(strDumpFile.c_str(), log_file, MAX_PATH);
+        crash_log_write(log_file, ExceptionInfo);
+    }
+
     HANDLE hFile
         = CreateFile(strDumpFile.c_str(), GENERIC_WRITE, FILE_SHARE_WRITE, NULL,
                      CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -51,6 +60,8 @@ void CCreateDump::declar_dump_file(std::string dmpFileName)
         strDumpFile += dmpFileName;
     }
     strDumpFile += std::string(".dmp");
+    // 符号装载必须在启动期完成：崩溃现场只做不碰堆的采集与直写
+    crash_symbols_init();
     SetUnhandledExceptionFilter(UnhandleExceptionFilter);
 }
 

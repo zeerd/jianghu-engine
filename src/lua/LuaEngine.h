@@ -276,6 +276,8 @@ public:
     // 返回移除的数量
     int remove_callout_by_func_name(CContainer* ob, const char* funcName);
 
+    friend class CLuaScriptPathTest;
+
 private:
     CLuaEngine();
     ~CLuaEngine();
@@ -335,6 +337,10 @@ private:
     // 递归扫描子目录（fromDefault 标记是否来自默认目录）
     void scan_dir(const char* dir, LuaScriptType type,
                   bool fromDefault = false);
+    // 脚本来源判定（是否默认根 = 生产基线）：扫描标记缺席时——启动后
+    // 新增、扫描树尚未收录——按解析出的路径落在哪个根判定
+    bool is_default_sourced(const std::string& compositeKey,
+                            const std::string& path) const;
     // 脚本文件映射：复合 key ("type_dir/bareName") -> 完整路径
     // 复合 key 格式：GetScriptDir(type) + "/" + 文件名（不含 .lua）
     // 例："item/hammer"、"skill/hammer"、"npc/pub1"

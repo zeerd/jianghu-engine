@@ -178,7 +178,7 @@ exp_t CReward::nk_gain(CChar* killer, CChar* victim)
         && !killer->querymap_temp("party")
         && DIFFERSTR(killer->querystr("couple/id"),
                      victim->querystr_temp("last_fainted_from"))) {
-        LOG_WARN("%s was killed by [%s], but fainted by [%s].", victim->name(1),
+        LOG_INFO("%s was killed by [%s], but fainted by [%s].", victim->name(1),
                  killer->querystr("id"),
                  victim->querystr_temp("last_fainted_from"));
         return log_zero_gain("非最后晕倒者（单杀归属他人）", killer, victim);
@@ -426,7 +426,7 @@ void CReward::handle_npc_kill_reward(CChar* killer, CChar* victim, exp_t reward)
     }
 
     if (reward <= 0) {
-        LOG_INFO(
+        LOG_DEBUG(
             "NK经验=0 原因=%s nk_gain=%lld 封顶=%lld 击杀者=%s 历练=%lld "
             "受害者=%s 历练=%lld",
             hook_overrode ? "挂点 kill_bonus 改写为 0"

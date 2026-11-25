@@ -413,6 +413,8 @@
     <ClCompile Include="src\util\StringUtil.cpp" />
     <ClCompile Include="src\util\Crypto.cpp" />
     <ClCompile Include="src\util\CreateDump.cpp" />
+    <ClCompile Include="src\util\CrashLog.cpp" />
+    <ClCompile Include="src\util\CrashReport.cpp" />
     <ClCompile Include="src\util\Utils.cpp" />
     <ClCompile Include="src\util\CommandLine.cpp" />
     <!-- 3rd party -->
@@ -450,6 +452,8 @@
     <ClInclude Include="src\object\Mapping.h" />
     <ClInclude Include="src\util\Encoding.h" />
     <ClInclude Include="src\util\Logger.h" />
+    <ClInclude Include="src\util\CrashLog.h" />
+    <ClInclude Include="src\util\CrashReport.h" />
     <ClInclude Include="src\util\LogMonitor.h" />
     <ClInclude Include="src\util\FeishuClient.h" />
     <ClInclude Include="src\util\OpencodeRunner.h" />

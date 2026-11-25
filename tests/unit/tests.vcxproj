@@ -317,6 +317,7 @@
     <ClCompile Include="test_lua_error_paths.cpp" />
     <ClCompile Include="test_lua_item.cpp" />
     <ClCompile Include="test_lua_smoke.cpp" />
+    <ClCompile Include="test_lua_script_path.cpp" />
     <ClCompile Include="test_lua_coverage.cpp" />
     <ClCompile Include="test_lua_unit.cpp" />
     <ClCompile Include="test_sample_food_poison.cpp" />
@@ -337,6 +338,8 @@
     <ClCompile Include="test_opencode_runner.cpp" />
     <ClCompile Include="test_log_monitor.cpp" />
     <ClCompile Include="test_log_monitor_limits.cpp" />
+    <ClCompile Include="test_crash_report.cpp" />
+    <ClCompile Include="test_crash_log.cpp" />
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="pch.h" />

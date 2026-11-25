@@ -1,5 +1,8 @@
 # Generate src/config/VersionAuto.h to bake the git commit into MAIN_VERSION.
 # Called by the pre-build target of jianghu.vcxproj / jianghu_core.vcxproj.
+# The header carries the version string plus its date as numeric components
+# (MAIN_VERSION_YEAR/MONTH/DAY); res/app.rc feeds those to the VERSIONINFO
+# resource so the file properties and the runtime version string agree.
 #
 # Version format: GS<commit date YYYYMMDD>-<short commit>, e.g. GS20251028-6514d63.
 # - Commit date (not build date) is used so rebuilding the same commit is reproducible.
@@ -27,9 +30,20 @@ try {
 }
 
 $version = "GS$date-$hash"
+# Numeric date components for the VERSIONINFO resource (FILEVERSION needs four
+# integers). Output as plain decimals - a leading zero would read as octal to
+# the resource compiler. Emitted only for a well-formed YYYYMMDD, so the header
+# always carries the full set or none at all.
+$macros = ""
+if ($date -match '^(\d{4})(\d{2})(\d{2})$') {
+    $macros = "#define MAIN_VERSION_YEAR $([int]$Matches[1])`r`n" +
+              "#define MAIN_VERSION_MONTH $([int]$Matches[2])`r`n" +
+              "#define MAIN_VERSION_DAY $([int]$Matches[3])`r`n"
+}
 $content = "#pragma once`r`n" +
            "// AUTO-GENERATED: do not edit. Produced by tools/gen-version.ps1 at build time.`r`n" +
-           "#define MAIN_VERSION `"$version`"`r`n"
+           "#define MAIN_VERSION `"$version`"`r`n" +
+           $macros
 
 $old = $null
 if (Test-Path $out) {

@@ -45,8 +45,13 @@ jobs:
     runs-on: windows-latest
 
     steps:
+      # 3rd/lua/luaunit 与 3rd/lua/luacov 是 submodule：LuaUnitBridge 与
+      # Lua 覆盖率按仓库相对路径 require 它们（run-unit-tests.ps1 还会把
+      # 3rd\lua 整个拷进分片工作区），不取子模块则这两步必然失败。
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       # libmysql.dll（MySQL Connector/C）不入库（.gitignore /libmysql.dll）：
       # Release asset 是双位宽 zip（x64/lib + x86/lib），下载后解出 x64 那份

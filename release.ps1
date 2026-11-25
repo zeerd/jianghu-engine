@@ -1,14 +1,20 @@
-﻿# release.ps1 — 发布入口：全量重建 Release|x64 → 组装发行包 → 可选发 GitHub Release
+﻿# release.ps1 — 发布入口：全量重建 Release|x64 → 组装运行包与调试包 → 可选发 GitHub Release
 #
 # 用法：
 #   powershell -ExecutionPolicy Bypass -File release.ps1                  # 只构建 + 打包
 #   powershell -ExecutionPolicy Bypass -File release.ps1 release v1.2.0   # 构建 + 打包 + gh 发布
 #   powershell -ExecutionPolicy Bypass -File release.ps1 -Tag v1.2.0      # 同上（命名参数写法）
 #
-# 发行包：dist\jianghu-<版本>-x64.zip，解开为同名目录，内容为
-#   jianghu.exe、libmysql.dll、config.ini、lua-default\、lua-sample\、
-#   jianghu_cli.exe、cli\sample.dat
-# 调试符号（pdb/map）与测试可执行文件不进发行包。
+# 两份压缩包，均落在 dist\：
+#   运行包 jianghu-<版本>-x64.zip，解开为同名目录，内容为
+#     jianghu.exe、libmysql.dll、config.ini、lua-default\、lua-sample\、
+#     jianghu_cli.exe、cli\sample.dat
+#   调试包 jianghu-<版本>-x64-symbols.zip，解开为 jianghu-<版本>-symbols\，
+#     内容为 jianghu.pdb、jianghu.map、jianghu_cli.pdb。它们与运行包里的
+#     可执行文件出自同一次构建，做 dump 回溯时把 pdb 放到可执行文件同目录
+#     （或加入调试器符号路径）即可按 GUID 匹配。
+# 静态库的调试信息已由链接器并入最终 exe 的 pdb，jianghu_core.pdb /
+# jianghu_cli_lib.pdb 不再单独收集；测试可执行文件与测试符号两份包都不含。
 # cli\sample.dat 保持 cli\ 前缀：jianghu_cli 的默认 map_file 就是
 # cli/sample.dat（相对 CWD），在包目录起客户端即可直接自动寻路。
 #
@@ -50,6 +56,8 @@ $Version = ($Version -replace '[\\/:*?"<>|]', '-').Trim()
 $DistDir = Join-Path $RootDir 'dist'
 $StageDir = Join-Path $DistDir "jianghu-$Version"
 $ZipPath = Join-Path $DistDir "jianghu-$Version-x64.zip"
+$SymStageDir = Join-Path $DistDir "jianghu-$Version-symbols"
+$SymZipPath = Join-Path $DistDir "jianghu-$Version-x64-symbols.zip"
 
 # ===========================================================================
 # 1. 构建 Release|x64
@@ -102,10 +110,22 @@ if (-not (Test-Path $DllPath)) {
 }
 Write-Host ("构建完成：{0}（{1}）" -f $ExePath, (Get-Item $ExePath).LastWriteTime) -ForegroundColor Green
 
+# 压成「源目录本身」为顶层条目的 zip，两份包共用
+function New-ZipArchive {
+    param(
+        [Parameter(Mandatory = $true)][string]$SourceDir,
+        [Parameter(Mandatory = $true)][string]$ZipFile
+    )
+    if (Test-Path $ZipFile) { Remove-Item $ZipFile -Force }
+    Compress-Archive -Path $SourceDir -DestinationPath $ZipFile
+    if (-not (Test-Path $ZipFile)) { throw "打包失败：$ZipFile" }
+    Write-Host ("压缩包：{0}（{1:N1} MB）" -f $ZipFile, ((Get-Item $ZipFile).Length / 1MB)) -ForegroundColor Green
+}
+
 # ===========================================================================
-# 2. 组装发行包
+# 2. 组装运行包
 # ===========================================================================
-Write-Host "`n=== 组装发行包 $StageDir ===" -ForegroundColor Cyan
+Write-Host "`n=== 组装运行包 $StageDir ===" -ForegroundColor Cyan
 if (Test-Path $StageDir) { Remove-Item $StageDir -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $StageDir | Out-Null
 
@@ -131,15 +151,28 @@ Copy-Item (Join-Path $RootDir 'lua-default') -Destination $StageDir -Recurse
 Copy-Item (Join-Path $RootDir 'lua-sample') -Destination $StageDir -Recurse
 
 $exeCount = (Get-ChildItem $StageDir -Recurse -File | Measure-Object).Count
-Write-Host ("发行目录就绪：{0} 个文件" -f $exeCount) -ForegroundColor Green
+Write-Host ("运行目录就绪：{0} 个文件" -f $exeCount) -ForegroundColor Green
 
-if (Test-Path $ZipPath) { Remove-Item $ZipPath -Force }
-Compress-Archive -Path $StageDir -DestinationPath $ZipPath
-if (-not (Test-Path $ZipPath)) { throw "打包失败：$ZipPath" }
-Write-Host ("发行包：{0}（{1:N1} MB）" -f $ZipPath, ((Get-Item $ZipPath).Length / 1MB)) -ForegroundColor Green
+New-ZipArchive -SourceDir $StageDir -ZipFile $ZipPath
 
 # ===========================================================================
-# 3. 发布（-Tag / release <tag> 时）
+# 3. 组装调试包（dump 回溯用的 pdb / map）
+# ===========================================================================
+Write-Host "`n=== 组装调试包 $SymStageDir ===" -ForegroundColor Cyan
+if (Test-Path $SymStageDir) { Remove-Item $SymStageDir -Recurse -Force }
+New-Item -ItemType Directory -Force -Path $SymStageDir | Out-Null
+foreach ($SymFile in @(
+        (Join-Path $OutDir 'jianghu.pdb'),
+        (Join-Path $OutDir 'jianghu.map'),
+        (Join-Path $CliOutDir 'jianghu_cli.pdb')
+    )) {
+    if (-not (Test-Path $SymFile)) { throw "调试符号缺失：$SymFile" }
+    Copy-Item $SymFile $SymStageDir
+}
+New-ZipArchive -SourceDir $SymStageDir -ZipFile $SymZipPath
+
+# ===========================================================================
+# 4. 发布（-Tag / release <tag> 时）
 # ===========================================================================
 if (-not $DoPublish) {
     Write-Host "`n未指定 tag，跳过发布。" -ForegroundColor DarkGray
@@ -161,9 +194,9 @@ try {
     $null = gh release view $Tag 2>$null
     if ($LASTEXITCODE -eq 0) {
         # release 已存在：只换附件，标题与说明保持原样
-        gh release upload $Tag $ZipPath --clobber
+        gh release upload $Tag $ZipPath $SymZipPath --clobber
     } else {
-        gh release create $Tag $ZipPath --title $Tag --generate-notes
+        gh release create $Tag $ZipPath $SymZipPath --title $Tag --generate-notes
     }
     $rc = $LASTEXITCODE
     $ErrorActionPreference = 'Stop'
