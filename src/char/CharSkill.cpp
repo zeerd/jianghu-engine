@@ -204,7 +204,6 @@ void CChar::clear_skill()
 void CChar::improve_skill(const char* skill, count_t amount, flag_t weak_mode)
 {
     CSkill* sk;
-    char msg[255];
 
     if (!skill[0]) return;
 
@@ -222,6 +221,7 @@ void CChar::improve_skill(const char* skill, count_t amount, flag_t weak_mode)
                > (skills.query(skill) + 1) * (skills.query(skill) + 1)) {
         skills.add(skill, 1);
         learned.set(skill, MAPPING_VALUE_ZERO);
+        char msg[255];
         tell_object(this,
                     snprintf(msg, 255, "$YEL你的「%s」进步了！", sk->name(1)));
 
@@ -412,10 +412,6 @@ int l_skill_map(lua_State* L)
 
     // action == "list"：返回 [{usage, mapped}] 条目数组，无映射时 nil
     CMapping* map = ch->query_skill_map();
-    if (!map) {
-        lua_pushnil(L);
-        return 1;
-    }
 
     CVector v;
     map->keys(v);
@@ -450,8 +446,7 @@ int l_inc_skill(lua_State* L)
     int delta      = (int)luaL_checkinteger(L, 3);
 
     CMapping* skills = ch->query_skills();
-    if (!skills) return 0;
-    (*skills)[sn] = (*skills)[sn] + delta;
+    (*skills)[sn]    = (*skills)[sn] + delta;
     return 0;
 }
 
@@ -490,10 +485,6 @@ int l_skill_prepare(lua_State* L)
 
     // action == "list"：返回 [{usage, prepared}] 条目数组，无备战时 nil
     CMapping* map = ch->query_skill_prepare();
-    if (!map) {
-        lua_pushnil(L);
-        return 1;
-    }
 
     CVector v;
     map->keys(v);
@@ -561,10 +552,6 @@ int l_query_skills(lua_State* L)
     CChar* c = dynamic_cast<CChar*>(get_object(L, 1));
     if (!c) return 0;
     CMapping* m = c->query_skills();
-    if (!m) {
-        lua_pushnil(L);
-        return 1;
-    }
     lua_newtable(L);
     for (std::unordered_map<std::string, CMapping::svalue_t>::iterator it
          = m->m_map.begin();

@@ -11,7 +11,7 @@
 
 class CharFamilyTest : public ::testing::Test {
 protected:
-    CharMockDb* db;
+    CharMockDb* db = nullptr;
     void SetUp() override
     {
         db   = new CharMockDb();

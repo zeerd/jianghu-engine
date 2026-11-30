@@ -53,8 +53,8 @@ void CChar::die()
             move(room);
         }
         else {
-            LOG_ERROR("用户%s没有环境%lld", name(1),
-                      (long long)query("start_city"));
+            LOG_ERROR("用户%s没有环境" MAPPING_VALUE_FMT, name(1),
+                      query("start_city"));
             move(load_room(g_start_room));
         }
 
@@ -84,14 +84,15 @@ void CChar::die()
     add("death_times", 1);  // 死亡次数记录
 
     // 死亡惩罚
-    if ((killer = (CChar*)find_object(query_temp("last_damage_from"), 1))) {
+    if ((killer = static_cast<CChar*>(
+             find_object(query_temp("last_damage_from"), 1)))) {
         // 检查owner
-        owner = (CChar*)find_object(query_temp("fight/owner"), 1);
+        owner = static_cast<CChar*>(find_object(query_temp("fight/owner"), 1));
         if (owner && owner->query_temp("fight/will_nk") == object_id())
             killer = owner;
 
         if (killer->querystr("owner") != "") {
-            owner = (CChar*)find_online(killer->querystr("owner"));
+            owner = static_cast<CChar*>(find_online(killer->querystr("owner")));
             if (owner) {
                 killer = owner;
             }
@@ -130,8 +131,8 @@ void CChar::die()
             move(room);
         }
         else {
-            LOG_ERROR("用户%s没有环境%lld", name(1),
-                      (long long)query("start_city"));
+            LOG_ERROR("用户%s没有环境" MAPPING_VALUE_FMT, name(1),
+                      query("start_city"));
         }
 
         flush_my_info();
@@ -195,12 +196,12 @@ void CChar::send_state(bool broadcast)
     if (!has_client()) return;
 
     msg += snprintf(tmp, static_cast<int>(sizeof(tmp)),
-                    "hp=%lld&mp=%lld&eh=%lld&mm=%lld&", (long long)query("hp"),
-                    (long long)query("mp"), (long long)query("eff_hp"),
-                    (long long)query("max_mp"));
+                    "hp=" MAPPING_VALUE_FMT "&mp=" MAPPING_VALUE_FMT
+                    "&eh=" MAPPING_VALUE_FMT "&mm=" MAPPING_VALUE_FMT "&",
+                    query("hp"), query("mp"), query("eff_hp"), query("max_mp"));
 
     // 计算攻防
-    const char* skill_type = "unarmed";
+    const char* skill_type;
     CContainer* weapon;
     unsigned long ap, dp, pp;
 
@@ -230,8 +231,8 @@ void CChar::send_state(bool broadcast)
 
     // 加力
     if (query("mp_factor")) {
-        msg += snprintf(tmp, static_cast<int>(sizeof(tmp)), "jl=%lld&",
-                        (long long)query("mp_factor"));
+        msg += snprintf(tmp, static_cast<int>(sizeof(tmp)),
+                        "jl=" MAPPING_VALUE_FMT "&", query("mp_factor"));
     }
 
     send_command(msg.c_str(), SEND_WAIT_IMMEDIATE);
@@ -245,8 +246,9 @@ void CChar::get_state_msg(std::string& msg)
     if (is_fighting()) {
         if (query_temp("fight/fight_team")) msg += "tea=1&";
         if (query_temp("fight/ap")) {
-            msg += snprintf(tmp, static_cast<int>(sizeof(tmp)), "ap=%lld&",
-                            (long long)query_temp("fight/ap"));
+            msg += snprintf(tmp, static_cast<int>(sizeof(tmp)),
+                            "ap=" MAPPING_VALUE_FMT "&",
+                            query_temp("fight/ap"));
         }
     }
     else

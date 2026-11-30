@@ -4,10 +4,12 @@
 
 #include <stdlib.h>
 
+#include <algorithm>
 #include <set>
 #include <string>
 #include <vector>
 
+#include "ExceptionGuard.h"
 #include "Combatd.h"
 #include "Channel.h"
 #include "Global.h"
@@ -167,11 +169,13 @@ std::vector<const char*> id_floor_seed_sqls()
 // 新号会落进巫师/系统预留段。
 bool raise_id_floor()
 {
-    for (const char* sql : id_floor_seed_sqls()) {
-        if (g_db->execute(sql) != 0) {
-            LOG_ERROR("Prepare_tables: seed id floor fail! %s", g_db->error());
-            return false;
-        }
+    const std::vector<const char*> sqls = id_floor_seed_sqls();
+    const bool failed
+        = std::any_of(sqls.begin(), sqls.end(),
+                      [](const char* sql) { return g_db->execute(sql) != 0; });
+    if (failed) {
+        LOG_ERROR("Prepare_tables: seed id floor fail! %s", g_db->error());
+        return false;
     }
     return true;
 }
@@ -263,11 +267,13 @@ bool prepare_tables(void)
             "`cc_relative` int(16) NOT NULL DEFAULT '0'",
             "PRIMARY KEY (`cc_id`,`cc_other`)", "KEY `cc_id` (`cc_id`)"));
 
-        for (const std::string& ddl : tables) {
-            if (g_db->execute(ddl.c_str()) != 0) {
-                LOG_ERROR("Prepare_tables: fail! %s", ddl.c_str());
-                return false;
-            }
+        const auto failed_ddl = std::find_if(
+            tables.begin(), tables.end(), [](const std::string& ddl) {
+                return g_db->execute(ddl.c_str()) != 0;
+            });
+        if (failed_ddl != tables.end()) {
+            LOG_ERROR("Prepare_tables: fail! %s", failed_ddl->c_str());
+            return false;
         }
 
         // 账号 ID 起点：1~999 预留段是每次开机都要满足的不变量，不是建表
@@ -284,17 +290,20 @@ bool prepare_tables(void)
         }
 
         // 数据集专用表：脚本注册的 DDL 逐条执行（表名/结构全归脚本）
-        for (const std::string& ddl : g_dataset_table_ddl) {
-            if (g_db->execute(ddl.c_str()) != 0) {
-                LOG_ERROR("Prepare_tables: dataset table fail! %s",
-                          ddl.c_str());
-                return false;
-            }
+        const auto failed_dataset_ddl = std::find_if(
+            g_dataset_table_ddl.begin(), g_dataset_table_ddl.end(),
+            [](const std::string& ddl) {
+                return g_db->execute(ddl.c_str()) != 0;
+            });
+        if (failed_dataset_ddl != g_dataset_table_ddl.end()) {
+            LOG_ERROR("Prepare_tables: dataset table fail! %s",
+                      failed_dataset_ddl->c_str());
+            return false;
         }
 
         return true;
     } catch (...) {
-        LOG_ERROR("Restore_Data:unknown!");
+        log_current_exception("Restore_Data");
         return false;
     }
 }

@@ -17,4 +17,4 @@ char* check_legal_name(const char* name);
 // 把起手值集中在一处，保证建档路径不再各写一套。
 void init_new_char(CUser& me, const char* name, const char* id,
                    const char* gender, int str, int con, int intel, int dex);
-int check_valid_char(char* arg);
+int check_valid_char(const char* arg);

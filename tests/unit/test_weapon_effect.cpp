@@ -10,9 +10,9 @@
 
 class WeaponEffectTest : public ::testing::Test {
 protected:
-    CChar* me;
-    CChar* victim;
-    CContainer* room;
+    CChar* me        = nullptr;
+    CChar* victim    = nullptr;
+    CContainer* room = nullptr;
 
     void SetUp() override
     {

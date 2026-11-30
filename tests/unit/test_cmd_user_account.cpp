@@ -91,8 +91,8 @@ protected:
         return cmd.handlecommand((char*)"refuse", me, target, arg);
     }
 
-    CChar* me;
-    CContainer* room;
+    CChar* me        = nullptr;
+    CContainer* room = nullptr;
     MockDatabase* db = nullptr;
 
     void SetUp() override

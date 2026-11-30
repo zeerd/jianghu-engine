@@ -14,6 +14,7 @@
 #include "pch.h"
 
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -68,7 +69,7 @@ protected:
     std::vector<int32_t> m_live_npcs;
     std::vector<std::string> m_live_rooms;
 
-    char frame[400];
+    char frame[400] = {};
 
     // 预置某帐号的档案行：restore_data 取顶层 "dbase" 子映射
     void PresetArchive(const char* id, const char* start_city,
@@ -225,7 +226,7 @@ protected:
 // =====================================================================
 TEST_F(LoginFlowTest, LoginFrameCodec_RoundTrips)
 {
-    char buf[400];
+    char buf[400] = {};
     ASSERT_TRUE(BuildLoginFrame(buf, sizeof(buf), kLoginCmd, kIpPair));
     // decode_str 原地解码 [0..254] 段（遇 NUL 停止，不会越界到 IP 段）
     char cmd[256];
@@ -357,11 +358,11 @@ TEST_F(LoginFlowTest, OnLogin_StartObj_OverridesStartCity)
 // =====================================================================
 TEST_F(LoginFlowTest, OnLogin_BindsConnectionHandleBeforeOnline)
 {
-    CGateInfo gate;
-    gate.m_sock       = INVALID_SOCKET;
-    gate.m_login      = GATE_LOGIN_NOT_LOGGED_IN;
-    const auto handle = CConnectionHandleManager::allocate(&gate);
-    gate.m_handle     = handle;
+    auto gate         = std::make_unique<CGateInfo>();
+    gate->m_sock      = INVALID_SOCKET;
+    gate->m_login     = GATE_LOGIN_NOT_LOGGED_IN;
+    const auto handle = CConnectionHandleManager::allocate(gate.get());
+    gate->m_handle    = handle;
 
     MakeFrame(kLoginCmd, "9.9.9.9");
     ASSERT_TRUE(on_login(handle, 0, frame));
@@ -370,8 +371,8 @@ TEST_F(LoginFlowTest, OnLogin_BindsConnectionHandleBeforeOnline)
     ASSERT_NE(nullptr, me) << "登录成功后帐号应在线";
     // 绑定的可观测证据：open_client(m_connection_handle) 只有在句柄绑对时
     // 才会命中本 gate（句柄表内该句柄唯一指向它）
-    EXPECT_EQ(GATE_LOGIN_NORMAL, gate.m_login) << "open_client 已命中门闸";
-    EXPECT_EQ(me->object_id(), gate.m_player);
+    EXPECT_EQ(GATE_LOGIN_NORMAL, gate->m_login) << "open_client 已命中门闸";
+    EXPECT_EQ(me->object_id(), gate->m_player);
 
     CConnectionHandleManager::release(handle);  // 配对归还（用例不驱动关闭）
 }
@@ -641,10 +642,10 @@ TEST_F(LoginFlowTest, OnOffline_KicksOnlineUser)
     room->set_name("测试房", "login_off_room");
     user.move(room);
     // 预置一个已绑定的连接句柄：断线必须把它清掉
-    CGateInfo gate;
-    gate.m_sock       = INVALID_SOCKET;
-    const auto handle = CConnectionHandleManager::allocate(&gate);
-    gate.m_handle     = handle;
+    auto gate         = std::make_unique<CGateInfo>();
+    gate->m_sock      = INVALID_SOCKET;
+    const auto handle = CConnectionHandleManager::allocate(gate.get());
+    gate->m_handle    = handle;
     user.set_connection_handle(handle);
 
     // 负对照：未知对象号静默返回，不影响在线用户
@@ -672,16 +673,16 @@ TEST_F(LoginFlowTest, Offline_ClosesGateAndClearsConnectionHandle)
 {
     StateRecordingUser user;
     user.set("id", "10011");
-    CGateInfo gate;
-    gate.m_sock       = INVALID_SOCKET;
-    gate.m_login      = GATE_LOGIN_NORMAL;
-    const auto handle = CConnectionHandleManager::allocate(&gate);
-    gate.m_handle     = handle;
+    auto gate         = std::make_unique<CGateInfo>();
+    gate->m_sock      = INVALID_SOCKET;
+    gate->m_login     = GATE_LOGIN_NORMAL;
+    const auto handle = CConnectionHandleManager::allocate(gate.get());
+    gate->m_handle    = handle;
     user.set_connection_handle(handle);
 
     user.offline();  // flag=0：主动断线
 
-    EXPECT_EQ(GATE_LOGIN_CLOSING, gate.m_login) << "凭句柄关闭了连接";
+    EXPECT_EQ(GATE_LOGIN_CLOSING, gate->m_login) << "凭句柄关闭了连接";
     EXPECT_EQ(CConnectionHandleManager::INVALID_CONNECTION_HANDLE,
               user.connection_handle())
         << "本人句柄已清";
@@ -689,7 +690,7 @@ TEST_F(LoginFlowTest, Offline_ClosesGateAndClearsConnectionHandle)
         << "连接句柄已随关闭归还";
     EXPECT_NE(0, user.query_temp("net_dead")) << "断线标记已置";
 
-    auto* exitMsg = reinterpret_cast<_LPTRECVBUFF>(gate.m_recv_buff_q.pop_q());
+    auto* exitMsg = reinterpret_cast<_LPTRECVBUFF>(gate->m_recv_buff_q.pop_q());
     ASSERT_NE(exitMsg, nullptr) << "主动关闭必须入队 RECV_MSG_EXIT";
     EXPECT_EQ(RECV_MSG_EXIT, exitMsg->type);
     delete exitMsg;
@@ -729,20 +730,20 @@ TEST_F(LoginFlowTest, GetAllOnlineUsers_ReturnsTableOfUsers)
 // ----------------
 TEST_F(LoginFlowTest, OpenClientBindsPlayerAndLoginState)
 {
-    CGateInfo gate;
-    gate.m_player = 0;
-    gate.m_login  = 0;
+    auto gate      = std::make_unique<CGateInfo>();
+    gate->m_player = 0;
+    gate->m_login  = 0;
 
-    const auto handle = CConnectionHandleManager::allocate(&gate);
-    gate.m_handle     = handle;
+    const auto handle = CConnectionHandleManager::allocate(gate.get());
+    gate->m_handle    = handle;
     open_client(handle, 4242);
 
-    EXPECT_EQ(4242, gate.m_player) << "句柄查表命中并绑定玩家";
-    EXPECT_EQ(GATE_LOGIN_NORMAL, gate.m_login) << "登录态置正常";
+    EXPECT_EQ(4242, gate->m_player) << "句柄查表命中并绑定玩家";
+    EXPECT_EQ(GATE_LOGIN_NORMAL, gate->m_login) << "登录态置正常";
 
     // 句柄归还后再调用：查表落空，不再改动对象
     CConnectionHandleManager::release(handle);
-    gate.m_player = 0;
+    gate->m_player = 0;
     open_client(handle, 7777);
-    EXPECT_EQ(0, gate.m_player) << "句柄失效 → open_client 为空操作";
+    EXPECT_EQ(0, gate->m_player) << "句柄失效 → open_client 为空操作";
 }

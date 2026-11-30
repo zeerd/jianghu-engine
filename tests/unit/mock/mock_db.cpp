@@ -57,7 +57,7 @@ std::string g_mock_last_verify_passwd;
 // 网络层锁），回调结束即置空——只存在于测试控制路径。
 std::function<void()> g_mock_on_verify_user;
 
-bool verify_user(const char* userid, char* passwd)
+bool verify_user(const char* userid, const char* passwd)
 {
     if (g_mock_on_verify_user) g_mock_on_verify_user();
     g_mock_last_verify_passwd = passwd ? passwd : "";

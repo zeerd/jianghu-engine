@@ -17,8 +17,6 @@ CConnectionHandleManager::Handle CConnectionHandleManager::allocate(
 
     std::lock_guard<std::mutex> lock(s_mutex);
     Handle handle = ++s_sequence;
-    // 回绕跳过 0：0 是「无连接」的保留值（回绕本身在进程内不可达）
-    if (handle == INVALID_CONNECTION_HANDLE) handle = ++s_sequence;
     s_table.emplace(handle, gate);
     return handle;
 }

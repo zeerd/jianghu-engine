@@ -716,11 +716,11 @@ TEST_F(FBRoomTest, MoveInEvictsStowawaysToStartRoom)
 
     stow_user->move(nullptr);
     fr->move(nullptr);
-    delete fr;
     {
         std::lock_guard<std::mutex> lk(g_destruct_list_mutex);
         g_destruct_list.remove(fr);
-    }  // CFightRoom 析构入队 → 栈上下文必须出队
+    }  // 延迟销毁队列按地址回收：条目须先于物理 delete 摘除
+    delete fr;
     fb.end_fb();  // 收尾：清场 + DESTRUCT_OB 入队 → 出队
     {
         std::lock_guard<std::mutex> lk(g_destruct_list_mutex);

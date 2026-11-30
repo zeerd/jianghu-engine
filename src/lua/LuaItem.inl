@@ -20,9 +20,8 @@ static void c_lua_item_t_reload_bridge(void* p)
 
 template <typename T>
 CLuaItemT<T>::CLuaItemT(const char* scriptName)
+    : m_script_name(scriptName ? scriptName : ""), m_script_ref(LUA_NOREF)
 {
-    m_script_name = scriptName ? scriptName : "";
-    m_script_ref  = LUA_NOREF;
     CLuaItemInstanceRegistry::register_entry(this, m_script_name.c_str(),
                                              c_lua_item_t_reload_bridge<T>);
 }
@@ -37,13 +36,14 @@ CLuaItemT<T>::~CLuaItemT()
 template <typename T>
 void CLuaItemT<T>::reload_script()
 {
-    LuaScript* script
+    const LuaScript* script
         = g_LuaEngine->get_script(m_script_name.c_str(), LUA_SCRIPT_ITEM);
     if (!script || script->ref == LUA_NOREF) return;
     m_script_ref = script->ref;
 
-    // 重新执行 create() 使脚本改动立即生效
-    create();
+    // 重新执行 create() 使脚本改动立即生效；携带实例既有的 index——池类
+    // 物品（create 按 flag 取池下标）在热重载时不得被重掷随机池改写身份
+    create(static_cast<int>(query("index")));
 }
 
 // 调用 Lua 脚本的 create 函数
@@ -97,13 +97,14 @@ void CLuaItemT<T>::create(int flag)
         }
         if (!save_key.empty()) {
             set("save_key", save_key.c_str());
-            // 专属实例键（如 unique_id）为空时自动生成 UUID
+            // 专属实例键（如 unique_id）为空时自动生成 UUID；
+            // 生成失败与串化失败同样不写键，键保持空、留待下次补
             if (querystr(save_key.c_str())[0] == '\0') {
                 UUID uuid;
-                ::UuidCreate(&uuid);
                 RPC_CSTR szUuid = NULL;
-                if (::UuidToStringA(&uuid, &szUuid) == RPC_S_OK) {
-                    set(save_key.c_str(), (char*)szUuid);
+                if (::UuidCreate(&uuid) == RPC_S_OK
+                    && ::UuidToStringA(&uuid, &szUuid) == RPC_S_OK) {
+                    set(save_key.c_str(), reinterpret_cast<char*>(szUuid));
                     ::RpcStringFreeA(&szUuid);
                 }
             }
@@ -422,7 +423,7 @@ int CLuaItemT<T>::do_action(int act, CChar* me)
 
     // 若 me 为空，从环境解析出持有者（与 C++ 武器 Do_Action 一致）
     if (!me && environment() && environment()->is_character())
-        me = (CChar*)environment();
+        me = static_cast<CChar*>(environment());
 
     lua_State* L = g_LuaEngine->get_state();
     CLuaActiveRefGuard _guard(m_script_ref);
@@ -522,7 +523,7 @@ template <typename T>
 int CLuaItemT<T>::lua_do_action_base(int act, CChar* me)
 {
     if (!me && environment() && environment()->is_character())
-        me = (CChar*)environment();
+        me = static_cast<CChar*>(environment());
     return call_base_do_action(act, me);
 }
 

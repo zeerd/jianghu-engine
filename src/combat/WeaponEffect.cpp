@@ -16,11 +16,11 @@
 void CWeaponEffect::bash_weapon(CChar* me, CChar* victim, CContainer* weapon,
                                 damage_t damage)
 {
-    mapping_value_t wap, wdp;
-    char msg[255];
     CContainer* ob = victim->query_weapon();
 
     if (weapon && damage == RESULT_PARRY && ob && !ob->query("no_duo")) {
+        mapping_value_t wap, wdp;
+        char msg[255];
         wap = weapon->weight() / 500 + weapon->query("rigidity")
               + me->query("str");
         wdp = ob->weight() / 500 + ob->query("rigidity") + victim->query("str");
@@ -54,14 +54,13 @@ void CWeaponEffect::bash_weapon(CChar* me, CChar* victim, CContainer* weapon,
 void CWeaponEffect::throw_weapon(CChar* me, CChar* victim, CContainer* weapon,
                                  damage_t damage)
 {
-    char msg[255];
-
     if (weapon) {
         // 判断是否自制兵器！！
         if (weapon->querystr("owner")[0] || weapon->query("no_duo")) {
         }
         else {
             if (weapon->query_amount() == 1) {
+                char msg[255];
                 tell_object(
                     me, snprintf(msg, 255, "你的%s用完了！", weapon->name(1)));
             }
@@ -81,9 +80,9 @@ CContainer* get_first_throwing_weapon(CChar* me, const char* name)
         && EQUALSTR(weapon->querystr("skill_type"), "throwing"))
         return weapon;
 
-    weapon           = NULL;
-    CContainer* obj  = NULL;
-    DTItemList* list = me->get_item_list();
+    weapon                 = NULL;
+    CContainer* obj        = NULL;
+    const DTItemList* list = me->get_item_list();
     for (auto val : *list) {
         obj = val;
         if ((obj != NULL)

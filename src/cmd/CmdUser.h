@@ -4,11 +4,13 @@
  */
 #pragma once
 
+#include <functional>
+
 #include "CmdHandle.h"
 #include "PartyConfig.h"
 
 // 自由函数声明
-bool verify_user(const char* userid, char* passwd);
+bool verify_user(const char* userid, const char* passwd);
 int change_password(const char* id, const char* pass);
 int verify_password(const char* id, const char* pass);
 int change_verify_password(const char* id, const char* pass);
@@ -40,7 +42,9 @@ public:
     friend class CmdUserSocialTest;
 
 private:
-    typedef int (*func)(CChar* me, int32_t target, char* arg);
+    // 分发表以可变缓冲区调用 handler；只读 handler 的 const 契约由自身签名
+    // 承载，std::function 在注册时完成 const/非 const 两种签名的统一收纳。
+    typedef std::function<int(CChar* me, int32_t target, char* arg)> func;
     typedef map<string, func, less<string> > CMDMAP;
     CMDMAP m_cmd;
 
@@ -54,7 +58,7 @@ private:
     static int quit(CChar* me, int32_t target, char* arg);
     static int save(CChar* me, int32_t target, char* arg);
     static int set_param(CChar* me, int32_t target, char* arg);
-    static int unset(CChar* me, int32_t target, char* arg);
+    static int unset(CChar* me, int32_t target, const char* arg);
     static int mudage(CChar* me, int32_t target, char* arg);
     static int passwd(CChar* me, int32_t target, char* arg);
     static int validate(CChar* me, int32_t target, char* arg);
@@ -86,14 +90,14 @@ private:
     static int counting(CMapping* players, const char* myvariable);
     static void nullify_vote(CContainer* ob, int32_t vote_id, int32_t param2);
     static int nick_name(CChar* me, int32_t target, char* arg);
-    static int recruit_exp(CChar* me, int32_t target, char* arg);
+    static int recruit_exp(CChar* me, int32_t target, const char* arg);
     static int invite(CChar* me, int32_t target, char* arg);
     static int accept(CChar* me, int32_t target, char* arg);
-    static int mv(CChar* me, int32_t target, char* arg);
-    static int loc(CChar* me, int32_t target, char* arg);
+    static int mv(CChar* me, int32_t target, const char* arg);
+    static int loc(CChar* me, int32_t target, const char* arg);
     static int who(CChar* me, int32_t target, char* arg);
 
     // ---- 商业 ----
     static int list_goods(CChar* me, int32_t target, char* arg);
-    static int buy(CChar* me, int32_t target, char* arg);
+    static int buy(CChar* me, int32_t target, const char* arg);
 };

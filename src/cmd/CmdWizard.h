@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include <functional>
+
 #include "CmdHandle.h"
 
 // 自由函数声明
@@ -32,13 +34,15 @@ public:
     friend class CmdWizardSystemTest;
 
 private:
-    typedef int (*func)(CChar* me, int32_t target, char* arg);
+    // 分发表以可变缓冲区调用 handler；只读 handler 的 const 契约由自身签名
+    // 承载，std::function 在注册时完成 const/非 const 两种签名的统一收纳。
+    typedef std::function<int(CChar* me, int32_t target, char* arg)> func;
     typedef map<string, func, less<string> > CMDMAP;
     CMDMAP m_cmd;
     CMapping m_grant;
 
     // ---- 玩家管理 ----
-    static int promote(CChar* me, int32_t target, char* arg);
+    static int promote(CChar* me, int32_t target, const char* arg);
     static int kick(CChar* me, int32_t target, char* arg);
     static void do_kick(CContainer* ob, int32_t param1, int32_t param2);
     static int whois(CChar* me, int32_t target, char* arg);
@@ -49,7 +53,7 @@ private:
     static int chpass(CChar* me, int32_t target, char* arg);
     static int chverifypass(CChar* me, int32_t target, char* arg);
     static int recover(CChar* me, int32_t target, char* arg);
-    static int snoop(CChar* me, int32_t target, char* arg);
+    static int snoop(CChar* me, int32_t target, const char* arg);
     static int chblk(CChar* me, int32_t target, char* arg);
     static int who(CChar* me, int32_t target, char* arg);
 
@@ -59,11 +63,11 @@ private:
     static int clone_npc(CChar* me, int32_t target, char* arg);
     static int clone_object(CChar* me, int32_t target, char* arg);
     static int smash(CChar* me, int32_t target, char* arg);
-    static int where_me(CChar* me, int32_t target, char* arg);
+    static int where_me(CChar* me, int32_t target, const char* arg);
     static int stop_battle(CChar* me, int32_t target, char* arg);
     static void print_svalue(CChar* me, const char* key,
                              CMapping::svalue_t* sv);
-    static int show_data(CChar* me, CContainer* who);
+    static int show_data(CChar* me, CContainer* target_obj);
     static int data(CChar* me, int32_t target, char* arg);
 
     // ---- 系统管理 ----
@@ -76,13 +80,13 @@ private:
     static int restore_exp(CChar* me, int32_t target, char* arg);
     static int recruit_exp(CChar* me, int32_t target, char* arg);
     static int reboot(CChar* me, int32_t target, char* arg);
-    static void do_reboot(CContainer* ob, int32_t param1, int32_t param2);
+    static void do_reboot(const CContainer* ob, int32_t param1, int32_t param2);
     static int reward_exp(CChar* me, int32_t target, char* arg);
     static int sub_exp(CChar* me, int32_t target, char* arg);
-    static int print_mapping(CChar* me, int32_t target, char* arg);
+    static int print_mapping(const CChar* me, int32_t target, const char* arg);
     static int update(CChar* me, int32_t target, char* arg);
     static int reload_lua(CChar* me, int32_t target, char* arg);
-    static int save(CChar* me, int32_t target, char* arg);
+    static int save(CChar* me, int32_t target, const char* arg);
 
     // ---- 杂项 ----
 };

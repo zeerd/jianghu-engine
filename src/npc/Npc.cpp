@@ -30,7 +30,6 @@ int32_t CNpc::query_attr(int attr)
 int CNpc::self_action()
 {
     ratio_t chance;
-    const char* ptr = NULL;
 
     if (!environment()) return 0;
     if (!is_living(this)) return 0;
@@ -41,6 +40,7 @@ int CNpc::self_action()
         return 0;
 
     if (g_utils.random(100) < chance) {
+        const char* ptr = NULL;
         if (is_fighting()) {
             // 判断一下是否在战斗room
             if (environment()->query_attr(IS_FIGHTROOM))
@@ -193,7 +193,7 @@ void CNpc::random_move()
 {
     if (!m_environment->query_attr(IS_ROOM)) return;
 
-    CRoom* room      = (CRoom*)m_environment;
+    CRoom* room      = static_cast<CRoom*>(m_environment);
     DTEXITLIST* list = room->query_exits();
 
     int doors = static_cast<int>(list->size());
@@ -214,7 +214,7 @@ int CNpc::perform_action(char* magic, int target)
     CChar* who = this;
 
     if (target && environment()->query_attr(IS_FIGHTROOM)) {
-        env = (CFightRoom*)environment();
+        env = static_cast<CFightRoom*>(environment());
         who = env->select_member(1 - query_team());
         if (!who) return 0;
     }
@@ -224,10 +224,10 @@ int CNpc::perform_action(char* magic, int target)
 
 int CNpc::accept_fight(CChar* me)
 {
-    char msg[255];
     string attr = querystr("attitude");
 
     if (query("hp") * 100 / query("max_hp") >= 90) {
+        char msg[255];
         if (attr == "friendly") {
             say(snprintf(msg, 255, "%s怎么可能是%s的对手？", query_self(this),
                          query_respect(me)),
@@ -282,7 +282,8 @@ int l_perform_action(lua_State* L)
 
     const char* magic = luaL_checkstring(L, 2);
     int target        = (int)luaL_optinteger(L, 3, 1);
-    lua_pushinteger(L, npc ? npc->perform_action((char*)magic, target) : 0);
+    lua_pushinteger(
+        L, npc ? npc->perform_action(const_cast<char*>(magic), target) : 0);
     return 1;
 }
 

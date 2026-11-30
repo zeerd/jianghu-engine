@@ -12,6 +12,7 @@
 #include "Skill.h"
 #include "Combatd.h"
 #include "CombatConfig.h"
+#include "ExceptionGuard.h"
 #include "GateClient.h"  // send_to_client_direct（登录各分支的直发回执）
 #include "Money.h"
 #include "LoginAuth.h"
@@ -29,7 +30,7 @@ extern char g_notify_fail_msg[512];
 
 const char* query_rank(CChar* ob);
 
-bool verify_user(const char* userid, char* passwd);
+bool verify_user(const char* userid, const char* passwd);
 
 // 发布用户上线信息
 void on_send_online(CUser* me)
@@ -55,11 +56,8 @@ void on_send_online(CUser* me)
 // 通过帐号查找在线玩家
 CUser* find_online(const char* id)
 {
-    iterator_user p;
-    CUser* obj;
-
-    for (p = g_user_list.begin(); p != g_user_list.end(); p++) {
-        obj = p->second;
+    for (iterator_user p = g_user_list.begin(); p != g_user_list.end(); p++) {
+        CUser* obj = p->second;
         if (EQUALSTR(obj->querystr("id"), id)) return obj;
     }
 
@@ -107,10 +105,7 @@ void setup_guest_user(CUser* me)
 
 void send_info_to_client(CUser* me)
 {
-    DTItemList* t;
-    CContainer *obj, *env;
-
-    env = me->environment();
+    const DTItemList* t;
 
     // 向客户端发送信息
     me->flush_my_info();  // 发送角色基本信息
@@ -120,7 +115,7 @@ void send_info_to_client(CUser* me)
     // 重新发布携带物品信息
     t = me->get_item_list();
     for (auto val : *t) {
-        obj = val;
+        CContainer* obj = val;
         me->on_add_object(obj, me);
     }
 
@@ -205,7 +200,7 @@ int on_login(CConnectionHandleManager::Handle handle, uintptr_t sockfd,
             snprintf(id, 20, "%ld", atol(nid));
         }
     } catch (...) {
-        LOG_ERROR("error id:%s", nid);
+        LOG_ERROR("error id:%s:%s", nid, current_what());
         notify_fail("未知的id！");
         return false;
     }
@@ -268,9 +263,10 @@ int on_login(CConnectionHandleManager::Handle handle, uintptr_t sockfd,
 
         if (g_channel.loginlist.query(myip) > loginlimit) {
             snprintf(msg, 255,
-                     "&C=%d&F=%d&M=对不起，该地址被限制为不得登陆超过%"
-                     "lld个帐号！&\t",
-                     LOGINUSER, PROTO_FIELD_ERROR, (long long)loginlimit);
+                     "&C=%d&F=%d&M="
+                     "对不起，该地址被限制为不得登陆超过" MAPPING_VALUE_FMT
+                     "个帐号！&\t",
+                     LOGINUSER, PROTO_FIELD_ERROR, loginlimit);
 
             send_to_client_direct(sockfd, handle, decode_str(msg));
             return false;
@@ -352,9 +348,10 @@ int on_login(CConnectionHandleManager::Handle handle, uintptr_t sockfd,
 
         if (g_channel.loginlist.query(myip) > loginlimit) {
             snprintf(msg, 255,
-                     "&C=%d&F=%d&M=对不起，该地址被限制为不得登陆超过%"
-                     "lld个帐号！&\t",
-                     LOGINUSER, PROTO_FIELD_ERROR, (long long)loginlimit);
+                     "&C=%d&F=%d&M="
+                     "对不起，该地址被限制为不得登陆超过" MAPPING_VALUE_FMT
+                     "个帐号！&\t",
+                     LOGINUSER, PROTO_FIELD_ERROR, loginlimit);
 
             send_to_client_direct(sockfd, handle, decode_str(msg));
             DESTRUCT_OB(me, "Login");
@@ -443,8 +440,10 @@ int on_login(CConnectionHandleManager::Handle handle, uintptr_t sockfd,
     time_t current;
 
     snprintf(msg, 255,
-             "&C=%d&U=%d&G=%d&V=%s&R=%d&M=%s&l=%d&Y=%d&",  // PLAYER or WIZARD
-             LOGINUSER, me->object_id(), me->query("grant"), MAIN_VERSION,
+             "&C=%d&U=%d&G=%d&V=%s&R=%d&M=%s&l=%d&Y=" MAPPING_VALUE_FMT
+             "&",  // PLAYER or WIZARD
+             LOGINUSER, me->object_id(),
+             static_cast<wizard_level_t>(me->query("grant")), MAIN_VERSION,
              (int32_t)difftime(g_current_time, g_boot_time), MAIN_NAME,
              (int32_t)(left * 10), me->query_temp("charge/month"));
     me->send_command(msg, SEND_WAIT_BUFFERED);
@@ -458,7 +457,7 @@ int on_login(CConnectionHandleManager::Handle handle, uintptr_t sockfd,
     string lastip = me->querystr("login/ip");
     current       = me->query("login/time");
 
-    struct tm* newtime;
+    const struct tm* newtime;
     newtime = localtime(&current);
 
     sprintf(msg, "$HIG上次连线 %d/%02d/%02d %02d:%02d:%02d 来自地址 %s",
@@ -507,10 +506,10 @@ int on_login(CConnectionHandleManager::Handle handle, uintptr_t sockfd,
 
 bool splite_command_parse(long userid, char* command_string, int ret)
 {
-    char msg[255];
     CUser* me = find_player(userid);
 
     if (!me) {
+        char msg[255];
         g_channel.do_channel(
             &g_channel, 0, "sys",
             snprintf(msg, 255, "指令丢失：用户%ld不存在！", userid));

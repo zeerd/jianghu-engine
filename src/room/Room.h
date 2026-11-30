@@ -44,9 +44,9 @@ public:
 
     // === CRoom-specific ===
     void remove_all_box();
-    virtual void change_room(CContainer* me);
+    void change_room(CContainer* me) override;
     virtual int valid_leave(CChar* me, const char* dir);
-    virtual void setup();
+    void setup() override;
     virtual void remove_all_doors();
     virtual CContainer* add_item(const char* item_name);
     virtual DTEXITLIST* query_exits();
@@ -77,14 +77,14 @@ public:
     typedef std::list<std::unique_ptr<OBJECT_NODE>>
         DTOBJECTLIST;  // 记录NPC列表
 
-    virtual void init(CChar* me);
+    void init(CChar* me) override;
     virtual CDoor* present_door(const char* id);
 
     CBox* add_box(const char* box_type = "box");
     virtual CDoor* add_door(const char* door, const char* next_room,
                             const char* nNextDoor, const char* dir = "");
     virtual void create();
-    virtual int32_t query_attr(int attr);
+    int32_t query_attr(int attr) override;
     virtual void reset();
 
     // 增加NPC（由 Lua 绑定层调用，故为 public）
@@ -93,7 +93,7 @@ public:
                           int active = 0, int ival = 0);
 
     CRoom();
-    virtual ~CRoom();
+    ~CRoom() override;
 
 protected:
     static void setup_city(CRoom* city);

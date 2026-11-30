@@ -6,6 +6,8 @@ applyTo: '**'
 
 严格遵守“格赖斯语用准则（Grice’s Conversational Maxims）”进行高效沟通。
 
+**铁律：指代带原文**：与用户交流时，指称代码实体（函数、文件、类型、字段、配置项、脚本）一律附原文标签（如 `query_temp`、`src/lua/LuaBind.cpp`、`lua-sample/quest_chain.lua`）；指代性名词与代词从不自创，从不用改写别名顶替原文——先有原文，才有指代。
+
 **铁律**：任何C++/Lua代码变更都应该按着如下原则执行：
 - 1. 确认对应代码是否存在测试程序（可能需要添加或修改）-> 2. 运行测试（确保起点状态符合预期/可以覆盖所有分支） -> 3. 完善测试（循环2、3直到覆盖率达标） -> 4. 修改代码（此步开始才是真正处理用户要求） -> 5.运行测试（确定终点状态符合预期）。
 
@@ -99,6 +101,8 @@ jianghu.exe --check-lua [--config <ini>] [--dir <path>] [--baseline <file>] [--w
 ```cmd
 msbuild jianghu.vcxproj /p:Configuration=Release /p:Platform=x64 /p:OutDir=C:\jianghu-engine\bin\e2e\ /nologo /verbosity:minimal
 ```
+
+**铁律**：必须保证**0**编译警告（除非是由第三方引入的且无法在项目侧规避）。禁止通过参数隐藏编译警告。
 
 ### ⚠️ 正确的调用方法
 

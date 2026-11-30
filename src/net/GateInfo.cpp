@@ -46,7 +46,8 @@ void CGateInfo::close_connection()
 
     // 清空发送队列，释放未发送的缓冲
     _LPTSENDITEM lpItem;
-    while ((lpItem = (_LPTSENDITEM)m_send_buff_q.pop_q()) != NULL) {
+    while ((lpItem = reinterpret_cast<_LPTSENDITEM>(m_send_buff_q.pop_q()))
+           != NULL) {
         delete[] lpItem->data;
         delete lpItem;
     }
@@ -66,7 +67,7 @@ void CGateInfo::try_send_next()
         return;
     }
 
-    _LPTSENDITEM lpItem = (_LPTSENDITEM)m_send_buff_q.pop_q();
+    _LPTSENDITEM lpItem = reinterpret_cast<_LPTSENDITEM>(m_send_buff_q.pop_q());
     if (!lpItem) {
         InterlockedExchange(&m_do_sending, 0);
         return;
@@ -137,8 +138,8 @@ int CGateInfo::recv()
 
 int CGateInfo::has_completion_packet()
 {
-    int analyse_ptr      = 0;
-    char* command_string = OverlappedEx[0].Buffer;
+    int analyse_ptr            = 0;
+    const char* command_string = OverlappedEx[0].Buffer;
 
     while (analyse_ptr < OverlappedEx[0].bufLen
            && command_string[analyse_ptr]) {

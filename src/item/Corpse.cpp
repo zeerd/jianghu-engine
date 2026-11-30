@@ -62,13 +62,12 @@ void CCorpse::decay()
         case 3:
             snprintf(msg, 255, "一阵风吹过，把%s化成骨灰吹散了。", name());
             message_vision_room(this, "chat", msg);
-            CContainer* obj;
             CContainer* env = environment();
             DTItemList search;
 
             copy_list(&search, &m_item_list);
             for (auto val : search) {
-                obj = val;
+                CContainer* obj = val;
                 obj->move(env);
             }
             DESTRUCT_OB(this, "CCorpse::Decay");
@@ -88,7 +87,7 @@ CCorpse* CCorpse::make_corpse(CChar* victim, CChar* killer)
     char msg[255];
     CCorpse* corpse;
 
-    corpse = (CCorpse*)g_item_mgr->load_item("corpse_ob");
+    corpse = static_cast<CCorpse*>(g_item_mgr->load_item("corpse_ob"));
 
     snprintf(msg, 255, "%s的尸体", victim->name(1));
     corpse->set_name(msg, "corpse");

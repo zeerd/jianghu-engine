@@ -44,9 +44,9 @@ protected:
         return cmd.handlecommand((char*)"give", me, target, arg);
     }
 
-    CChar* me;
-    CContainer* room;
-    CContainer* item_obj;
+    CChar* me            = nullptr;
+    CContainer* room     = nullptr;
+    CContainer* item_obj = nullptr;
     CMockItemMgr item_mgr;
     IItemMgr* saved_mgr = nullptr;
 
@@ -335,8 +335,8 @@ protected:
         return cmd.handlecommand((char*)"give", me, target, arg);
     }
 
-    CChar* me;
-    CContainer* room;
+    CChar* me        = nullptr;
+    CContainer* room = nullptr;
     CMockItemMgr item_mgr;
     MockDatabase* test_db = nullptr;  // 从玩家容器搬出物件会触存盘
     IItemMgr* saved_mgr   = nullptr;

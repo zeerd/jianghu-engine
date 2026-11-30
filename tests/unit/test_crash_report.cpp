@@ -11,7 +11,9 @@
 #include "pch.h"
 #include <stdio.h>
 #include <string.h>
+#include <memory>
 #include <string>
+#include <vector>
 #include "CrashReport.h"
 
 namespace {
@@ -44,18 +46,18 @@ void build_minimal(CrashReport& r)
 
 std::string format(const CrashReport& r)
 {
-    char buf[CRASH_REPORT_MAX];
-    size_t n = crash_format_report(r, buf, sizeof(buf));
-    return std::string(buf, n);
+    std::vector<char> buf(CRASH_REPORT_MAX);
+    size_t n = crash_format_report(r, buf.data(), buf.size());
+    return std::string(buf.data(), n);
 }
 
 }  // namespace
 
 TEST(CrashReportFormat, ReportCarriesModuleListForOfflineAnalysis)
 {
-    CrashReport r;
-    build_minimal(r);
-    std::string out = format(r);
+    auto r = std::make_unique<CrashReport>();
+    build_minimal(*r);
+    std::string out = format(*r);
 
     // 模块清单四要素齐全：基址、大小、时间戳、路径
     EXPECT_NE(out.find("0x00007FF6AB000000"), std::string::npos);
@@ -66,10 +68,10 @@ TEST(CrashReportFormat, ReportCarriesModuleListForOfflineAnalysis)
 
 TEST(CrashReportFormat, FrameShowsModuleOffsetWithoutNeedingSymbol)
 {
-    CrashReport r;
-    build_minimal(r);
+    auto r = std::make_unique<CrashReport>();
+    build_minimal(*r);
     // 故意不填 symbol/source —— 符号缺失是常态，报告必须照样可读
-    std::string out = format(r);
+    std::string out = format(*r);
 
     // 偏移 = pc - base = 0xABCDEF00 - 0xAB000000 = 0xCDEF00
     EXPECT_NE(out.find("jianghu.exe+0xCDEF00"), std::string::npos);
@@ -80,13 +82,13 @@ TEST(CrashReportFormat, FrameShowsModuleOffsetWithoutNeedingSymbol)
 
 TEST(CrashReportFormat, SymbolAndSourceAppendAfterModuleOffset)
 {
-    CrashReport r;
-    build_minimal(r);
-    snprintf(r.frames[0].symbol, CRASH_SYMBOL_MAX, "on_tick");
-    r.frames[0].symbol_offset = 0x40;
-    snprintf(r.frames[0].source, CRASH_SOURCE_MAX, "HeartBeat.cpp");
-    r.frames[0].line = 123;
-    std::string out  = format(r);
+    auto r = std::make_unique<CrashReport>();
+    build_minimal(*r);
+    snprintf(r->frames[0].symbol, CRASH_SYMBOL_MAX, "on_tick");
+    r->frames[0].symbol_offset = 0x40;
+    snprintf(r->frames[0].source, CRASH_SOURCE_MAX, "HeartBeat.cpp");
+    r->frames[0].line = 123;
+    std::string out   = format(*r);
 
     EXPECT_NE(out.find("jianghu.exe+0xCDEF00  on_tick+0x40"),
               std::string::npos);
@@ -95,10 +97,10 @@ TEST(CrashReportFormat, SymbolAndSourceAppendAfterModuleOffset)
 
 TEST(CrashReportFormat, FrameOutsideAnyModuleIsMarkedNotLost)
 {
-    CrashReport r;
-    build_minimal(r);
-    r.frames[0].module_index = -1;  // 地址不在任何已加载模块内
-    std::string out          = format(r);
+    auto r = std::make_unique<CrashReport>();
+    build_minimal(*r);
+    r->frames[0].module_index = -1;  // 地址不在任何已加载模块内
+    std::string out           = format(*r);
 
     EXPECT_NE(out.find("<no module>"), std::string::npos);
     // 仍然保留原始地址，现场不丢
@@ -107,11 +109,11 @@ TEST(CrashReportFormat, FrameOutsideAnyModuleIsMarkedNotLost)
 
 TEST(CrashReportFormat, AccessViolationReportsFaultAddressAndKind)
 {
-    CrashReport r;
-    build_minimal(r);
-    r.fault_access  = 1;  // 写
-    r.fault_address = 0x0000000000DEAD00ULL;
-    std::string out = format(r);
+    auto r = std::make_unique<CrashReport>();
+    build_minimal(*r);
+    r->fault_access  = 1;  // 写
+    r->fault_address = 0x0000000000DEAD00ULL;
+    std::string out  = format(*r);
 
     EXPECT_NE(out.find("Fault: write of 0x0000000000DEAD00"),
               std::string::npos);
@@ -120,10 +122,10 @@ TEST(CrashReportFormat, AccessViolationReportsFaultAddressAndKind)
 
 TEST(CrashReportFormat, NonAccessViolationOmitsFaultLine)
 {
-    CrashReport r;
-    build_minimal(r);
-    r.exception_code = 0xC00000FDu;  // STACK_OVERFLOW
-    std::string out  = format(r);
+    auto r = std::make_unique<CrashReport>();
+    build_minimal(*r);
+    r->exception_code = 0xC00000FDu;  // STACK_OVERFLOW
+    std::string out   = format(*r);
 
     EXPECT_EQ(out.find("Fault:"), std::string::npos);
     EXPECT_NE(out.find("STACK_OVERFLOW"), std::string::npos);
@@ -131,10 +133,10 @@ TEST(CrashReportFormat, NonAccessViolationOmitsFaultLine)
 
 TEST(CrashReportFormat, UnknownExceptionCodeFallsBackToHex)
 {
-    CrashReport r;
-    build_minimal(r);
-    r.exception_code = 0xDEADBEEFu;
-    std::string out  = format(r);
+    auto r = std::make_unique<CrashReport>();
+    build_minimal(*r);
+    r->exception_code = 0xDEADBEEFu;
+    std::string out   = format(*r);
 
     EXPECT_EQ(crash_exception_code_name(0xDEADBEEFu), nullptr);
     EXPECT_NE(out.find("0xDEADBEEF"), std::string::npos);
@@ -144,22 +146,22 @@ TEST(CrashReportFormat, UnknownExceptionCodeFallsBackToHex)
 
 TEST(CrashReportFormat, ZeroCapacityWritesNothingAndReturnsZero)
 {
-    CrashReport r;
-    build_minimal(r);
+    auto r = std::make_unique<CrashReport>();
+    build_minimal(*r);
     char sentinel[4] = {'x', 'x', 'x', 'x'};
 
-    EXPECT_EQ(crash_format_report(r, nullptr, 100), 0u);
-    EXPECT_EQ(crash_format_report(r, sentinel, 0), 0u);
+    EXPECT_EQ(crash_format_report(*r, nullptr, 100), 0u);
+    EXPECT_EQ(crash_format_report(*r, sentinel, 0), 0u);
     EXPECT_EQ(sentinel[0], 'x');
 }
 
 TEST(CrashReportFormat, TruncatedBufferStaysNulTerminated)
 {
-    CrashReport r;
-    build_minimal(r);
+    auto r = std::make_unique<CrashReport>();
+    build_minimal(*r);
     char buf[64];
 
-    size_t n = crash_format_report(r, buf, sizeof(buf));
+    size_t n = crash_format_report(*r, buf, sizeof(buf));
     EXPECT_LT(n, sizeof(buf));
     // 追加式写入在截断处必须收口，否则下游 strlen 会越界
     EXPECT_EQ(buf[n], '\0');
@@ -200,10 +202,10 @@ TEST(CrashReportFormat, ExceptionCodeOutsideTableReturnsNull)
 TEST(CrashReportFormat, ZeroExceptionCodeOmitsExceptionLine)
 {
     // 无异常记录的采集（直接抓当前线程）不得谎报一个异常
-    CrashReport r;
-    memset(&r, 0, sizeof(r));
-    snprintf(r.timestamp, CRASH_TIME_MAX, "2026-11-30 20:15:33");
-    std::string out = format(r);
+    auto r = std::make_unique<CrashReport>();
+    memset(r.get(), 0, sizeof(*r));
+    snprintf(r->timestamp, CRASH_TIME_MAX, "2026-11-30 20:15:33");
+    std::string out = format(*r);
 
     EXPECT_EQ(out.find("Exception:"), std::string::npos);
     EXPECT_EQ(out.find("Fault:"), std::string::npos);
@@ -214,9 +216,9 @@ TEST(CrashReportFormat, ZeroExceptionCodeOmitsExceptionLine)
 
 TEST(CrashReportFormat, RegistersAreListedWithRawValues)
 {
-    CrashReport r;
-    build_minimal(r);
-    std::string out = format(r);
+    auto r = std::make_unique<CrashReport>();
+    build_minimal(*r);
+    std::string out = format(*r);
 
     EXPECT_NE(out.find("--- Registers (1) ---"), std::string::npos);
     EXPECT_NE(out.find("Rip  = 0x00007FF6ABCDEF00"), std::string::npos);

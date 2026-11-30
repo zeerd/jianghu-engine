@@ -34,7 +34,7 @@ CRoom* load_room(const char* base_name)
 void room_release()
 {
     iterator_room p;
-    for (p = g_room_list.begin(); p != g_room_list.end(); p++) {
+    for (p = g_room_list.begin(); p != g_room_list.end(); ++p) {
         (p->second)->set_heart_beat(0);
         delete p->second;
     }

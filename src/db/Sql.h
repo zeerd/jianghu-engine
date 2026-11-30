@@ -32,7 +32,7 @@ bool init_sql_server(const char* ipaddress, const char* name,
 extern std::vector<std::string> g_dataset_table_ddl;
 
 bool restore_data_table();
-bool verify_user(const char* userid, char* passwd);
+bool verify_user(const char* userid, const char* passwd);
 bool ensure_wizard_accounts();
 void disconnect_sql_server();
 

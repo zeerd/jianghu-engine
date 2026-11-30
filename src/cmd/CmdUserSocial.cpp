@@ -9,25 +9,25 @@ int CCmdUser::talk(CChar* me, int32_t target, char* arg)
     if ((env->query("no_talk") || env->query("no_all")) && !is_wizard(me))
         return notify_fail("这里禁止和人说话。");
 
-    CChar* who;
-    char msg[80], tmp[40];
+    CChar* target_char;
+    char msg[80];
 
-    if (!(who = get_room_char(me, target)))
+    if (!(target_char = get_room_char(me, target)))
         return notify_fail("你要和谁讲话，看清楚点！");
-    if (!is_living(who) || who == me)
+    if (!is_living(target_char) || target_char == me)
         return notify_fail("对方显然无法和你讲话。");
 
     notify_fail("对方并不愿意理你。");
-    if (me->is_fighting() || who->is_fighting()) {
-        if (who->query_attr(CChar::IS_NPC)
-            && EQUALSTR(who->querystr("name"), "霜儿"))
-            return static_cast<CNpc*>(who)->do_talk(me, arg);
+    if (me->is_fighting() || target_char->is_fighting()) {
+        if (target_char->query_attr(CChar::IS_NPC)
+            && EQUALSTR(target_char->querystr("name"), "霜儿"))
+            return static_cast<CNpc*>(target_char)->do_talk(me, arg);
         else
             return 0;
     }
 
-    if (who->query_attr(CChar::IS_NPC)) {
-        return static_cast<CNpc*>(who)->do_talk(me, arg);
+    if (target_char->query_attr(CChar::IS_NPC)) {
+        return static_cast<CNpc*>(target_char)->do_talk(me, arg);
     }
 
     CContainer* where = me->environment();
@@ -35,76 +35,89 @@ int CCmdUser::talk(CChar* me, int32_t target, char* arg)
     // 与玩家的交互
 
     // 与玩家交易
-    who->add_menu_item(snprintf(msg, 80, "查看%s的货品", who->name()),
-                       "$0listgoods $1", me);
+    target_char->add_menu_item(
+        snprintf(msg, 80, "查看%s的货品", target_char->name()),
+        "$0listgoods $1", me);
     // 与玩家组队
-    if (EQUALSTR(me->querystr_temp("party/master"), who->querystr("id"))) {
-        who->add_menu_item(snprintf(msg, 80, "解除与%s的组队", who->name()),
-                           "$0partyleave $1", me);
+    if (EQUALSTR(me->querystr_temp("party/master"),
+                 target_char->querystr("id"))) {
+        target_char->add_menu_item(
+            snprintf(msg, 80, "解除与%s的组队", target_char->name()),
+            "$0partyleave $1", me);
         if (!me->query_temp("party/follow")) {
-            who->add_menu_item(snprintf(msg, 80, "组队跟随"),
-                               "$0partyfollow $1", me);
+            target_char->add_menu_item(snprintf(msg, 80, "组队跟随"),
+                                       "$0partyfollow $1", me);
         }
         else {
-            who->add_menu_item(snprintf(msg, 80, "取消组队跟随"),
-                               "$0partyfollow $1", me);
+            target_char->add_menu_item(snprintf(msg, 80, "取消组队跟随"),
+                                       "$0partyfollow $1", me);
         }
     }
-    else if (me->query_temp(
-                 snprintf(msg, 80, "party/friend_%s", who->querystr("id")))) {
-        who->add_menu_item(snprintf(msg, 80, "踢除%s出队", who->name()),
-                           "$0partykick $1", me);
-        who->add_menu_item("查看在线队员", "$0partylist $1", me);
+    else if (me->query_temp(snprintf(msg, 80, "party/friend_%s",
+                                     target_char->querystr("id")))) {
+        target_char->add_menu_item(
+            snprintf(msg, 80, "踢除%s出队", target_char->name()),
+            "$0partykick $1", me);
+        target_char->add_menu_item("查看在线队员", "$0partylist $1", me);
     }
     else
-        who->add_menu_item(snprintf(msg, 80, "邀请%s加入队伍", who->name()),
-                           "$0party $1", me);
+        target_char->add_menu_item(
+            snprintf(msg, 80, "邀请%s加入队伍", target_char->name()),
+            "$0party $1", me);
 
     if (me->querystr("resident")[0])  // 有自己的房子
     {
         // 如果在家外
         if (DIFFERSTR(where->querystr("owner"), me->querystr("id"))
             && DIFFERSTR(where->querystr("second_owner"), me->querystr("id"))) {
-            who->add_menu_item(snprintf(msg, 80, "邀请%s做客", who->name()),
-                               "$0invite $1", me);
+            target_char->add_menu_item(
+                snprintf(msg, 80, "邀请%s做客", target_char->name()),
+                "$0invite $1", me);
         }
         else  // 在家里 不能赶房主
         {
-            if (DIFFERSTR(where->querystr("owner"), who->querystr("id")))
-                who->add_menu_item(
-                    snprintf(msg, 80, "把%s赶出家门", who->name()),
-                    snprintf(tmp, 40, "$0kickout 0 %s", who->id(1)), me);
+            if (DIFFERSTR(where->querystr("owner"),
+                          target_char->querystr("id"))) {
+                char tmp[40];
+                target_char->add_menu_item(
+                    snprintf(msg, 80, "把%s赶出家门", target_char->name()),
+                    snprintf(tmp, 40, "$0kickout 0 %s", target_char->id(1)),
+                    me);
+            }
         }
     }
 
     if (where->query("sleep_room")
-        && DIFFERSTR(who->querystr("gender"),
+        && DIFFERSTR(target_char->querystr("gender"),
                      me->querystr("gender")))  // 可以睡觉
-        who->add_menu_item(snprintf(msg, 80, "想和%s睡觉", who->name()),
-                           "$0sleep $1", me);
+        target_char->add_menu_item(
+            snprintf(msg, 80, "想和%s睡觉", target_char->name()), "$0sleep $1",
+            me);
 
-    if (EQUALSTR(who->querystr("couple/id"),
+    if (EQUALSTR(target_char->querystr("couple/id"),
                  me->querystr("id"))  // 夫妻可以传授
-        && EQUALSTR(who->querystr("id"), me->querystr("couple/id"))) {
-        who->add_menu_item(
+        && EQUALSTR(target_char->querystr("id"), me->querystr("couple/id"))) {
+        target_char->add_menu_item(
             snprintf(msg, 80, "查看%s的技能", me->querystr("couple/gender")),
             "$0skill $1", me);
-        who->add_menu_item(
+        target_char->add_menu_item(
             snprintf(msg, 80, "教%s武艺", me->querystr("couple/gender")),
             "$0teach $1", me);
     }
 
     if (me->query("recruit_exp") > 0)
-        who->add_menu_item(snprintf(msg, 80, "收%s为徒", who->name()),
-                           "$0recruit $1", me);
+        target_char->add_menu_item(
+            snprintf(msg, 80, "收%s为徒", target_char->name()), "$0recruit $1",
+            me);
 
-    if (who->query("recruit_exp") > 0)
-        who->add_menu_item(snprintf(msg, 80, "拜%s为师", who->name()),
-                           "$0apprentice $1", me);
+    if (target_char->query("recruit_exp") > 0)
+        target_char->add_menu_item(
+            snprintf(msg, 80, "拜%s为师", target_char->name()),
+            "$0apprentice $1", me);
 
-    who->add_menu_item(snprintf(msg, 80, "和%s没什么好说的", who->name()), "",
-                       me);
-    who->send_menu(me);
+    target_char->add_menu_item(
+        snprintf(msg, 80, "和%s没什么好说的", target_char->name()), "", me);
+    target_char->send_menu(me);
     return 1;
 }
 
@@ -113,8 +126,6 @@ int CCmdUser::vote(CChar* me, int32_t target, char* arg)
     char channel[20];
     CMapping voted_player;
     char msg[255];
-
-    static int32_t vote_id = 100;
 
     analyse_string(arg, channel, 20);
     if (strcmp(arg, "open") != 0 && strcmp(arg, "close") != 0
@@ -180,6 +191,7 @@ int CCmdUser::vote(CChar* me, int32_t target, char* arg)
     // remove vote in 5 min if not enough people respond
 
     if (g_channel.votes_casted.undefinedp(myvariable)) {
+        static int32_t vote_id = 100;
         g_channel.votes_casted.set(myvariable, 1);
 
         // 取消动议
@@ -237,8 +249,6 @@ int CCmdUser::determine_total()
 {
     int total_required = 0;
     CMapping site;
-    const char* ip;
-
     // to determine how many votes necessary to block channel
 
     MAP2USER* ulist = users();
@@ -247,7 +257,7 @@ int CCmdUser::determine_total()
     for (p = ulist->begin(); p != ulist->end(); p++) {
         if ((p->second)->query("age") > VOTE_AGE_LIMIT
             && (p->second)->query("level") > VOTE_LEVEL_LIMIT) {
-            ip = get_ip(p->second);
+            const char* ip = get_ip(p->second);
             site.add(ip, 1);
 
             // 每个IP只计一票
@@ -339,32 +349,34 @@ int CCmdUser::invite(CChar* me, int32_t target, char* arg)
     if ((env->query("no_invite") || env->query("no_all")) && !is_wizard(me))
         return notify_fail("这里禁止邀请他人。");
 
-    CChar* who;
+    CChar* target_char;
     char msg[80];
 
-    if (!(who = get_room_char(me, target)))
+    if (!(target_char = get_room_char(me, target)))
         return notify_fail("你要邀请谁去你的家做客？");
 
     if (!me->querystr("resident")[0])
         return notify_fail("你还没有定居，怎么邀请人家？");
 
-    if (who == me) return notify_fail("你对自己说：算了还是自己邀请自己吧。");
+    if (target_char == me)
+        return notify_fail("你对自己说：算了还是自己邀请自己吧。");
 
-    if (EQUALSTR(who->querystr_temp("invite"), me->querystr("id")))
+    if (EQUALSTR(target_char->querystr_temp("invite"), me->querystr("id")))
         return notify_fail("对方已经接受了你的邀请。");
 
-    message_vision("$HIC$N热情的对$n说：请到我家来玩吧！", me, who);
-    me->set_temp("pending/invite", who->querystr("id"));
+    message_vision("$HIC$N热情的对$n说：请到我家来玩吧！", me, target_char);
+    me->set_temp("pending/invite", target_char->querystr("id"));
 
     // 增加菜单指令
     // 注意，此处不能用$1代替自己。因为对方未必选中的是你。
     char tmp[40];
 
     me->add_menu_item(snprintf(msg, 80, "接受%s的邀请", me->name()),
-                      snprintf(tmp, 40, "$0accept %ld", me->object_id()), who);
+                      snprintf(tmp, 40, "$0accept %ld", me->object_id()),
+                      target_char);
 
-    me->add_menu_item("拒绝邀请", "", who);
-    me->send_menu(who);
+    me->add_menu_item("拒绝邀请", "", target_char);
+    me->send_menu(target_char);
 
     return 1;
 }
@@ -372,31 +384,33 @@ int CCmdUser::invite(CChar* me, int32_t target, char* arg)
 // 接受邀请
 int CCmdUser::accept(CChar* me, int32_t target, char* arg)
 {
-    CChar* who;
+    CChar* target_char;
 
-    if (!(who = get_room_char(me, target)))
+    if (!(target_char = get_room_char(me, target)))
         return notify_fail("你要接受谁的邀请？");
 
-    if (who == me) return notify_fail("你对自己说：算了还是自己邀请自己吧。");
+    if (target_char == me)
+        return notify_fail("你对自己说：算了还是自己邀请自己吧。");
 
-    if (EQUALSTR(me->querystr_temp("invite"), who->querystr("id")))
+    if (EQUALSTR(me->querystr_temp("invite"), target_char->querystr("id")))
         return notify_fail("你已经接受了对方的邀请。");
 
-    if (DIFFERSTR(who->querystr_temp("pending/invite"), me->querystr("id")))
+    if (DIFFERSTR(target_char->querystr_temp("pending/invite"),
+                  me->querystr("id")))
         return notify_fail("对方并没有邀请你。");
 
-    message_vision("$HIC$N接受了$n的邀请。", me, who);
-    me->set_temp("invite", who->querystr("id"));
-    who->delete_temp("pending/invite");
+    message_vision("$HIC$N接受了$n的邀请。", me, target_char);
+    me->set_temp("invite", target_char->querystr("id"));
+    target_char->delete_temp("pending/invite");
 
-    who->say("你接受了邀请。", me);
-    who->send_menu(me);
+    target_char->say("你接受了邀请。", me);
+    target_char->send_menu(me);
 
     return 1;
 }
 
 // 刷新玩家收徒经验
-int CCmdUser::recruit_exp(CChar* me, int32_t target, char* arg)
+int CCmdUser::recruit_exp(CChar* me, int32_t target, const char* arg)
 {
     exp_t recruit_exp = 0;
     char msg[255];
@@ -404,15 +418,16 @@ int CCmdUser::recruit_exp(CChar* me, int32_t target, char* arg)
     const char* master = me->id(1);
 
     if (is_wizard(me)) {
-        CChar* who;
+        CChar* target_char;
 
-        if (!(who = get_room_char(me, target)) && !(who = find_player(target)))
-            who = me;
+        if (!(target_char = get_room_char(me, target))
+            && !(target_char = find_player(target)))
+            target_char = me;
 
         if (strlen(arg))
             master = arg;
         else
-            master = who->id(1);
+            master = target_char->id(1);
     }
 
     CMapping* ptr = g_channel.query_recruit(master);
@@ -428,10 +443,11 @@ int CCmdUser::recruit_exp(CChar* me, int32_t target, char* arg)
 
     for (int i = 0; i < v.count(); i++) {
         CMapping* p = ptr->querymap(v[i]);
-        tell_object(me, snprintf(msg, 255, "徒弟%s(%s)贡献经验：%lld。(%s)",
-                                 p->querystr("name"), v[i],
-                                 (long long)(p->query("exp") / 100),
-                                 p->query("apprentice") ? "弟子" : "----"));
+        tell_object(me,
+                    snprintf(msg, 255,
+                             "徒弟%s(%s)贡献经验：" MAPPING_VALUE_FMT "。(%s)",
+                             p->querystr("name"), v[i], (p->query("exp") / 100),
+                             p->query("apprentice") ? "弟子" : "----"));
 
         recruit_exp += (p->query("exp") / 100);
     }
@@ -443,17 +459,19 @@ int CCmdUser::recruit_exp(CChar* me, int32_t target, char* arg)
 
     me->flush_my_info();
 
-    tell_object(me, snprintf(msg, 255, "你的收徒经验共计%lld。",
-                             (long long)recruit_exp));
+    tell_object(me,
+                snprintf(msg, 255, "你的收徒经验共计" MAPPING_VALUE_FMT "。",
+                         recruit_exp));
     return 1;
 }
 
 // 同步
 
-int CCmdUser::mv(CChar* me, int32_t target, char* arg)
+int CCmdUser::mv(CChar* me, int32_t target, const char* arg)
 {
-    int32_t bx, by, ex, ey, ac;
-    sscanf(arg, "%d %d %d %d %d", &bx, &by, &ex, &ey, &ac);
+    int32_t bx = 0, by = 0, ex = 0, ey = 0, ac = 0;
+    // 参数不全的坐标包按空操作处理：不落定位也不广播，避免脏坐标扩散
+    if (sscanf(arg, "%d %d %d %d %d", &bx, &by, &ex, &ey, &ac) != 5) return 1;
 
     // 玩家定位
     me->set_temp("map/bx", bx);
@@ -463,11 +481,10 @@ int CCmdUser::mv(CChar* me, int32_t target, char* arg)
     me->set_temp("map/ac", ac);
 
     // 向房间内其他玩家发送信息
-    DTItemList* t = (me->environment())->get_item_list();
-    CContainer* obj;
+    const DTItemList* t = (me->environment())->get_item_list();
 
     for (auto val : *t) {
-        obj = val;
+        CContainer* obj = val;
         if (obj == me) continue;
         if (is_user(obj))  // 是玩家
             static_cast<CUser*>(obj)->location_object(me);
@@ -477,13 +494,17 @@ int CCmdUser::mv(CChar* me, int32_t target, char* arg)
 }
 
 // Loading 结束，初始定位 loc 0 x y
-int CCmdUser::loc(CChar* me, int32_t target, char* arg)
+int CCmdUser::loc(CChar* me, int32_t target, const char* arg)
 {
-    int32_t x, y;
+    int32_t x = 0, y = 0;
 
     if (!is_user(me)) return 0;
 
-    sscanf(arg, "%d %d", &x, &y);
+    // 参数不全按 0 定位：加载收尾（on_enter）必须走完，不读未初始化坐标
+    if (sscanf(arg, "%d %d", &x, &y) != 2) {
+        x = 0;
+        y = 0;
+    }
     set_live_point(me, x, y);
 
     me->delete_temp("client/loading");

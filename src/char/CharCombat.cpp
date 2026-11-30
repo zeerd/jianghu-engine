@@ -46,12 +46,12 @@ damage_t CChar::receive_damage(const char* szType, damage_t damage, CChar* who)
 
     CChar* owner = NULL;
     if (who && who->querystr("master_id")) {
-        owner = (CChar*)find_online(who->querystr("master_id"));
+        owner = static_cast<CChar*>(find_online(who->querystr("master_id")));
         if (owner) who = owner;
     }
 
     if (!owner && who && who->query("owner")) {
-        owner = (CChar*)find_object(who->query("owner"), 1);
+        owner = static_cast<CChar*>(find_object(who->query("owner"), 1));
         if (owner) who = owner;
     }
 
@@ -65,7 +65,8 @@ damage_t CChar::receive_damage(const char* szType, damage_t damage, CChar* who)
         set(szType, -1);
 
         if (!who) {
-            who = (CChar*)find_object(query_temp("last_damage_from"), 1);
+            who = static_cast<CChar*>(
+                find_object(query_temp("last_damage_from"), 1));
         }
 
         if (who && who != this && is_living(this) && is_user(who)
@@ -97,9 +98,8 @@ damage_t CChar::receive_wound(const char* type, damage_t damage, CChar* who)
 
     snprintf(eff_key, 20, "eff_%s", type);
 
-    CChar* owner = NULL;
-    if (!owner && who && who->query("owner")) {
-        CChar* owner = (CChar*)find_object(who->query("owner"), 1);
+    if (who && who->query("owner")) {
+        CChar* owner = static_cast<CChar*>(find_object(who->query("owner"), 1));
         if (owner) who = owner;
     }
 
@@ -114,7 +114,8 @@ damage_t CChar::receive_wound(const char* type, damage_t damage, CChar* who)
         val = -1;
 
         if (!who) {
-            who = (CChar*)find_object(query_temp("last_damage_from"), 1);
+            who = static_cast<CChar*>(
+                find_object(query_temp("last_damage_from"), 1));
         }
 
         if (who && who != this && is_living(this) && is_user(who)
@@ -204,7 +205,7 @@ void CChar::start_busy(BUSYFUNCTION* new_busy, INTERRUPTFUNCTION* new_interrupt)
 void CChar::start_busy(count_t start, INTERRUPTFUNCTION* new_interrupt,
                        CChar* src)
 {
-    if (!start || !this) return;
+    if (!start) return;
 
     if (m_interrupt) (*m_interrupt)(this, this, "next_busy");
 
@@ -240,7 +241,7 @@ void CChar::continue_action()
 }
 
 // 打断Busy
-void CChar::interrupt_me(CChar* who, char* how)
+void CChar::interrupt_me(CChar* who, const char* how)
 {
     if (!m_busy_func && !m_busy_count) return;
     if (!m_interrupt) return;
@@ -289,7 +290,7 @@ damage_t CChar::receive_poison(const char* type, damage_t damage,
 {
     char key2[255];
     snprintf(key2, 255, "condition/who_%s", condi);
-    CChar* who = (CChar*)find_object(query_temp(key2), 1);
+    CChar* who = static_cast<CChar*>(find_object(query_temp(key2), 1));
     if (who != NULL) {
         int poi = who->query_skill("poison", 1);
         if (poi > 0) {

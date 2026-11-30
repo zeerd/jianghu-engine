@@ -89,7 +89,6 @@ void CChar::send_off() {}
 void CChar::assign_apprentice(const char* title, int privs)
 {
     CMapping* family;
-    char msg[255], tmp[255];
 
     if (!(family = querymap("family"))) return;
 
@@ -97,10 +96,13 @@ void CChar::assign_apprentice(const char* title, int privs)
     family->set("privs", privs);
 
     if (query_attr(IS_USER) || !querystr("title")[0]) {
+        char msg[255];
+
         if (family->query("generation") == 1) {
             snprintf(msg, 255, "%s开山祖师", family->querystr("family_name"));
         }
         else {
+            char tmp[255];
             snprintf(msg, 255, "%s第%s代%s", family->querystr("family_name"),
                      chinese_number(family->query("generation"), tmp),
                      family->querystr("title"));
@@ -172,10 +174,10 @@ CChar* CChar::query_leader() { return m_leader; }
 
 int CChar::follow_me(CChar* me, char* dir)
 {
-    char msg[80];
     if (!is_living(this) || me == this) return 0;
 
     if (me == m_leader || (query("pursuer") && is_killing(me))) {
+        char msg[80];
         return command(snprintf(msg, 80, "go 0 %s", dir));
     }
 

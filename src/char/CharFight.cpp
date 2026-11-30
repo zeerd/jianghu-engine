@@ -94,34 +94,33 @@ CMapping* CChar::query_action()
 {
     static CMapping m_action;
 
-    static char human_combat_action[5][80] = {
-        {
-            "$N挥拳攻击$n的$l",
-        },
-        {
-            "$N往$n的$l一抓",
-        },
-        {
-            "$N往$n的$l狠狠地踢了一脚",
-        },
-        {
-            "$N提起拳头往$n的$l捶去",
-        },
-        {
-            "$N对准$n的$l用力挥出一拳",
-        },
-    };
-
     if (EQUALSTR(querystr("race"), "人类")) {
+        static char human_combat_action[5][80] = {
+            {
+                "$N挥拳攻击$n的$l",
+            },
+            {
+                "$N往$n的$l一抓",
+            },
+            {
+                "$N往$n的$l狠狠地踢了一脚",
+            },
+            {
+                "$N提起拳头往$n的$l捶去",
+            },
+            {
+                "$N对准$n的$l用力挥出一拳",
+            },
+        };
         m_action.set("action", human_combat_action[g_utils.random(5)]);
         m_action.set("damage", MAPPING_VALUE_ZERO);
         return &m_action;
     }
 
     string verb;
-    CVector* v;
 
     if (EQUALSTR(querystr("race"), "野兽")) {
+        CVector* v;
         if (!(v = queryvec("verbs"))) {
             m_action.set("action", "$N攻击$n的$l。");
             m_action.set("damage", MAPPING_VALUE_ZERO);
@@ -148,21 +147,20 @@ CMapping* CChar::query_action()
 // 比试结束时呼叫。
 void CChar::is_defeated(CChar* winner, CChar* failer)
 {
-    static char winner_msg[11][80] = {
-        "\n$N哈哈大笑，拱手说道：承让了！\n",
-        "\n$N双手一拱，笑著说道：知道我的利害了吧！\n",
-        "\n$N胜了这招，笑道：胜败乃兵家常事，不必在意。\n",
-        "\n$n向后退了几步，说道：咱们来日方长！\n",
-        "\n$n向后一纵，恨恨地说道：君子报仇，十年不晚！\n",
-        "\n$N哈哈大笑，说道：承让了！\n",
-        "\n$N双手一拱，笑著说道：承让！\n",
-        "\n$N胜了这招，向后跃开三尺，笑道：承让！\n",
-        "\n$n脸色微变，说道：佩服，佩服！\n",
-        "\n$n向后退了几步，说道：这场比试算我输了，佩服，佩服！\n",
-        "\n$n向后一纵，躬身做揖说道：阁下武艺不凡，果然高明！\n",
-    };
-
     if (winner == this) {
+        static char winner_msg[11][80] = {
+            "\n$N哈哈大笑，拱手说道：承让了！\n",
+            "\n$N双手一拱，笑著说道：知道我的利害了吧！\n",
+            "\n$N胜了这招，笑道：胜败乃兵家常事，不必在意。\n",
+            "\n$n向后退了几步，说道：咱们来日方长！\n",
+            "\n$n向后一纵，恨恨地说道：君子报仇，十年不晚！\n",
+            "\n$N哈哈大笑，说道：承让了！\n",
+            "\n$N双手一拱，笑著说道：承让！\n",
+            "\n$N胜了这招，向后跃开三尺，笑道：承让！\n",
+            "\n$n脸色微变，说道：佩服，佩服！\n",
+            "\n$n向后退了几步，说道：这场比试算我输了，佩服，佩服！\n",
+            "\n$n向后一纵，躬身做揖说道：阁下武艺不凡，果然高明！\n",
+        };
         message_vision(winner_msg[g_utils.random(11)], winner, failer);
     }
 }
@@ -247,8 +245,9 @@ int CChar::cmd_hit_ob(CChar* who, char* arg)
     // who中止busy
     if (who->is_busy()) who->interrupt_me(this, "kill");
 
-    room = (CFightRoom*)g_item_mgr->load_item("fight_room");  // 载入战斗精灵
-    strncpy(namestr, name(), 15)[14] = 0;                     // 取玩家姓名
+    room = static_cast<CFightRoom*>(
+        g_item_mgr->load_item("fight_room"));  // 载入战斗精灵
+    strncpy(namestr, name(), 15)[14] = 0;      // 取玩家姓名
     strcat(namestr, "的战斗");
     room->set_name(namestr);
 

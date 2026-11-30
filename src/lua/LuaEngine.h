@@ -314,10 +314,10 @@ private:
     int32_t m_executing_callout_id;
 
     // callout 日志（通过 Logger.h 分级输出到 log/MM-DD.txt）
-    void log_callout(LogLevel level, const char* fmt, ...);
+    static void log_callout(LogLevel level, const char* fmt, ...);
 
     // 根据类型获取脚本子目录
-    std::string get_script_dir(LuaScriptType type);
+    static std::string get_script_dir(LuaScriptType type);
     // 拼接完整路径
     std::string get_script_path(const char* name, LuaScriptType type);
 
@@ -383,7 +383,7 @@ int gbk_file_loader(lua_State* L);
 // l_call_out 可回退到此引用，保证回调注册成功。
 class CLuaActiveRefGuard {
 public:
-    CLuaActiveRefGuard(int scriptRef)
+    explicit CLuaActiveRefGuard(int scriptRef)
     {
         m_old = g_LuaEngine->get_active_script_ref();
         if (scriptRef != LUA_NOREF)

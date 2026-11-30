@@ -63,6 +63,25 @@ const char* kSelfScriptMeth
     = "tests/unit/lua-tests/check_fixture/self_script_method_bad.lua";
 const char* kSelfStdlibMeth
     = "tests/unit/lua-tests/check_fixture/self_stdlib_method_bad.lua";
+// 点调用与冒号调用同口径；以及 a.self:foo() 不得认成引擎的 self
+const char* kMethodDotBad
+    = "tests/unit/lua-tests/check_fixture/method_dot_bad.lua";
+const char* kMethodDotOk
+    = "tests/unit/lua-tests/check_fixture/method_dot_ok.lua";
+const char* kSelfFieldMethodOk
+    = "tests/unit/lua-tests/check_fixture/self_field_method_ok.lua";
+// 局部的作用域：声明块之外的读是全局，块之内的照常放行
+const char* kScopeGlobalReadBad
+    = "tests/unit/lua-tests/check_fixture/scope_global_read_bad.lua";
+const char* kScopeLocalVisibleOk
+    = "tests/unit/lua-tests/check_fixture/scope_local_visible_ok.lua";
+const char* kScopeSiblingBlockBad
+    = "tests/unit/lua-tests/check_fixture/scope_sibling_block_bad.lua";
+// 数据键解析：load("<kind>", "<name>") 必须解析得到实体脚本
+const char* kLoadKeyBad = "tests/unit/lua-tests/check_fixture/load_key_bad.lua";
+const char* kLoadKeyOk  = "tests/unit/lua-tests/check_fixture/load_key_ok.lua";
+const char* kLoadKeyDynamicOk
+    = "tests/unit/lua-tests/check_fixture/load_key_dynamic_ok.lua";
 
 // 作用域/定义收集的回归夹具
 const char* kForinDef = "tests/unit/lua-tests/check_fixture/forin_def.lua";
@@ -152,6 +171,18 @@ const char* kModuleFieldDirectBad
     = "tests/unit/lua-tests/check_fixture/module_field_direct_bad.lua";
 const char* kModuleFieldReassignOk
     = "tests/unit/lua-tests/check_fixture/module_field_reassign_ok.lua";
+// 别名转发：local a = m 是同一张表，经它的字段调用仍要对账
+const char* kModuleAliasBad
+    = "tests/unit/lua-tests/check_fixture/module_alias_bad.lua";
+const char* kModuleAliasOk
+    = "tests/unit/lua-tests/check_fixture/module_alias_ok.lua";
+// 取值不是别名：调用结果 / require 字段都不是模块表
+const char* kModuleCallResultOk
+    = "tests/unit/lua-tests/check_fixture/module_call_result_ok.lua";
+const char* kModuleCallResultBad
+    = "tests/unit/lua-tests/check_fixture/module_call_result_bad.lua";
+const char* kModuleChainedRequireOk
+    = "tests/unit/lua-tests/check_fixture/module_chained_require_ok.lua";
 
 // 基线文件由用例自己在仓库内 test_tmp\ 生成、析构即删（.gitignore 已排除）。
 // 它只是测试的 arrange（生产接口按路径读基线，注释行/空行/CRLF/重复条目
@@ -328,6 +359,67 @@ TEST_F(LuaCheckerRequireTest, DefinedAndBoundMethodPass)
 {
     EXPECT_EQ(check(kMethodOk), 0)
         << "脚本表接收者的方法与 self 上的引擎对象方法都不得被误报";
+}
+
+// 点调用与冒号调用只是实参里传不传接收者，名字落在同一张表上。
+TEST_F(LuaCheckerRequireTest, DotCallUnknownMethodFails)
+{
+    EXPECT_EQ(check(kMethodDotBad), 1)
+        << "x.method() 的方法名与 x:method() 同口径，拼写错误不得放行";
+}
+
+TEST_F(LuaCheckerRequireTest, DotCallDefinedMethodPasses)
+{
+    EXPECT_EQ(check(kMethodDotOk), 0) << "点调用到已定义的方法不得误报";
+}
+
+// a.self:foo() 的 self 是 a 的字段，不是引擎压入的那个 self：接收者身份要
+// 看链首，撞名就套用 self 的严口径会把普通脚本表方法整片误杀。
+TEST_F(LuaCheckerRequireTest, SelfAsFieldNotTreatedAsSelf)
+{
+    EXPECT_EQ(check(kSelfFieldMethodOk), 0)
+        << "字段名 self 不得套用引擎 self 的元表白名单口径";
+}
+
+// ---------------- 局部作用域：声明块之外是全局 ----------------
+//
+// locals 原本是文件级平铺集合，内层声明会泄漏到全文件，把外层乃至别的
+// 函数里的全局读一起放走——只漏不误报，所以静默。
+TEST_F(LuaCheckerRequireTest, LocalNotVisibleOutsideItsBlockFails)
+{
+    EXPECT_EQ(check(kScopeGlobalReadBad), 1)
+        << "声明块之外的同名读是全局，不得被内层局部放走";
+}
+
+TEST_F(LuaCheckerRequireTest, LocalVisibleInsideItsBlockPasses)
+{
+    EXPECT_EQ(check(kScopeLocalVisibleOk), 0) << "作用域内的局部读不得误报";
+}
+
+TEST_F(LuaCheckerRequireTest, SiblingBlocksDoNotShareLocals)
+{
+    EXPECT_EQ(check(kScopeSiblingBlockBad), 1)
+        << "兄弟块深度相同但互不可见，只比块深会漏判";
+}
+
+// ---------------- 防线13：数据键解析 ----------------
+//
+// load("<kind>", "<name>") 的 name 由引擎按 m_script_map 解析；解析不到时装载
+// 落空。口径直接问引擎的 script_exists，不在校验侧复刻路径规则。
+TEST_F(LuaCheckerRequireTest, UnresolvedLoadKeyFails)
+{
+    EXPECT_EQ(check(kLoadKeyBad), 1) << "解析不到实体脚本的数据键必须判失败";
+}
+
+TEST_F(LuaCheckerRequireTest, ResolvedLoadKeyPasses)
+{
+    EXPECT_EQ(check(kLoadKeyOk), 0) << "解析得到的数据键不得误报";
+}
+
+TEST_F(LuaCheckerRequireTest, DynamicLoadKeySkipped)
+{
+    EXPECT_EQ(check(kLoadKeyDynamicOk), 0)
+        << "name 非字面量时静态不可判，只放行不报失败";
 }
 
 // ---------------- 防线 6：钩子冒烟（默认开） ----------------
@@ -747,6 +839,43 @@ TEST_F(LuaCheckerRequireTest, ModuleReassignedBindingNotTracked)
         << "已改指向的局部不得按模块字段误报";
 }
 
+// ---------------- 防线9 扩展：别名转发 ----------------
+//
+// local a = m 之后 a 就是同一张表：经它做的字段调用必须与模块导出面对账。
+// 修之前别名位会把**源绑定整个作废**（m 自己也一起失联），整段链路漏检。
+TEST_F(LuaCheckerRequireTest, ModuleAliasMissingFieldFails)
+{
+    EXPECT_EQ(check(kModuleAliasBad), 1)
+        << "别名指向同一张模块表，经它调用未导出字段必须判失败";
+}
+
+TEST_F(LuaCheckerRequireTest, ModuleAliasExportedFieldPasses)
+{
+    EXPECT_EQ(check(kModuleAliasOk), 0) << "经别名调用已导出字段不得误报";
+}
+
+// ---------------- 防线9 收窄：取值不是别名 ----------------
+//
+// local a = m.f() 里 a 拿到的是调用结果；若把 a 当成 m，就会拿 m 的导出面
+// 去对账一个毫不相干的对象（数据集 gaochang_mg_15 的 a:set_name 即此）。
+TEST_F(LuaCheckerRequireTest, ModuleCallResultNotTreatedAsBinding)
+{
+    EXPECT_EQ(check(kModuleCallResultOk), 0)
+        << "调用结果不是模块表，经它的字段调用不得按模块导出面判";
+}
+
+TEST_F(LuaCheckerRequireTest, ModuleCallResultKeepsSourceTracked)
+{
+    EXPECT_EQ(check(kModuleCallResultBad), 1)
+        << "取值之后源绑定仍要跟踪，api.gone() 必须照报";
+}
+
+TEST_F(LuaCheckerRequireTest, ModuleChainedRequireNotTreatedAsBinding)
+{
+    EXPECT_EQ(check(kModuleChainedRequireOk), 0)
+        << "require(\"m\").f() 取的是字段，绑定局部即误绑到 m";
+}
+
 // ---------------- 防线 10：脚本必须返回 table ----------------
 //
 // load_script 在 lua_pcall 之后用 lua_istable 判返回值（运行期报 "script
@@ -875,6 +1004,200 @@ TEST_F(TableReturnTest, OutsideScriptDirsNotChecked)
 {
     EXPECT_EQ(check_in("plain_dir", "snippet.lua", "-- 没有 return\n"), 0)
         << "类型目录之外的文件不受本道约束，不得误报";
+}
+
+// ---------------- 防线 11：hook 名白名单 ----------------
+//
+// C++ 只以 CLuaHookCall("<name>") 消费 hooks 表（缺席即合法、回落默认逻辑）：
+// 脚本定义一个清单外的 hook，引擎永远不会调它——没有任何日志，整段实现等于
+// 没写；脚本裸调用一个全语料无人定义的 hook，运行期抛
+// "attempt to call a nil value (field 'x')"。白名单是手抄的，对账用例在文件末。
+class HookNameTest : public LuaCheckerRequireTest {
+protected:
+    int check_snippet(const char* name, const std::string& body)
+    {
+        const ScopedLuaFile file(test_tmp_dir() / "hook_name", name, body);
+        return check(file.c_str());
+    }
+};
+
+// 定义了引擎从不调用的 hook：静默失效，必须判失败
+TEST_F(HookNameTest, UnknownDefinitionFails)
+{
+    EXPECT_EQ(check_snippet("unknown_def_bad.lua",
+                            "function hooks.totally_not_a_hook(me)\n"
+                            "    return 1\n"
+                            "end\n"),
+              1)
+        << "清单外的 hook 定义永不被引擎调用，必须判失败";
+}
+
+// 定义了真实消费点的 hook：不得误报
+TEST_F(HookNameTest, WhitelistedDefinitionPasses)
+{
+    EXPECT_EQ(check_snippet("known_def_ok.lua",
+                            "function hooks.combat_rule(phase, actor, target)\n"
+                            "    return nil\n"
+                            "end\n"),
+              0)
+        << "CLuaHookCall 真实消费的 hook 不得误报";
+}
+
+// 裸调用一个全语料无人定义的 hook：运行期 nil 调用
+TEST_F(HookNameTest, UndefinedCallFails)
+{
+    EXPECT_EQ(check_snippet("undefined_call_bad.lua",
+                            "hooks.totally_not_a_hook(1)\n"),
+              1)
+        << "无人定义的 hook 调用是运行期 nil 调用，必须判失败";
+}
+
+// 同文件内定义过的 hook 再调用：不得误报
+TEST_F(HookNameTest, DefinedCallPasses)
+{
+    EXPECT_EQ(check_snippet("defined_call_ok.lua",
+                            "function hooks.combat_rule(phase)\n"
+                            "    return nil\n"
+                            "end\n"
+                            "hooks.combat_rule(\"cast_force\")\n"),
+              0)
+        << "有定义的 hook 调用不得误报";
+}
+
+// ---------------- 防线 7 扩展：random 实参的 '^' 与字面量浮点 ----------------
+//
+// luaL_checkinteger 只接受有整数表示的值。既有检查只认 '/'；'/' 之外，
+// Lua 的 '^' 产出 float、带非零小数位的字面量本身就是 float，三者同罪
+// （运行期：number has no integer representation）。2.0 有整数表示，放行。
+// 三个形态在语料里都是 0 命中，扩展不会把存量判红。
+
+TEST_F(LuaCheckerRequireTest, RandomCaretArgFails)
+{
+    const ScopedLuaFile f(test_tmp_dir() / "rand_ext", "caret_bad.lua",
+                          "local x = 4\n"
+                          "local n = random(x ^ 2)\n"
+                          "return { n = n }\n");
+    EXPECT_EQ(check(f.c_str()), 1)
+        << "random(x ^ 2) 的 '^' 产出 float，可能没有整数表示，必须判失败";
+}
+
+TEST_F(LuaCheckerRequireTest, RandomFloatLiteralFails)
+{
+    const ScopedLuaFile f(test_tmp_dir() / "rand_ext", "float_lit_bad.lua",
+                          "local n = random(2.5)\n"
+                          "return { n = n }\n");
+    EXPECT_EQ(check(f.c_str()), 1)
+        << "random(2.5) 的字面量没有整数表示，必须判失败";
+}
+
+TEST_F(LuaCheckerRequireTest, RandomIntegerValuedFloatPasses)
+{
+    const ScopedLuaFile f(test_tmp_dir() / "rand_ext", "float_lit_ok.lua",
+                          "local n = random(2.0)\n"
+                          "return { n = n }\n");
+    EXPECT_EQ(check(f.c_str()), 0) << "random(2.0) 有整数表示，不得误报";
+}
+
+// ---------------- A9：FILE 方法白名单拿不到时必须判失败 ----------------
+//
+// _check_file_methods 在 io.open / io.tmpfile 都失败时返回 nil，白名单整份
+// 缺失。静默降级的后果是 f:read() 这类调用被误报成「未绑定方法」，而且没人
+// 看得出根因——依据缺失本身必须先炸出来。
+TEST_F(LuaCheckerRequireTest, MissingFileMethodWhitelistFails)
+{
+    static const char* kBreak
+        = "__orig_io_open, __orig_io_tmpfile = io.open, io.tmpfile\n"
+          "io.open = function() return nil end\n"
+          "io.tmpfile = function() return nil end\n";
+    static const char* kRestore
+        = "io.open, io.tmpfile = __orig_io_open, __orig_io_tmpfile\n"
+          "__orig_io_open, __orig_io_tmpfile = nil, nil\n";
+
+    lua_State* L = ensure_lua_env();
+    ASSERT_NE(L, nullptr);
+    ASSERT_EQ(luaL_dostring(L, kBreak), LUA_OK);
+
+    // 被检文件本身干净（无 require、无 f: 方法）：没有本修复时应当通过
+    const ScopedLuaFile clean(test_tmp_dir() / "fm_wl", "clean.lua",
+                              "local x = 1\nreturn { x = x }\n");
+    const int failed = check(clean.c_str());
+
+    // 先还原再断言：状态跨用例共享，还原失败会污染后续用例
+    const int restore_rc = luaL_dostring(L, kRestore);
+    EXPECT_EQ(restore_rc, LUA_OK) << "io 必须还原：Lua 状态跨用例共享";
+    EXPECT_EQ(failed, 1)
+        << "白名单依据缺失必须判失败，而不是静默降级去误报别人的 f:read()";
+}
+
+// ---------------- A4：定义补充源自己坏了必须出声 ----------------
+//
+// 定义源读不到 = 整份定义丢失；语法坏 = 词法在残缺源上产出残缺定义。两者都会
+// 让被检文件多出一批「未绑定」误报，而原来的 `if (gbk.empty()) continue;`
+// 与直接 lex 的写法一声不吭——等于把误报留给别人、还没人知道根因。
+TEST_F(LuaCheckerRequireTest, BrokenDefinitionRootFails)
+{
+    const ScopedLuaFile bad(test_tmp_dir() / "defroot", "broken.lua",
+                            "local t = {\n");  // 括号不配对 → 语法错
+    const ScopedLuaFile good(test_tmp_dir() / "defroot_target", "ok.lua",
+                             "local x = 1\nreturn { x = x }\n");
+
+    CheckLuaOptions opts;
+    opts.definition_roots.push_back((test_tmp_dir() / "defroot").string());
+
+    EXPECT_EQ(check_all({good.c_str()}, &opts), 1)
+        << "定义源语法坏必须判失败——它的定义残缺会把误报留给被检文件";
+}
+
+// ---------------- 防线 12：remove_call_out 死移除 ----------------
+//
+// remove_call_out 只能取消按名字注册的定时器。目标名全语料无人注册 = 这一行
+// 永远取消不到任何东西，定时器照跑、回调在不该发生的时候发生。
+TEST_F(LuaCheckerRequireTest, DeadRemoveCallOutFails)
+{
+    const ScopedLuaFile f(test_tmp_dir() / "rm_co", "dead_remove_bad.lua",
+                          "local npc = {}\n"
+                          "function npc.stop(self)\n"
+                          "    self:remove_call_out(\"reciver\")\n"
+                          "end\n"
+                          "return npc\n");
+    EXPECT_EQ(check(f.c_str()), 1)
+        << "全语料无人注册 reciver：死移除必须判失败（多半是 recover 拼错）";
+}
+
+// 同文件里注册过的名字再移除：不得误报
+TEST_F(LuaCheckerRequireTest, RegisteredRemoveCallOutPasses)
+{
+    const ScopedLuaFile f(test_tmp_dir() / "rm_co", "registered_remove_ok.lua",
+                          "local npc = {}\n"
+                          "function npc.create(self)\n"
+                          "    self:call_out(\"recover\", 15)\n"
+                          "end\n"
+                          "function npc.recover(self)\n"
+                          "    return 0\n"
+                          "end\n"
+                          "function npc.stop(self)\n"
+                          "    self:remove_call_out(\"recover\")\n"
+                          "end\n"
+                          "return npc\n");
+    EXPECT_EQ(check(f.c_str()), 0) << "有注册的 remove 不得误报";
+}
+
+// 裸标识符动态注册：名字可能就存在那样的变量里，集合可能缺项 → 整道降级，
+// 宁可这轮不判，也不能把有效移除误判成死移除。
+TEST_F(LuaCheckerRequireTest, DynamicRegistrationDowngradesDeadRemove)
+{
+    const ScopedLuaFile f(test_tmp_dir() / "rm_co", "dynamic_downgrade.lua",
+                          "local npc = {}\n"
+                          "local name = \"recover\"\n"
+                          "function npc.create(self)\n"
+                          "    self:call_out(name, 15)\n"
+                          "end\n"
+                          "function npc.stop(self)\n"
+                          "    self:remove_call_out(\"reciver\")\n"
+                          "end\n"
+                          "return npc\n");
+    EXPECT_EQ(check(f.c_str()), 0)
+        << "存在裸标识符注册时名字集合可能缺项，本道必须降级而不是误判";
 }
 
 // ---------------- 防线 8：整型实参 ----------------
@@ -1421,4 +1744,105 @@ TEST(RootScriptExemption, ReconcileWithSource)
     EXPECT_EQ(expected, listed)
         << "根脚本豁免清单必须与 src/ 逐条对账：新增副作用加载点未登记 → 该"
            "脚本被误判成必须返回 table；清单残留已删除的加载点 → 真违规被放过";
+}
+
+// ---------------- 防线 11：hook 白名单与源码对账 ----------------
+//
+// kHookWhitelist 是手抄的：源码新增一个 CLuaHookCall("<name>") 而未登记，
+// 脚本定义它就会被误判成「引擎永不调用」的死定义；清单里残留已经删掉的
+// 消费点，则会放过真正的死定义。本用例从 src/ 反查全部 CLuaHookCall 字面量，
+// 与清单双向比对。
+TEST(HookWhitelist, ReconcileWithSource)
+{
+    const std::filesystem::path root = repo_root();
+    ASSERT_FALSE(root.empty())
+        << "从当前目录上溯找不到仓库根（src/lua/LuaBind.cpp）";
+
+    // 1) src/ 里全部 CLuaHookCall("<name>") 字面量
+    // 形态是 `CLuaHookCall <var>("<name>")`；`class CLuaHookCall` 与
+    // `CLuaHookCall::CLuaHookCall(const char* name)` 都不带这种引号参数，
+    // 按「变量名 + ( + "」的形状过滤即可。
+    std::set<std::string> expected;
+    std::error_code ec;
+    for (auto it
+         = std::filesystem::recursive_directory_iterator(root / "src", ec);
+         !ec && it != std::filesystem::recursive_directory_iterator(); ++it) {
+        std::error_code f_ec;
+        if (!it->is_regular_file(f_ec) || it->path().extension() != ".cpp") {
+            continue;
+        }
+        const std::string src = read_source_file(it->path());
+        size_t p              = 0;
+        while ((p = src.find("CLuaHookCall", p)) != std::string::npos) {
+            size_t j = p + strlen("CLuaHookCall");
+            while (j < src.size() && isspace((unsigned char)src[j])) ++j;
+            if (j < src.size() && src[j] == ':') {  // CLuaHookCall::xxx
+                p = j;
+                continue;
+            }
+            while (j < src.size()
+                   && (isalnum((unsigned char)src[j]) || src[j] == '_')) {
+                ++j;  // 变量名
+            }
+            while (j < src.size() && isspace((unsigned char)src[j])) ++j;
+            if (j >= src.size() || src[j] != '(') {
+                p = j;
+                continue;
+            }
+            ++j;
+            while (j < src.size() && isspace((unsigned char)src[j])) ++j;
+            if (j < src.size() && src[j] == '"') {
+                const size_t e = src.find('"', j + 1);
+                if (e != std::string::npos) {
+                    const std::string name = src.substr(j + 1, e - j - 1);
+                    // 只认合法 Lua 标识符：注释/头注里写的
+                    // CLuaHookCall("<name>") 是占位符，不是真实消费点
+                    if (!name.empty()
+                        && (isalpha((unsigned char)name[0])
+                            || name[0] == '_')) {
+                        bool ident = true;
+                        for (size_t c = 1; c < name.size(); ++c) {
+                            if (!isalnum((unsigned char)name[c])
+                                && name[c] != '_') {
+                                ident = false;
+                                break;
+                            }
+                        }
+                        if (ident) expected.insert(name);
+                    }
+                    p = e + 1;
+                    continue;
+                }
+            }
+            p = j;
+        }
+    }
+    ASSERT_FALSE(expected.empty())
+        << "src/ 里一个 CLuaHookCall 字面量都没扫到，反查逻辑失效了";
+
+    // 2) 清单
+    const std::string checker_src
+        = read_source_file(root / "src" / "lua" / "LuaSyntaxChecker.cpp");
+    ASSERT_FALSE(checker_src.empty()) << "读不到 LuaSyntaxChecker.cpp";
+    const size_t table_begin = checker_src.find("kHookWhitelist[] = {");
+    ASSERT_NE(table_begin, std::string::npos) << "找不到 kHookWhitelist";
+    const size_t table_end = checker_src.find("};", table_begin);
+    ASSERT_NE(table_end, std::string::npos) << "kHookWhitelist 没有闭合";
+
+    std::set<std::string> listed;
+    size_t r = table_begin;
+    while (r < table_end) {
+        const size_t q = checker_src.find('"', r);
+        if (q == std::string::npos || q >= table_end) break;
+        const size_t e = checker_src.find('"', q + 1);
+        if (e == std::string::npos || e >= table_end) break;
+        listed.insert(checker_src.substr(q + 1, e - q - 1));
+        r = e + 1;
+    }
+    ASSERT_GT(listed.size(), 5u) << "kHookWhitelist 解析结果异常";
+
+    EXPECT_EQ(expected, listed)
+        << "hook 白名单必须与 src/ 逐条对账：新增 CLuaHookCall 而未登记 → "
+           "脚本定义它会被误判成死定义；清单残留已删除的消费点 → "
+           "真死定义被放过";
 }

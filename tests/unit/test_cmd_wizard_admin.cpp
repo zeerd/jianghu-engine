@@ -91,8 +91,8 @@ protected:
         return cmd.handlecommand((char*)"chblk", me, target, arg);
     }
 
-    CChar* me;
-    CContainer* room;
+    CChar* me        = nullptr;
+    CContainer* room = nullptr;
     MockDatabase* db = nullptr;
     // SetUp 时快照：TearDown 只回收本用例新增的在线用户与自毁对象
     std::vector<int32_t> m_live_users;

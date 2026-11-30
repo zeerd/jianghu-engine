@@ -69,13 +69,13 @@ public:
     amount_t query_amount() override;
     amount_t query_max_amount() override;
     CItem* split(amount_t amount);
-    virtual int32_t query_attr(int attr);
+    int32_t query_attr(int attr) override;
 
     virtual int do_use(CChar* me, CContainer* target);
     virtual int can_use();
 
     CItem();
-    virtual ~CItem();
+    ~CItem() override;
 
 protected:
     // 箱子内是否允许自动合并(默认允许;子类可关闭)

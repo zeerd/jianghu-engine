@@ -8,6 +8,7 @@
 #include "Global.h"
 #include "NetCompletion.h"
 #include "ServerSockHandler.h"
+#include "../util/ExceptionGuard.h"
 
 bool g_terminated = false;
 
@@ -60,8 +61,10 @@ DWORD WINAPI server_worker_thread(LPVOID CompletionPortID)
 
             // accept 完成：创建新连接并重新预投
             case WorkerAction::Accept:
-                handle_accept_completion(
-                    reinterpret_cast<LPACCEPTOVERLAPPED>(lpOverlapped));
+                guard_scope("iocp.accept", [&] {
+                    handle_accept_completion(
+                        reinterpret_cast<LPACCEPTOVERLAPPED>(lpOverlapped));
+                });
                 continue;
 
             // 发送完成：释放缓冲与引用，恢复发送通道并继续队列
@@ -76,8 +79,10 @@ DWORD WINAPI server_worker_thread(LPVOID CompletionPortID)
                 delete sendBuf;
 
                 InterlockedExchange(&gate->m_do_sending, 0);  // 释放发送通道
-                gate->try_send_next();  // 发送下一条（内部 AddRef）
-                gate->release();        // 释放本次发送的引用
+                // 单个完成包抛异常只丢它自己：release 留在护栏外，本次发送的
+                // 引用必须归还，否则 gate 永不回收
+                guard_scope("iocp.send_done", [&] { gate->try_send_next(); });
+                gate->release();  // 释放本次发送的引用
                 continue;
             }
 
@@ -95,31 +100,38 @@ DWORD WINAPI server_worker_thread(LPVOID CompletionPortID)
                     continue;
                 }
 
-                // 对端 IP 随登录消息一起入队
-                char peerIp[INET_ADDRSTRLEN] = "";
-                struct sockaddr_in sa;
-                int saLen = sizeof(sa);
-                if (getpeername(gate_info->m_sock,
-                                reinterpret_cast<struct sockaddr*>(&sa), &saLen)
-                    == 0) {
-                    inet_ntop(AF_INET, &sa.sin_addr, peerIp, sizeof(peerIp));
-                }
+                // 对端 IP 随登录消息一起入队；分发与 re-arm 是本包的全部工作，
+                // 抛异常只丢这个包（提前结束用 return，语义等同原 continue）
+                guard_scope("iocp.recv_done", [&] {
+                    char peerIp[INET_ADDRSTRLEN] = "";
+                    struct sockaddr_in sa;
+                    int saLen = sizeof(sa);
+                    if (getpeername(gate_info->m_sock,
+                                    reinterpret_cast<struct sockaddr*>(&sa),
+                                    &saLen)
+                        == 0) {
+                        inet_ntop(AF_INET, &sa.sin_addr, peerIp,
+                                  sizeof(peerIp));
+                    }
 
-                if (dispatch_gate_recv(gate_info, dwBytesTransferred, peerIp)
-                    == RecvAction::release) {
-                    gate_info->release();
-                    continue;
-                }
+                    if (dispatch_gate_recv(gate_info, dwBytesTransferred,
+                                           peerIp)
+                        == RecvAction::release) {
+                        gate_info->release();
+                        return;
+                    }
 
-                // re-arm 接收：成功则引用转移给新 recv（保持持有）；失败则释放
-                if (gate_info->recv() == SOCKET_ERROR
-                    && WSAGetLastError() != ERROR_IO_PENDING) {
-                    LOG_INFO("Recv投递失败断开: player=%d",
-                             gate_info->m_player);
-                    LOG_ERROR("WSARecv() failed");
-                    gate_info->close_connection();
-                    gate_info->release();
-                }
+                    // re-arm 接收：成功则引用转移给新
+                    // recv（保持持有）；失败则释放
+                    if (gate_info->recv() == SOCKET_ERROR
+                        && WSAGetLastError() != ERROR_IO_PENDING) {
+                        LOG_INFO("Recv投递失败断开: player=%d",
+                                 gate_info->m_player);
+                        LOG_ERROR("WSARecv() failed");
+                        gate_info->close_connection();
+                        gate_info->release();
+                    }
+                });
                 continue;
             }
         }
@@ -142,68 +154,90 @@ void process_user_message()
 
             for (auto* gate_info : g_gate_list) {
                 if (gate_info) {  // 处理每个客户端的消息
-                    _LPTRECVBUFF lpRecvBuff
-                        = (_LPTRECVBUFF)gate_info->m_recv_buff_q.pop_q();
+                    _LPTRECVBUFF lpRecvBuff = reinterpret_cast<_LPTRECVBUFF>(
+                        gate_info->m_recv_buff_q.pop_q());
 
                     while (lpRecvBuff)  // 存在消息
                     {
-                        switch (lpRecvBuff->type) {
-                            case RECV_MSG_LOGIN: {
-                                bool logging_in = false;
-                                {
+                        // 单条消息处理抛异常只丢这条：异常若冲出本循环，该连接
+                        // 剩余消息滞留、delete 被跳过即消息体泄漏
+                        guard_scope("process_user_message.msg", [&] {
+                            switch (lpRecvBuff->type) {
+                                case RECV_MSG_LOGIN: {
+                                    bool logging_in = false;
+                                    {
+                                        std::lock_guard<std::recursive_mutex>
+                                            lock(gate_info->m_cs);
+                                        logging_in = gate_info->m_login
+                                                     == GATE_LOGIN_LOGGING_IN;
+                                    }
+                                    if (logging_in) {
+                                        // 登录含 verify_user/load_from_server/
+                                        // save 的 DB 往返：移出列表锁与 m_cs——
+                                        // 慢 DB 不得冻结 worker 的 accept 与该
+                                        // 连接收包。期间 gate 仍留在列表（列表
+                                        // 引用保活），摘除只发生在本函数收尾段
+                                        list_lock.unlock();
+                                        bool ok = false;
+                                        // 护栏兜在 unlock 与 lock 之间：异常若
+                                        // 停在这里，后续迭代将在无锁下遍历列表
+                                        guard_scope(
+                                            "process_user_message.login", [&] {
+                                                ok = on_login(
+                                                    gate_info->m_handle,
+                                                    gate_info->m_sock,
+                                                    lpRecvBuff->szData);
+                                            });
+                                        // 异常等同登录失败，仍要断开该连接；
+                                        // close_client 需在未持列表锁时调用
+                                        if (!ok) {
+                                            guard_scope(
+                                                "process_user_message.close",
+                                                [&] {
+                                                    close_client(
+                                                        gate_info->m_handle);
+                                                });
+                                        }
+                                        list_lock.lock();
+                                    }
+                                } break;
+                                case RECV_MSG_COMMAND: {
                                     std::lock_guard<std::recursive_mutex> lock(
                                         gate_info->m_cs);
-                                    logging_in = gate_info->m_login
-                                                 == GATE_LOGIN_LOGGING_IN;
-                                }
-                                if (logging_in) {
-                                    // 登录含 verify_user/load_from_server/save
-                                    // 的 DB 往返：移出列表锁与 m_cs——慢 DB
-                                    // 不得冻结 worker 的 accept 与该连接收包。
-                                    // 期间 gate 仍留在列表（列表引用保活），
-                                    // 摘除只发生在本函数收尾段，迭代不受影响
-                                    list_lock.unlock();
-                                    bool ok = on_login(gate_info->m_handle,
-                                                       gate_info->m_sock,
-                                                       lpRecvBuff->szData);
-                                    if (!ok) close_client(gate_info->m_handle);
-                                    list_lock.lock();
-                                }
-                            } break;
-                            case RECV_MSG_COMMAND: {
-                                std::lock_guard<std::recursive_mutex> lock(
-                                    gate_info->m_cs);
-                                if (gate_info->m_login == GATE_LOGIN_NORMAL) {
-                                    int32_t player = gate_info->m_player;
-                                    splite_command_parse(player,
-                                                         lpRecvBuff->szData,
-                                                         lpRecvBuff->len);
-                                }
-                            } break;
-                            case RECV_MSG_EXIT: {
-                                std::lock_guard<std::recursive_mutex> lock(
-                                    gate_info->m_cs);
-                                if (gate_info->m_login
-                                    > GATE_LOGIN_PENDING_DELETE) {
-                                    int32_t player = gate_info->m_player;
-                                    gate_info->m_login
-                                        = GATE_LOGIN_PENDING_DELETE;
-
-                                    if (player) on_offline(player);
-
-                                    if (dcount < 1024) {
-                                        OnDeleteGate[dcount] = gate_info;
-                                        gate_info->m_login
-                                            = GATE_LOGIN_SCHEDULED_DELETE;
-                                        dcount++;
+                                    if (gate_info->m_login
+                                        == GATE_LOGIN_NORMAL) {
+                                        int32_t player = gate_info->m_player;
+                                        splite_command_parse(player,
+                                                             lpRecvBuff->szData,
+                                                             lpRecvBuff->len);
                                     }
-                                }
-                            } break;
-                        }
+                                } break;
+                                case RECV_MSG_EXIT: {
+                                    std::lock_guard<std::recursive_mutex> lock(
+                                        gate_info->m_cs);
+                                    if (gate_info->m_login
+                                        > GATE_LOGIN_PENDING_DELETE) {
+                                        int32_t player = gate_info->m_player;
+                                        gate_info->m_login
+                                            = GATE_LOGIN_PENDING_DELETE;
+
+                                        if (player) on_offline(player);
+
+                                        if (dcount < 1024) {
+                                            OnDeleteGate[dcount] = gate_info;
+                                            gate_info->m_login
+                                                = GATE_LOGIN_SCHEDULED_DELETE;
+                                            dcount++;
+                                        }
+                                    }
+                                } break;
+                            }
+                        });
+                        // 消息体的释放在护栏之外：无论上文成败都必须回收
                         delete lpRecvBuff;
                         lpRecvBuff = NULL;
-                        lpRecvBuff
-                            = (_LPTRECVBUFF)gate_info->m_recv_buff_q.pop_q();
+                        lpRecvBuff = reinterpret_cast<_LPTRECVBUFF>(
+                            gate_info->m_recv_buff_q.pop_q());
                     }
 
                     {
@@ -246,8 +280,7 @@ void process_user_message()
 
 DWORD WINAPI main_worker_thread(LPVOID lpParameter)
 {
-    static uint32_t last_tick = GetTickCount();
-    static uint32_t nBytes    = 0;
+    static ULONGLONG last_tick = GetTickCount64();
 
     while (true) {
         if (g_terminated) {
@@ -255,13 +288,18 @@ DWORD WINAPI main_worker_thread(LPVOID lpParameter)
             dis_connect_database();
             return 0;
         }
-        process_user_message();
-        user_command_loop();
+        // 线程入口兜底：L2 已按 item 隔离，这里接住的是循环骨架自身
+        // （容器遍历、锁、时间片）漏出的异常——异常若冲出线程函数，
+        // std::terminate 会带走整个进程
+        guard_scope("main_worker_thread", [&] {
+            process_user_message();
+            user_command_loop();
 
-        if (GetTickCount() - last_tick >= 1000) {
-            last_tick = GetTickCount();
-            call_heart_beat();
-        }
+            if (GetTickCount64() - last_tick >= 1000) {
+                last_tick = GetTickCount64();
+                call_heart_beat();
+            }
+        });
 
         Sleep(1);  // sleep 1 ms
     }

@@ -47,22 +47,21 @@ int CVendor::do_list(CChar* me, int page)
     strncpy(version, me->querystr_temp("client/version"), 40);
     version[39] = 0;
 
-    DTGood* good;
     int i = 0, begin = page * 10, end = page * 10 + 10;
     CMapping m, line;
 
     int total = static_cast<int>(m_good_list.size()) / 10;
     for (auto& val : m_good_list) {
-        good = val.get();
+        DTGood* good = val.get();
         if (i >= begin) {
             char cmd[20];
 
             line.set("good", snprintf(cmd, 20, "%d", good->m_code));
             line.set("name", good->m_name);
-            line.set("value", snprintf(cmd, 20, "%lld",
-                                       (long long)(good->m_value * 6 / 5)));
+            line.set("value", snprintf(cmd, 20, MAPPING_VALUE_FMT,
+                                       good->m_value * 6 / 5));
             line.set("amount",
-                     snprintf(cmd, 20, "%lld", (long long)good->m_amount));
+                     snprintf(cmd, 20, MAPPING_VALUE_FMT, good->m_amount));
 
             sprintf(cmd, "%03d", i);
             m.set(cmd, line);
@@ -249,21 +248,25 @@ void CVendor::add_good(CContainer* item, amount_t amount)
 
 DTGood* CVendor::find_good(string basename, int index)
 {
-    for (auto& good : m_good_list) {
-        if (good->m_basename == basename && good->m_index == index)
-            return good.get();
-    }
+    auto it = std::find_if(
+        m_good_list.begin(), m_good_list.end(),
+        [&basename, &index](const std::unique_ptr<DTGood>& good) {
+            return good->m_basename == basename && good->m_index == index;
+        });
 
-    return 0;
+    if (it == m_good_list.end()) return 0;
+    return it->get();
 }
 
 DTGood* CVendor::get_good(int32_t good_id)
 {
-    for (auto& good : m_good_list) {
-        if (good->m_code == good_id) return good.get();
-    }
+    auto it = std::find_if(m_good_list.begin(), m_good_list.end(),
+                           [good_id](const std::unique_ptr<DTGood>& good) {
+                               return good->m_code == good_id;
+                           });
 
-    return 0;
+    if (it == m_good_list.end()) return 0;
+    return it->get();
 }
 
 // 出售商品

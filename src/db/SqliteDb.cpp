@@ -10,7 +10,7 @@
 class CSqliteDb : public IDatabase {
 public:
     CSqliteDb() : m_db(nullptr), m_last_error(""), m_rows(0) {}
-    ~CSqliteDb() override { close(); }
+    ~CSqliteDb() override { CSqliteDb::close(); }
 
     int connect(const char* host, const char* user, const char* pass,
                 const char* db, int port = 0,
@@ -67,7 +67,7 @@ public:
             for (int i = 0; i < ncols; i++) {
                 const unsigned char* val = sqlite3_column_text(stmt, i);
                 if (val) {
-                    row.columns.push_back((const char*)val);
+                    row.columns.push_back(reinterpret_cast<const char*>(val));
                 }
                 else {
                     row.columns.push_back("");

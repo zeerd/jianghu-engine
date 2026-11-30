@@ -6,26 +6,26 @@
 // 查看who的技能。
 int CCmdUser::skill(CChar* me, int32_t target, char* arg)
 {
-    CChar* who = get_room_char(me, target);
-    if (!who) who = me;
+    CChar* target_char = get_room_char(me, target);
+    if (!target_char) target_char = me;
 
     // 判断me是否有权限看who的技能。
-    if (!is_wizard(me) && me != who && !is_relative(me, who)
-        && !who->recognize_apprentice(me))
+    if (!is_wizard(me) && me != target_char && !is_relative(me, target_char)
+        && !target_char->recognize_apprentice(me))
         return notify_fail("你无权查看对方技能。");
 
-    who->flush_my_skill(me);
+    target_char->flush_my_skill(me);
     return 1;
 }
 
 // 下载技能
 int CCmdUser::download_skill(CChar* me, int32_t target, char* arg)
 {
-    CSkill* skill;
+    CSkill* sk;
 
-    if (!(skill = load_skill(arg))) return 0;
-    if (skill->query("selfcreate")) skill->reset(me);
-    skill->download(me);
+    if (!(sk = load_skill(arg))) return 0;
+    if (sk->query("selfcreate")) sk->reset(me);
+    sk->download(me);
     return 1;
 }
 
@@ -41,9 +41,9 @@ int CCmdUser::download_object(CChar* me, int32_t target, char* arg)
 
 int CCmdUser::downloaduser(CChar* me, int32_t target, char* arg)
 {
-    CUser* who = find_player(target);
-    if (!who) return 0;
+    CUser* target_char = find_player(target);
+    if (!target_char) return 0;
 
-    static_cast<CUser*>(me)->receive_user_info(who);
+    static_cast<CUser*>(me)->receive_user_info(target_char);
     return 1;
 }

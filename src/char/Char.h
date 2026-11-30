@@ -34,7 +34,7 @@ inline int cc_strcmp(const std::string& str1, const std::string& str2)
 #define IDLE_TIMEOUT   900
 
 typedef int BUSYFUNCTION(CChar* ob);
-typedef int INTERRUPTFUNCTION(CChar* me, CChar* who, char* how);
+typedef int INTERRUPTFUNCTION(CChar* me, CChar* who, const char* how);
 
 /**
  * @brief 角色基类，玩家和 NPC 的共同父类，管理经验/技能/战斗/状态。
@@ -139,7 +139,7 @@ public:
         return improve_skill(skill.c_str(), amount, weak_mode);
     }
     int skill_death_recover();
-    int skill_death_penalty();
+    static int skill_death_penalty();
 
     CMapping* query_learned();
     CMapping* query_skills();
@@ -201,7 +201,7 @@ public:
 
     void start_busy(count_t start, INTERRUPTFUNCTION* new_interrupt = NULL,
                     CChar* src = NULL);
-    void interrupt_me(CChar* who, char* how);
+    void interrupt_me(CChar* who, const char* how);
     void start_busy(BUSYFUNCTION* new_busy,
                     INTERRUPTFUNCTION* new_interrupt = NULL);
 
@@ -220,7 +220,7 @@ public:
     void heart_beat();
     int32_t query_equip(int pos);
     DTEquipList* get_equip_list();
-    virtual int32_t query_attr(int attr);
+    virtual int32_t query_attr(int attr_id);
     CChar();
     virtual ~CChar();
 
@@ -250,8 +250,8 @@ public:
     virtual void relay_say(CChar* me, char* msg);
     virtual void relay_emote(CChar* me, string verb);
     static void remove_faint(CContainer* me, int32_t param1, int32_t param2);
-    int get_save_data(CMapping* save);
-    int restore_data(CMapping* save);
+    int get_save_data(CMapping* savedata);
+    int restore_data(CMapping* savedata);
 
 protected:
     const char* inventory_look(CContainer* item, int flag);

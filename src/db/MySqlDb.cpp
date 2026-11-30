@@ -10,7 +10,7 @@
 class CMySqlDb : public IDatabase {
 public:
     CMySqlDb() : m_mysql(nullptr), m_last_error(""), m_rows(0) {}
-    ~CMySqlDb() override { close(); }
+    ~CMySqlDb() override { CMySqlDb::close(); }
 
     int connect(const char* host, const char* user, const char* pass,
                 const char* db, int port = 0,

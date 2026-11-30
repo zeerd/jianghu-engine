@@ -91,14 +91,13 @@ void init_new_char(CUser& me, const char* name, const char* id,
     me.set("start_city", g_start_room);
 }
 
-int check_valid_char(char* arg)
+int check_valid_char(const char* arg)
 {
-    bool bHefa;
     unsigned char zifu;
     int i = 0;
 
     while ((zifu = (unsigned char)arg[i++])) {
-        bHefa = false;
+        bool bHefa = false;
 
         if ((zifu >= 'A' && zifu <= 'Z') || (zifu >= 'a' && zifu <= 'z'))
             bHefa = true;

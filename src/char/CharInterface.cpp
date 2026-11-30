@@ -129,13 +129,18 @@ void CChar::get_info(char* str, CChar* me)
 {
     char tmp[512], msg[255];
 
-    snprintf(tmp, 255, "N=%s&I=%s&P=%lld&a=%lld&U=%d&W=%lld&", name(), id(),
-             (long long)query("icon"), (long long)query_amount(),
-             query_attr(CChar::UPDATE), (long long)weight());
+    snprintf(tmp, 255,
+             "N=%s&I=%s&P=" MAPPING_VALUE_FMT "&a=" MAPPING_VALUE_FMT
+             "&U=%d&W=" MAPPING_VALUE_FMT "&",
+             name(), id(), query("icon"), query_amount(),
+             query_attr(CChar::UPDATE), weight());
 
     // NPC角色传活动范围坐标
     if (query_attr(IS_CHAR) && !query_attr(IS_USER)) {
-        snprintf(msg, 255, "bx=%d&by=%d&ex=%d&ey=%d&dr=%d&ac=%d&",
+        snprintf(msg, 255,
+                 "bx=" MAPPING_VALUE_FMT "&by=" MAPPING_VALUE_FMT
+                 "&ex=" MAPPING_VALUE_FMT "&ey=" MAPPING_VALUE_FMT
+                 "&dr=" MAPPING_VALUE_FMT "&ac=" MAPPING_VALUE_FMT "&",
                  query("map/bx"), query("map/by"), query("map/ex"),
                  query("map/ey"), query("map/dir"), query("map/active"));
         strcat(tmp, msg);
@@ -159,7 +164,7 @@ void CChar::get_info(char* str, CChar* me)
     if (query_attr(CAN_USE)) strcat(tmp, "f=1&");
 
     if (query_attr(CAN_EQUIPPED)) {
-        snprintf(msg, 40, "w=%d&", query("wield_position"));
+        snprintf(msg, 40, "w=" MAPPING_VALUE_FMT "&", query("wield_position"));
         strcat(tmp, msg);
     }
 

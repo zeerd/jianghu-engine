@@ -5,6 +5,7 @@
 #include "pch.h"
 
 #include <cstring>
+#include <memory>
 #include <string>
 
 #include "GameSvr.h"
@@ -81,14 +82,15 @@ TEST(NetCompletionTest, ClassifyCompletion_RoutesCompletionKinds)
 
 TEST(GateRecvDispatchTest, FirstDataBecomesLoginMessage)
 {
-    CGateInfo gate;
-    FeedRecv(gate, "hello\n");
+    auto gate = std::make_unique<CGateInfo>();
+    FeedRecv(*gate, "hello\n");
 
-    EXPECT_EQ(dispatch_gate_recv(&gate, 6, "127.0.0.1"), RecvAction::Rearm);
-    EXPECT_EQ(gate.m_login, GATE_LOGIN_LOGGING_IN);
-    EXPECT_EQ(gate.OverlappedEx[0].bufLen, 0);
+    EXPECT_EQ(dispatch_gate_recv(gate.get(), 6, "127.0.0.1"),
+              RecvAction::Rearm);
+    EXPECT_EQ(gate->m_login, GATE_LOGIN_LOGGING_IN);
+    EXPECT_EQ(gate->OverlappedEx[0].bufLen, 0);
 
-    _LPTRECVBUFF msg = PopRecv(gate);
+    _LPTRECVBUFF msg = PopRecv(*gate);
     ASSERT_NE(msg, nullptr);
     EXPECT_EQ(msg->type, RECV_MSG_LOGIN);
     EXPECT_EQ(msg->len, 512);
@@ -99,60 +101,60 @@ TEST(GateRecvDispatchTest, FirstDataBecomesLoginMessage)
 
 TEST(GateRecvDispatchTest, DataWhileLoggingInIsDiscarded)
 {
-    CGateInfo gate;
-    gate.m_login = GATE_LOGIN_LOGGING_IN;
-    FeedRecv(gate, "junk");
+    auto gate     = std::make_unique<CGateInfo>();
+    gate->m_login = GATE_LOGIN_LOGGING_IN;
+    FeedRecv(*gate, "junk");
 
-    EXPECT_EQ(dispatch_gate_recv(&gate, 4, ""), RecvAction::Rearm);
-    EXPECT_EQ(gate.m_recv_buff_q.size(), 0u);
-    EXPECT_EQ(gate.OverlappedEx[0].bufLen, 0);
+    EXPECT_EQ(dispatch_gate_recv(gate.get(), 4, ""), RecvAction::Rearm);
+    EXPECT_EQ(gate->m_recv_buff_q.size(), 0u);
+    EXPECT_EQ(gate->OverlappedEx[0].bufLen, 0);
 }
 
 TEST(GateRecvDispatchTest, NormalStateSplitsCommandsByTab)
 {
-    CGateInfo gate;
-    gate.m_login = GATE_LOGIN_NORMAL;
-    FeedRecv(gate, "look\tsay hi\t");
+    auto gate     = std::make_unique<CGateInfo>();
+    gate->m_login = GATE_LOGIN_NORMAL;
+    FeedRecv(*gate, "look\tsay hi\t");
 
-    EXPECT_EQ(dispatch_gate_recv(&gate, 12, ""), RecvAction::Rearm);
+    EXPECT_EQ(dispatch_gate_recv(gate.get(), 12, ""), RecvAction::Rearm);
 
-    _LPTRECVBUFF first = PopRecv(gate);
+    _LPTRECVBUFF first = PopRecv(*gate);
     ASSERT_NE(first, nullptr);
     EXPECT_EQ(first->type, RECV_MSG_COMMAND);
     EXPECT_STREQ(first->szData, "look");
     delete first;
 
-    _LPTRECVBUFF second = PopRecv(gate);
+    _LPTRECVBUFF second = PopRecv(*gate);
     ASSERT_NE(second, nullptr);
     EXPECT_EQ(second->type, RECV_MSG_COMMAND);
     EXPECT_STREQ(second->szData, "say hi");
     delete second;
 
-    EXPECT_EQ(gate.m_recv_buff_q.size(), 0u);
+    EXPECT_EQ(gate->m_recv_buff_q.size(), 0u);
 }
 
 TEST(GateRecvDispatchTest, PendingDeleteStopsReceiving)
 {
-    CGateInfo gate;
-    gate.m_login = GATE_LOGIN_PENDING_DELETE;
-    FeedRecv(gate, "late");
+    auto gate     = std::make_unique<CGateInfo>();
+    gate->m_login = GATE_LOGIN_PENDING_DELETE;
+    FeedRecv(*gate, "late");
 
-    EXPECT_EQ(dispatch_gate_recv(&gate, 4, ""), RecvAction::release);
-    EXPECT_EQ(gate.m_recv_buff_q.size(), 0u);
+    EXPECT_EQ(dispatch_gate_recv(gate.get(), 4, ""), RecvAction::release);
+    EXPECT_EQ(gate->m_recv_buff_q.size(), 0u);
 }
 
 // ---------------------------------------------------------- 换行剥离(140-145)
 TEST(NetDispatchTest, HasCompletionPacketStripsNewlines)
 {
-    CGateInfo gate;
+    auto gate = std::make_unique<CGateInfo>();
     // '\n' 先于 '\t' → memmove 剥离换行 + bufLen-- + 继续扫描(140-145)
     std::string data = "C1\nMhello\t";
-    memcpy(gate.OverlappedEx[0].Buffer, data.data(), data.size());
-    gate.OverlappedEx[0].bufLen = static_cast<int>(data.size());
+    memcpy(gate->OverlappedEx[0].Buffer, data.data(), data.size());
+    gate->OverlappedEx[0].bufLen = static_cast<int>(data.size());
 
-    int n = gate.has_completion_packet();
+    int n = gate->has_completion_packet();
     EXPECT_GT(n, 0) << "遇到 \\t 返回包长";
-    EXPECT_EQ(gate.OverlappedEx[0].bufLen, static_cast<int>(data.size()) - 1)
+    EXPECT_EQ(gate->OverlappedEx[0].bufLen, static_cast<int>(data.size()) - 1)
         << "换行被剥离，bufLen 收缩";
-    gate.OverlappedEx[0].bufLen = 0;
+    gate->OverlappedEx[0].bufLen = 0;
 }

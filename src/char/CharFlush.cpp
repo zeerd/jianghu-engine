@@ -32,7 +32,7 @@ void CChar::flush_my_info()
     static char szAttr[11][20]
         = {"age",    "level",  "repute", "combat_exp", "hp", "mp",
            "max_hp", "max_mp", "eff_hp", "pks",        "mks"};
-    static char szA[11][2]
+    static const char szA[11][2]
         = {"a", "b", "c", "d", "e", "f", "g", "h", "i", "m", "n"};
 
     // 投递能力而非身份：没有客户端时 send_command 必然是空操作，
@@ -43,8 +43,11 @@ void CChar::flush_my_info()
     exp_t valid_exp = query_valid_exp();
 
     snprintf(msg, 255,
-             "&C=%d&T=%d&o=%s&p=%s&P=%d&q=%s&r=%s&s=%s&t=%s&u=%d&v=%d&exp=%"
-             "d&nex=%d&sk=%d&master=%s&",
+             "&C=%d&T=%d&o=%s&p=%s&P=" MAPPING_VALUE_FMT
+             "&q=%s&r=%s&s=%s"
+             "&t=%s&u=" MAPPING_VALUE_FMT "&v=" MAPPING_VALUE_FMT
+             "&exp=" MAPPING_VALUE_FMT "&nex=" MAPPING_VALUE_FMT
+             "&sk=" MAPPING_VALUE_FMT "&master=%s&",
              RTNINFO, object_id(), id(), name(), _M.query("icon"),
              _M.querystr("gender"), _M.querystr("class"), _M.querystr("race"),
              title(), query_encumb(), query_max_encumbrance(), valid_exp,
@@ -55,12 +58,15 @@ void CChar::flush_my_info()
 
     // 输出属性
     for (int i = 0; i < 11; i++) {
-        snprintf(str, 255, "%s=%d&", szA[i], _M.query(szAttr[i]));
+        snprintf(str, 255, "%s=" MAPPING_VALUE_FMT "&", szA[i],
+                 _M.query(szAttr[i]));
         strcat(msg, str);
     }
 
-    snprintf(str, 255, "E=%d&F=%d&G=%d&H=%d&", attr("str"), attr("con"),
-             attr("int"), attr("dex"));
+    snprintf(str, 255,
+             "E=" MAPPING_VALUE_FMT "&F=" MAPPING_VALUE_FMT
+             "&G=" MAPPING_VALUE_FMT "&H=" MAPPING_VALUE_FMT "&",
+             attr("str"), attr("con"), attr("int"), attr("dex"));
     strcat(msg, str);
 
     // 计算攻防
@@ -93,8 +99,9 @@ void CChar::flush_my_info()
     unsigned long att, def;
     att = ap / 100 + 1;
     def = dp / 100 + (weapon ? pp : (pp / 10)) / 100 + 1;
-    snprintf(str, 255, "I=%lu&J=%d&K=%lu&L=%d&", att,
-             query_temp("apply/damage"), def, query_temp("apply/armor"));
+    snprintf(str, 255,
+             "I=%lu&J=" MAPPING_VALUE_FMT "&K=%lu&L=" MAPPING_VALUE_FMT "&",
+             att, query_temp("apply/damage"), def, query_temp("apply/armor"));
 
     strcat(msg, str);
 
@@ -103,8 +110,7 @@ void CChar::flush_my_info()
 
 void CChar::flush_my_equip()
 {
-    DTItemList* list;
-    CContainer* t;
+    const DTItemList* list;
     int i = 0;
     char str[40], msg[512];
 
@@ -120,7 +126,7 @@ void CChar::flush_my_equip()
             snprintf(msg, 40, "&C=%d&B=%d&T=%d&", RTNITEM, i, object_id());
         }
 
-        t = val;
+        CContainer* t = val;
         snprintf(str, 40, "I%d=%d&", i, t->object_id());
         strcat(msg, str);
 
@@ -138,7 +144,6 @@ void CChar::flush_my_equip()
 
 void CChar::flush_my_skill(CChar* me)
 {
-    const char* map_skill;
     char str[40], msg[512];
 
     // 发送技能指令: C=RTNSKILL T=目标 B=1 E=1 开始结束标志 S=技能 L=级别
@@ -158,19 +163,19 @@ void CChar::flush_my_skill(CChar* me)
 
         if (this == me)  // 当who == me时才传升级所需之点数
         {
-            snprintf(str, 40, "P=%lld&", (long long)(need_points / pt + 1));
+            snprintf(str, 40, "P=" MAPPING_VALUE_FMT "&", need_points / pt + 1);
             strcat(msg, str);
         }
 
-        map_skill = query_skill_mapped(skl);
-        if (map_skill[0]) {
-            snprintf(str, 40, "M=%s&", map_skill);
+        const char* linked_skill = query_skill_mapped(skl);
+        if (linked_skill[0]) {
+            snprintf(str, 40, "M=%s&", linked_skill);
             strcat(msg, str);
         }
 
         // 传装备标记
-        map_skill = query_skill_prepared(skl);
-        if (map_skill[0]) {
+        linked_skill = query_skill_prepared(skl);
+        if (linked_skill[0]) {
             strcat(msg, "K=1&");
         }
 

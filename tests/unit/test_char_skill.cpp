@@ -8,7 +8,7 @@
 
 class CharSkillTest : public ::testing::Test {
 protected:
-    CChar* ch;
+    CChar* ch = nullptr;
     void SetUp() override
     {
         // 夹具自建 Lua 环境，不依赖同进程里前序测试的初始化

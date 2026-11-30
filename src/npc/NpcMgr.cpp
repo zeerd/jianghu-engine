@@ -43,14 +43,13 @@ CNpc* load_npc(const char* base_name)
 void npc_release()
 {
     iterator_npc p;
-    CNpc* npc;
 
     for (p = g_npc_list.begin(); p != g_npc_list.end();) {
-        npc           = p->second;
+        CNpc* npc     = p->second;
         int32_t npcid = p->first;
 
         npc->set_destructed();
-        p++;
+        ++p;
 
         npc->set_heart_beat(0);
         npc->move(NULL);
@@ -88,9 +87,11 @@ CNpc* random_npc()
 
     int index = static_cast<int>(g_utils.random(g_npc_list.size()));
 
-    for (p2 = g_npc_list.begin(); p2 != g_npc_list.end(); p2++) {
-        CNpc* npc = p2->second;
-        if (i == index) return npc;
+    for (p2 = g_npc_list.begin(); p2 != g_npc_list.end(); ++p2) {
+        if (i == index) {
+            CNpc* npc = p2->second;
+            return npc;
+        }
         i++;
     }
 

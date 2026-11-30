@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @file CmdHandle.cpp
  * @brief implementation of the CCmdHandle class. */
 
@@ -142,9 +142,10 @@ void drop_all(CChar* me)
         }
         else {
             item->move(env);
-            message_vision(snprintf(cmd, 255, "$N丢下数量%lld的$n。",
-                                    (long long)item->query_amount()),
-                           me, item);
+            message_vision(
+                snprintf(cmd, 255, "$N丢下数量" MAPPING_VALUE_FMT "的$n。",
+                         item->query_amount()),
+                me, item);
         }
     }
 }
@@ -172,9 +173,6 @@ int CCmdHandle::command(char* Command, CChar* me)
         || strcmp(Comm, "downloaduser") == 0 || strcmp(Comm, "loc") == 0
         || strcmp(Comm, "mv") == 0)
         filter = 1;
-
-    else if (filter)
-        bDebug = false;
     else if (!is_living(me))
         return 0;
     else if (me->is_loading())
@@ -294,8 +292,8 @@ int CCmdHandle::command(char* Command, CChar* me)
     if (g_channel.do_emote(me, static_cast<CChar*>(who), Comm, 0)) return 1;
 
     // 指令执行失败信息返回
-    char msg[512];
     if (strlen(g_notify_fail_msg)) {
+        char msg[512];
         me->send_command(snprintf(msg, 512, "&C=%d&F=%s&M=%s&", NOTIFY_FAIL,
                                   Comm, g_notify_fail_msg),
                          SEND_WAIT_IMMEDIATE);
@@ -377,15 +375,22 @@ int l_notify_fail(lua_State* L)
     const char* msg = luaL_checkstring(L, 1);
     int n           = lua_gettop(L);
     if (n > 1) {
-        // string.format(fmt, ...)
+        // string.format(fmt, ...)：走 pcall 而非 call，理由同 l_log——
+        // 格式化失败留在本层记错，返回值仍是 0（脚本侧契约不变）
         lua_getglobal(L, "string");
         lua_getfield(L, -1, "format");
         lua_pushvalue(L, 1);
         for (int i = 2; i <= n; i++) lua_pushvalue(L, i);
-        lua_call(L, n, 1);
-        const char* fmt = lua_tostring(L, -1);
-        notify_fail("%s", fmt);
-        lua_pop(L, 2);
+        if (lua_pcall(L, n, 1, 0) != LUA_OK) {
+            const char* err = lua_tostring(L, -1);
+            LOG_ERROR("notify_fail: string.format failed: %s", err ? err : "?");
+            lua_pop(L, 2);  // 错误消息 + string 表
+        }
+        else {
+            const char* fmt = lua_tostring(L, -1);
+            notify_fail("%s", fmt);
+            lua_pop(L, 2);
+        }
     }
     else {
         notify_fail("%s", msg);

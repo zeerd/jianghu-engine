@@ -25,7 +25,7 @@ public:
     void un_locked() { set("status", "open"); }
 
     CDoor();
-    ~CDoor();
+    ~CDoor() override;
 };
 
 // 出口列表

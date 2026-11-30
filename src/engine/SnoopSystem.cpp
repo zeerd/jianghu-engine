@@ -4,6 +4,8 @@
 
 #include "SnoopSystem.h"
 
+#include <algorithm>
+
 #include "Char.h"
 #include "Message.h"
 
@@ -13,7 +15,7 @@ void CSnoopSystem::snoop(CChar* me, CChar* victim)
     for (auto it = m_snoop_list.begin(); it != m_snoop_list.end();) {
         if ((*it)->listener == me) {
             ((*it)->victim)->add_temp("client/snoop", -1);
-            it = m_snoop_list.erase(it);
+            m_snoop_list.erase(it);
             break;
         }
         ++it;
@@ -30,28 +32,27 @@ void CSnoopSystem::snoop(CChar* me, CChar* victim)
     }
 }
 
-CChar* CSnoopSystem::query_snooping(CChar* me)
+CChar* CSnoopSystem::query_snooping(const CChar* me)
 {
     // 返回监听者
-    for (auto& node : m_snoop_list) {
-        if (node->listener == me) return node->victim;
-    }
-
-    return nullptr;
+    auto it
+        = std::find_if(m_snoop_list.begin(), m_snoop_list.end(),
+                       [me](const auto& node) { return node->listener == me; });
+    if (it == m_snoop_list.end()) return nullptr;
+    return (*it)->victim;
 }
 
 // 某人的接收信息过滤
-void CSnoopSystem::do_snooping(CChar* victim, char* msg)
+void CSnoopSystem::do_snooping(CChar* victim, const char* msg)
 {
     char str[512];
-    CChar* me;
 
     if (victim->query_temp("snoop_lock"))  // 锁定
         return;
 
     for (auto& node : m_snoop_list) {
         if (node->victim == victim) {
-            me = node->listener;
+            CChar* me = node->listener;
             me->set_temp("snoop_lock", 1);  // 监听中，设置锁
             tell_object(me, snprintf(str, 500, "$HIY<监听>%s", msg));
             me->delete_temp("snoop_lock");

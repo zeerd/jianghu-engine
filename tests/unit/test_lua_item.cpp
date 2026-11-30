@@ -181,6 +181,21 @@ TEST_F(LuaItemTest, NotifyReloadRunsInstanceBridge)
         << "bridge(17-19) → reload_script → create 重跑";
 }
 
+TEST_F(LuaItemTest, ReloadPreservesPoolIdentity)
+{
+    // 池类物品（flag=池下标，0 回退随机/缺省）：热重载重跑 create 必须
+    // 携带实例既有的 index，否则重掷随机池、连名带 index 被改写
+    CLuaItem item("fixture_pool_item");
+    item.create(3);
+    ASSERT_EQ(3, item.query("index"));
+    ASSERT_STREQ("池剑三", item.name());
+
+    lua_item_notify_reload("fixture_pool_item");
+
+    EXPECT_EQ(3, item.query("index")) << "热重载不得改写池下标";
+    EXPECT_STREQ("池剑三", item.name()) << "热重载不得改写物品身份";
+}
+
 TEST_F(LuaItemTest, QueryAttrScriptBranches)
 {
     CLuaItem item("fixture_lua_item");

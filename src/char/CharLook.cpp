@@ -36,7 +36,8 @@ const char* CChar::inventory_look(CContainer* obj, int flag)
     else if (flag) {
         amount_t amount = obj->query_amount();
         if (amount > 1)
-            snprintf(str, 80, "数量%lld的%s", (long long)amount, obj->name());
+            snprintf(str, 80, "数量" MAPPING_VALUE_FMT "的%s", amount,
+                     obj->name());
         else
             snprintf(str, 80, "%s", obj->name());
     }
@@ -46,12 +47,7 @@ const char* CChar::inventory_look(CContainer* obj, int flag)
 
 int CChar::do_look(CChar* me)
 {
-    char msg[255], str[40];
-    char ability_evaluate[15][20] = {
-        "不堪一击", "粗通皮毛", "半生不熟", "已有小成", "驾轻就熟",
-        "出类拔萃", "神乎其技", "出神入化", "登峰造极", "一代宗师",
-        "深不可测", "深不可测", "深不可测", "深不可测", "前无古人，后无来者",
-    };
+    char msg[255];
 
     mapping_value_t per = attr("per");
     if (!per) per = g_utils.random(20);
@@ -77,21 +73,21 @@ int CChar::do_look(CChar* me)
                      querystr("resident"));
     }
 
-    CMapping* skl          = query_skills();
-    mapping_value_t skills = 0;
+    CMapping* skl               = query_skills();
+    mapping_value_t skill_grade = 0;
 
     if (skl->get_count()) {
         CVector v;
 
         skl->keys(v);
-        for (int i = 0; i < v.count(); i++) skills += (*skl)[v[i]];
+        for (int i = 0; i < v.count(); i++) skill_grade += (*skl)[v[i]];
 
-        skills = skills / (10 * skl->get_count());
-        skills += 3 - g_utils.random(6);
+        skill_grade = skill_grade / (10 * skl->get_count());
+        skill_grade += 3 - g_utils.random(6);
     }
 
-    if (skills < 0) skills = 0;
-    if (skills >= 15) skills = 14;
+    if (skill_grade < 0) skill_grade = 0;
+    if (skill_grade >= 15) skill_grade = 14;
 
     char family_des[80];
 
@@ -166,6 +162,13 @@ int CChar::do_look(CChar* me)
     }
 
     if (DIFFERSTR(querystr("race"), "野兽")) {
+        char str[40];
+        const char ability_evaluate[15][20] = {
+            "不堪一击", "粗通皮毛", "半生不熟",           "已有小成",
+            "驾轻就熟", "出类拔萃", "神乎其技",           "出神入化",
+            "登峰造极", "一代宗师", "深不可测",           "深不可测",
+            "深不可测", "深不可测", "前无古人，后无来者",
+        };
         say(snprintf(msg, 255,
                      "%s看起来约%s多岁。%s%s%s%s武功看起来%s。%s%s%s%s", pro,
                      chinese_number(query("age") / 10 * 10, str), resident,
@@ -173,7 +176,7 @@ int CChar::do_look(CChar* me)
                      (query("age") > 15 || is_wizard(me))
                          ? query_waimao(querystr("gender"), per)
                          : "",
-                     pro, ability_evaluate[static_cast<size_t>(skills)],
+                     pro, ability_evaluate[static_cast<size_t>(skill_grade)],
                      family_des[0] ? pro : "", family_des, couple_des, eff_msg),
             me);
     }

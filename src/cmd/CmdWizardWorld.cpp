@@ -5,7 +5,7 @@
 #include "../item/Item.h"
 #include "../item/FightRoom.h"
 
-int CCmdWizard::where_me(CChar* me, int32_t target, char* arg)
+int CCmdWizard::where_me(CChar* me, int32_t target, const char* arg)
 {
     CContainer *env, *obj;
     char msg[255];
@@ -82,28 +82,28 @@ int CCmdWizard::clone_object(CChar* me, int32_t target, char* arg)
 int CCmdWizard::smash(CChar* me, int32_t target, char* arg)
 {
     char msg[255];
-    CContainer* who;
+    CContainer* target_obj;
 
-    if (!(who = get_room_object(me, target))
-        && !(who = get_self_object(me, target)))
+    if (!(target_obj = get_room_object(me, target))
+        && !(target_obj = get_self_object(me, target)))
         return 0;
 
     snprintf(msg, 255, "%s从天上叫下一道闪电，劈在了%s身上。", me->name(),
-             who->name());
+             target_obj->name());
     message_vision_room(me, "chat", msg);
 
-    if (who->query_attr(CChar::IS_FIGHTROOM))  // 战斗
+    if (target_obj->query_attr(CChar::IS_FIGHTROOM))  // 战斗
     {
-        static_cast<CFightRoom*>(who)->end_fight();
+        static_cast<CFightRoom*>(target_obj)->end_fight();
         return 1;
     }
 
     // 生物
-    if (who->is_character()) {
-        static_cast<CChar*>(who)->die();
+    if (target_obj->is_character()) {
+        static_cast<CChar*>(target_obj)->die();
     }
-    else if (!who->query_attr(CChar::IS_BOX)) {
-        DESTRUCT_OB(who, "cmd::smash");
+    else if (!target_obj->query_attr(CChar::IS_BOX)) {
+        DESTRUCT_OB(target_obj, "cmd::smash");
     }
 
     return 1;
@@ -117,7 +117,8 @@ void CCmdWizard::print_svalue(CChar* me, const char* key,
     char msg[255];
 
     if (sv->type == T_NUMBER)
-        tell_object(me, snprintf(msg, 255, "%s : %d", key, sv->u.number));
+        tell_object(me, snprintf(msg, 255, "%s : " MAPPING_VALUE_FMT, key,
+                                 sv->u.number));
     else if (sv->type == T_STRING)
         tell_object(me, snprintf(msg, 255, "%s : %s", key, sv->u.string.get()));
     else if (sv->type == T_ARRAY) {
@@ -143,13 +144,14 @@ void CCmdWizard::print_svalue(CChar* me, const char* key,
 }
 
 // 列出物件数据
-int CCmdWizard::show_data(CChar* me, CContainer* who)
+int CCmdWizard::show_data(CChar* me, CContainer* target_obj)
 {
-    if (!who) return 0;
+    if (!target_obj) return 0;
     char msg[255];
-    CMapping* m = who->query_entire_dbase();
-    tell_object(me, snprintf(msg, 255, "%s(%s):<%s>", who->name(1), who->id(1),
-                             who->querystr("base_name")));
+    CMapping* m = target_obj->query_entire_dbase();
+    tell_object(me,
+                snprintf(msg, 255, "%s(%s):<%s>", target_obj->name(1),
+                         target_obj->id(1), target_obj->querystr("base_name")));
 
     CVector v;
     int i;
@@ -161,7 +163,7 @@ int CCmdWizard::show_data(CChar* me, CContainer* who)
         print_svalue(me, v[i], sv);
     }
 
-    m = who->query_entire_temp_dbase();
+    m = target_obj->query_entire_temp_dbase();
 
     tell_object(me, "临时数据:");
     v.clear();
@@ -176,21 +178,21 @@ int CCmdWizard::show_data(CChar* me, CContainer* who)
 
 int CCmdWizard::data(CChar* me, int32_t target, char* arg)
 {
-    CContainer* who;
+    CContainer* target_obj;
 
     if (!target)
-        who = me->environment();
-    else if (!(who = get_room_object(me, target))
-             && !(who = get_self_object(me, target))
-             && !(who = find_player(target)))
+        target_obj = me->environment();
+    else if (!(target_obj = get_room_object(me, target))
+             && !(target_obj = get_self_object(me, target))
+             && !(target_obj = find_player(target)))
         return notify_fail("请选中目标。");
 
-    if (who && who->query_attr(CMainObject::IS_FBROOM)) {
-        CFBRoom* fbr = static_cast<CFBRoom*>(who);
+    if (target_obj && target_obj->query_attr(CMainObject::IS_FBROOM)) {
+        CFBRoom* fbr = static_cast<CFBRoom*>(target_obj);
         if (fbr->m_parent_fb != NULL) {
             show_data(me, fbr->m_parent_fb);
         }
     }
 
-    return show_data(me, who);
+    return show_data(me, target_obj);
 }

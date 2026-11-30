@@ -9,6 +9,7 @@
 #include "pch.h"
 
 #include <atomic>
+#include <memory>
 #include <set>
 #include <thread>
 #include <vector>
@@ -40,11 +41,11 @@ protected:
 
 TEST_F(ConnectionHandleTest, AllocateRegistersObjectForLookup)
 {
-    CGateInfo gate;
-    auto handle = Track(CConnectionHandleManager::allocate(&gate));
+    auto gate   = std::make_unique<CGateInfo>();
+    auto handle = Track(CConnectionHandleManager::allocate(gate.get()));
 
     EXPECT_NE(handle, CConnectionHandleManager::INVALID_CONNECTION_HANDLE);
-    EXPECT_EQ(&gate, CConnectionHandleManager::lookup(handle))
+    EXPECT_EQ(gate.get(), CConnectionHandleManager::lookup(handle))
         << "allocate 后必须能按句柄取回对象";
 }
 
@@ -67,8 +68,8 @@ TEST_F(ConnectionHandleTest, NullGateAllocatesNoHandle)
 
 TEST_F(ConnectionHandleTest, ReleasedHandleNeverResolvesAgain)
 {
-    CGateInfo gate;
-    auto handle = Track(CConnectionHandleManager::allocate(&gate));
+    auto gate   = std::make_unique<CGateInfo>();
+    auto handle = Track(CConnectionHandleManager::allocate(gate.get()));
 
     CConnectionHandleManager::release(handle);
     EXPECT_EQ(nullptr, CConnectionHandleManager::lookup(handle))
@@ -80,16 +81,16 @@ TEST_F(ConnectionHandleTest, ReleasedHandleNeverResolvesAgain)
 
 TEST_F(ConnectionHandleTest, HandlesAreNeverReused)
 {
-    CGateInfo first;
-    CGateInfo second;
-    auto old_handle = Track(CConnectionHandleManager::allocate(&first));
+    auto first      = std::make_unique<CGateInfo>();
+    auto second     = std::make_unique<CGateInfo>();
+    auto old_handle = Track(CConnectionHandleManager::allocate(first.get()));
     CConnectionHandleManager::release(old_handle);
-    auto new_handle = Track(CConnectionHandleManager::allocate(&second));
+    auto new_handle = Track(CConnectionHandleManager::allocate(second.get()));
 
     EXPECT_NE(new_handle, old_handle)
         << "句柄不复用：旧句柄不会被新连接顶替（无 ABA）";
     EXPECT_EQ(nullptr, CConnectionHandleManager::lookup(old_handle));
-    EXPECT_EQ(&second, CConnectionHandleManager::lookup(new_handle));
+    EXPECT_EQ(second.get(), CConnectionHandleManager::lookup(new_handle));
 }
 
 // 并发 allocate/lookup/release：表锁保证自洽，全局序号保证不撞号。
@@ -106,13 +107,13 @@ TEST_F(ConnectionHandleTest, ConcurrentAllocateLookupReleaseHasNoLeak)
 
     for (int t = 0; t < kThreads; ++t) {
         workers.emplace_back([&, t] {
-            CGateInfo gate;
+            auto gate = std::make_unique<CGateInfo>();
             collected[t].reserve(kRounds);
             for (int i = 0; i < kRounds; ++i) {
-                auto handle = CConnectionHandleManager::allocate(&gate);
+                auto handle = CConnectionHandleManager::allocate(gate.get());
                 if (handle
                         == CConnectionHandleManager::INVALID_CONNECTION_HANDLE
-                    || CConnectionHandleManager::lookup(handle) != &gate) {
+                    || CConnectionHandleManager::lookup(handle) != gate.get()) {
                     failed.store(true);
                 }
                 CConnectionHandleManager::release(handle);

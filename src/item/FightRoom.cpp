@@ -8,6 +8,7 @@
 #include "PartyConfig.h"
 
 #include "LuaBindEnums.h"
+#include "ExceptionGuard.h"
 
 void set_heart_beat_obj(CContainer* obj, int flag);
 
@@ -21,8 +22,8 @@ void CFightRoom::begin_fight(int flag, int hp_check)
         turn              = 1;
         set_heart_beat_obj(this, 1);
     } catch (...) {
-        LOG_ERROR("CFightRoom::Begin_Fight:flag-%ld:hp_check-%ld", flag,
-                  hp_check);
+        LOG_ERROR("CFightRoom::Begin_Fight:flag-%ld:hp_check-%ld:%s", flag,
+                  hp_check, current_what());
     }
 
     return;
@@ -48,7 +49,8 @@ int CFightRoom::can_join(int team, CChar* me)
         if (is_threshold_match()) return false;
         if (m_Team[team].fighter_num < m_fighters_max) return true;
     } catch (...) {
-        LOG_ERROR("CFightRoom::Can_Join:team-%ld:me-%s", team, me->name());
+        LOG_ERROR("CFightRoom::Can_Join:team-%ld:me-%s:%s", team, me->name(),
+                  current_what());
     }
 
     return ret;
@@ -56,11 +58,13 @@ int CFightRoom::can_join(int team, CChar* me)
 
 void CFightRoom::get_info(char* str, CChar* me)
 {
-    char tmp[512], msg[255];
     try {
-        snprintf(tmp, 255, "N=%s&I=%s&P=%lld&a=%lld&U=%d&W=%lld&", name(), id(),
-                 (long long)query("icon"), (long long)query_amount(),
-                 query_attr(CChar::UPDATE), (long long)weight());
+        char tmp[512], msg[255];
+        snprintf(tmp, 255,
+                 "N=%s&I=%s&P=" MAPPING_VALUE_FMT "&a=" MAPPING_VALUE_FMT
+                 "&U=%d&W=" MAPPING_VALUE_FMT "&",
+                 name(), id(), query("icon"), query_amount(),
+                 query_attr(CChar::UPDATE), weight());
 
         if (EQUALSTR(querystr("status"), "locked")) {
             strcat(tmp, snprintf(msg, 40, "l=%s&", querystr("reason")));
@@ -73,7 +77,8 @@ void CFightRoom::get_info(char* str, CChar* me)
 
         strcat(str, tmp);
     } catch (...) {
-        LOG_ERROR("CFightRoom::GetInfo:str-%s:me-%s", str, me->name());
+        LOG_ERROR("CFightRoom::GetInfo:str-%s:me-%s:%s", str, me->name(),
+                  current_what());
     }
     return;
 }
@@ -84,7 +89,7 @@ void CFightRoom::on_leave(CContainer* me)
         if (me->query_attr(IS_CHAR)) do_leave_team(static_cast<CChar*>(me));
         CItem::on_leave(me);
     } catch (...) {
-        LOG_ERROR("CFightRoom::OnLeave:me-%s", me->name());
+        LOG_ERROR("CFightRoom::OnLeave:me-%s:%s", me->name(), current_what());
     }
 
     return;
@@ -99,7 +104,7 @@ int CFightRoom::do_flee(CChar* me)
                        me);
         me->move(environment());
     } catch (...) {
-        LOG_ERROR("CFightRoom::Do_Flee:me-%s", me->name());
+        LOG_ERROR("CFightRoom::Do_Flee:me-%s:%s", me->name(), current_what());
     }
 
     return ret;
@@ -123,7 +128,8 @@ char* CFightRoom::get_team_msg(char* msg, int team)
         strcat(msg, tmp);
 
     } catch (...) {
-        LOG_ERROR("CFightRoom::GetTeamMsg:msg-%s:team-%ld", msg, team);
+        LOG_ERROR("CFightRoom::GetTeamMsg:msg-%s:team-%ld:%s", msg, team,
+                  current_what());
     }
     return msg;
 }
@@ -217,7 +223,8 @@ CChar* CFightRoom::select_member(int team)
             }
         }
     } catch (...) {
-        LOG_ERROR("CFightRoom::Select_Member:team-%ld", team);
+        LOG_ERROR("CFightRoom::Select_Member:team-%ld:%s", team,
+                  current_what());
     }
     return ret;
 }
@@ -230,11 +237,12 @@ void CFightRoom::clear_team_slot(int team, int idx, CChar* obj)
     if (is_user(obj)) {
         char msg[512];
         tell_object(
-            obj, snprintf(msg, 255, "$YEL此次战斗耗时%lld秒，获得%lld点经验。",
-                          (long long)(g_current_time
-                                      - obj->query_temp("fight/join_time")),
-                          (long long)(obj->attr("combat_exp")
-                                      - obj->query_temp("fight/join_exp"))));
+            obj, snprintf(msg, 255,
+                          "$YEL此次战斗耗时" MAPPING_VALUE_FMT
+                          "秒，获得" MAPPING_VALUE_FMT "点经验。",
+                          g_current_time - obj->query_temp("fight/join_time"),
+                          obj->attr("combat_exp")
+                              - obj->query_temp("fight/join_exp")));
     }
     m_Team[team].obj[idx] = NULL;
     m_Team[team].fighter_num--;
@@ -260,14 +268,16 @@ void CFightRoom::do_leave_team(CChar* obj)
         obj->flush_my_info();
 
         {
-            DTItemList* t = environment()->get_item_list();
+            const DTItemList* t = environment()->get_item_list();
             for (auto ob2 : *t) {
-                if (ob2->query_attr(IS_USER)) download((CChar*)ob2);
+                if (ob2->query_attr(IS_USER))
+                    download(static_cast<CChar*>(ob2));
             }
         }
 
     } catch (...) {
-        LOG_TRACE("CFightRoom::Do_LeaveTeam:obj", obj->name());
+        LOG_TRACE("CFightRoom::Do_LeaveTeam:obj-%s:%s", obj->name(),
+                  current_what());
     }
 
     return;
@@ -298,7 +308,8 @@ void CFightRoom::end_fight()
         copy_list(&search, get_item_list());
         try {
             for (auto item2 : search) {
-                if (item2->query_attr(IS_CHAR)) do_leave_team((CChar*)item2);
+                if (item2->query_attr(IS_CHAR))
+                    do_leave_team(static_cast<CChar*>(item2));
                 if (query("mine")
                     && !is_user(item2)) {  // 如果是地雷战斗，只有玩家出战斗
                     destruct(item2);
@@ -307,14 +318,14 @@ void CFightRoom::end_fight()
                 if (!item2->move(env) && !is_user(item2)) destruct(item2);
             }
         } catch (...) {
-            ;
+            log_current_exception("CFightRoom::move_out_item");
         }
         char msg[512];
         message_vision(snprintf(msg, 255, "%s结束了。", name()), this);
         set_heart_beat_obj(this, 0);
         DESTRUCT_OB(this, "CFightRoom::EndFight");
     } catch (...) {
-        LOG_TRACE("CFightRoom::End_Fight");
+        log_current_exception("CFightRoom::End_Fight");
     }
     return;
 }
@@ -405,7 +416,7 @@ void CFightRoom::heart_beat()
         turn++;
         CItem::heart_beat();
     } catch (...) {
-        LOG_ERROR("CFightRoom::heart_beat");
+        log_current_exception("CFightRoom::heart_beat");
     }
 }
 
@@ -433,9 +444,9 @@ int CFightRoom::join_team(CChar* ob, int Team)  // join_team(me, FIGHT_TEAM_A);
         ob->send_state(false);
         ob->send_state();
         ob->flush_my_info();
-        char msg[255];
 
         if (!is_threshold_match() && !m_single) {
+            char msg[255];
             if (CPartyConfig::auto_follow_fight() && is_user(ob)
                 && ob->query_temp("party/number")) {
                 DTItemList search;
@@ -452,9 +463,8 @@ int CFightRoom::join_team(CChar* ob, int Team)  // join_team(me, FIGHT_TEAM_A);
                     if (ob->query_temp(snprintf(msg, 255, "party/friend_%s",
                                                 obj2->querystr("id")))
                         && obj2->query_temp("party/follow")) {
-                        ((CChar*)obj2)
-                            ->command(snprintf(msg, 255, "join %ld %d",
-                                               object_id(), Team));
+                        static_cast<CChar*>(obj2)->command(snprintf(
+                            msg, 255, "join %ld %d", object_id(), Team));
                     }
                 }
 
@@ -463,8 +473,8 @@ int CFightRoom::join_team(CChar* ob, int Team)  // join_team(me, FIGHT_TEAM_A);
             else if (CPartyConfig::auto_follow_fight() && is_user(ob)) {
                 if (ob->querystr_temp("party/master")[0]
                     && ob->query_temp("party/follow")) {
-                    CChar* pary_master = (CChar*)find_online(
-                        ob->querystr_temp("party/master"));
+                    CChar* pary_master = static_cast<CChar*>(
+                        find_online(ob->querystr_temp("party/master")));
                     if (pary_master
                         && environment()->present(pary_master->id(1), 1)) {
                         pary_master->command(snprintf(msg, 255, "join %ld %d",
@@ -475,13 +485,15 @@ int CFightRoom::join_team(CChar* ob, int Team)  // join_team(me, FIGHT_TEAM_A);
         }
         // 通知同一环境内玩家，增加了物件。
         {
-            DTItemList* t = environment()->get_item_list();
+            const DTItemList* t = environment()->get_item_list();
             for (auto obj2 : *t) {
-                if (obj2->query_attr(IS_USER)) download((CChar*)obj2);
+                if (obj2->query_attr(IS_USER))
+                    download(static_cast<CChar*>(obj2));
             }
         }
     } catch (...) {
-        LOG_TRACE("CFightRoom::Join_Team:ob-%s:team-%ld", ob->name(), Team);
+        LOG_TRACE("CFightRoom::Join_Team:ob-%s:team-%ld:%s", ob->name(), Team,
+                  current_what());
     }
     return ret;
 }
@@ -508,7 +520,7 @@ CFightRoom::CFightRoom()
         tick              = 0;
         m_hp_check        = 0;
     } catch (...) {
-        LOG_ERROR("CFightRoom::CFightRoom");
+        log_current_exception("CFightRoom::CFightRoom");
     }
 }
 
@@ -520,7 +532,8 @@ mapping_value_t CFightRoom::query_turn_ap(CChar* me)
     try {
         if (!me->is_busy() && me->query_attr(IS_LIVING)) ret = me->attr("dex");
     } catch (...) {
-        LOG_TRACE("CFightRoom::Query_Turn_AP:me-%s", me->name());
+        LOG_TRACE("CFightRoom::Query_Turn_AP:me-%s:%s", me->name(),
+                  current_what());
     }
     if (ret < 2) ret = 2;
     return ret;

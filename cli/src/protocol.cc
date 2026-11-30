@@ -139,11 +139,7 @@ std::optional<GameMessage> parse_message(const std::string& raw)
             // End of pair
             if (!key.empty()) {
                 if (key == "C") {
-                    try {
-                        msg.cmd = std::stoi(val);
-                    } catch (...) {
-                        msg.cmd = 0;
-                    }
+                    msg.cmd = parse_int64(val);
                 }
                 else {
                     msg.params[key] = val;
@@ -169,11 +165,7 @@ std::optional<GameMessage> parse_message(const std::string& raw)
     // Handle last pair (trailing &)
     if (!key.empty()) {
         if (key == "C") {
-            try {
-                msg.cmd = std::stoi(val);
-            } catch (...) {
-                msg.cmd = 0;
-            }
+            msg.cmd = parse_int64(val);
         }
         else {
             msg.params[key] = val;

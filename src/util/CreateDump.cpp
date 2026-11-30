@@ -3,6 +3,8 @@
 #include "CreateDump.h"
 #include "CrashLog.h"
 #include <DbgHelp.h>
+#include <cstdlib>
+#include <exception>
 #pragma comment(lib, "dbghelp.lib")
 
 CCreateDump* CCreateDump::__instance = NULL;
@@ -35,7 +37,7 @@ long CCreateDump::UnhandleExceptionFilter(_EXCEPTION_POINTERS* ExceptionInfo)
                                     hFile, MiniDumpNormal, &ExInfo, NULL, NULL);
         CloseHandle(hFile);
         if (!ok) {
-            uint32_t dw = GetLastError();
+            (void)GetLastError();
             // 写dump文件出错处理,异常交给windows处理
             return EXCEPTION_CONTINUE_SEARCH;
         }
@@ -48,7 +50,30 @@ long CCreateDump::UnhandleExceptionFilter(_EXCEPTION_POINTERS* ExceptionInfo)
     }
 }
 
-void CCreateDump::declar_dump_file(std::string dmpFileName)
+bool CCreateDump::write_terminate_report(const char* report_path)
+{
+    if (report_path == NULL || report_path[0] == '\0') return false;
+
+    // terminate 时刻没有 _EXCEPTION_POINTERS，传空指针让 CrashLog 走
+    // RtlCaptureContext 采集当前线程——此时栈仍停在 terminate 的来路，
+    // 栈帧指向抛出点，正是要保留的现场
+    return crash_log_write(report_path, NULL);
+}
+
+// std::set_terminate 的处理函数：先落报告，再 abort。
+// handler 不得返回——返回会让 terminate 认为 handler 已处理，转而直接
+// 终止进程，报告就来不及写了。
+void CCreateDump::on_terminate()
+{
+    if (!strDumpFile.empty()) {
+        char log_file[MAX_PATH] = {0};
+        crash_log_path_for(strDumpFile.c_str(), log_file, MAX_PATH);
+        write_terminate_report(log_file);
+    }
+    abort();
+}
+
+void CCreateDump::declar_dump_file(const std::string& dmpFileName)
 {
     SYSTEMTIME syt;
     GetLocalTime(&syt);
@@ -63,6 +88,9 @@ void CCreateDump::declar_dump_file(std::string dmpFileName)
     // 符号装载必须在启动期完成：崩溃现场只做不碰堆的采集与直写
     crash_symbols_init();
     SetUnhandledExceptionFilter(UnhandleExceptionFilter);
+    // C++ 未捕获异常走 terminate → abort，abort 不进上面的 SEH filter；
+    // 两道防线并存：SEH 接硬件异常与崩溃，terminate 接异常面
+    std::set_terminate(on_terminate);
 }
 
 CCreateDump* CCreateDump::instance()

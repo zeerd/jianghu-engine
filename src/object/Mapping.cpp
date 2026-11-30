@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @file Mapping.cpp
  * @brief implementation of the CMapping class. */
 
@@ -182,9 +182,11 @@ void CMapping::set(const char* key, const char* val)
     const char* subkey;
     CMapping* map = this;
 
-    do {
+    map = map->get_master_map(key, &subkey, 1, "set");
+    while (subkey) {
+        key = subkey;
         map = map->get_master_map(key, &subkey, 1, "set");
-    } while (subkey && (key = subkey));
+    }
 
     svalue_t* s = map->insert_in_mapping(key);
     s->type     = T_STRING;
@@ -202,9 +204,11 @@ void CMapping::set(const char* key, mapping_value_t val)
     const char* subkey;
     CMapping* map = this;
 
-    do {
+    map = map->get_master_map(key, &subkey, 1, "set");
+    while (subkey) {
+        key = subkey;
         map = map->get_master_map(key, &subkey, 1, "set");
-    } while (subkey && (key = subkey));
+    }
 
     svalue_t* s = map->insert_in_mapping(key);
     s->type     = T_NUMBER;
@@ -221,9 +225,11 @@ void CMapping::set(const char* key, CMapping& mapping)
     const char* subkey;
     CMapping* map = this;
 
-    do {
+    map = map->get_master_map(key, &subkey, 1, "set");
+    while (subkey) {
+        key = subkey;
         map = map->get_master_map(key, &subkey, 1, "set");
-    } while (subkey && (key = subkey));
+    }
 
     svalue_t* s = map->insert_in_mapping(key);
     s->type     = T_MAPPING;
@@ -233,7 +239,7 @@ void CMapping::set(const char* key, CMapping& mapping)
     s->u.map = std::move(m);
 }
 
-void CMapping::set(const char* key, CVector& v)
+void CMapping::set(const char* key, const CVector& v)
 {
     if (!key || !key[0]) {
         LOG_ERROR("set: key is null!");
@@ -243,9 +249,11 @@ void CMapping::set(const char* key, CVector& v)
     const char* subkey;
     CMapping* map = this;
 
-    do {
+    map = map->get_master_map(key, &subkey, 1, "set");
+    while (subkey) {
+        key = subkey;
         map = map->get_master_map(key, &subkey, 1, "set");
-    } while (subkey && (key = subkey));
+    }
 
     svalue_t* s = map->insert_in_mapping(key);
     s->type     = T_ARRAY;
@@ -265,9 +273,11 @@ void CMapping::del(const char* key)
     const char* subkey;
     CMapping* map = this;
 
-    do {
+    for (;;) {
         if (!(map = map->get_master_map(key, &subkey, 0, "del"))) return;
-    } while (subkey && (key = subkey));
+        if (!subkey) break;
+        key = subkey;
+    }
 
     auto it = map->m_map.find(key);
     if (it != map->m_map.end()) {
@@ -283,9 +293,11 @@ mapping_value_t CMapping::query(const char* key)
     const char* subkey;
     CMapping* map = this;
 
-    do {
+    for (;;) {
         if (!(map = map->get_master_map(key, &subkey, 0, "query"))) return 0;
-    } while (subkey && (key = subkey));
+        if (!subkey) break;
+        key = subkey;
+    }
 
     svalue_t* nvalue = map->find_string_in_mapping(key);
     if (nvalue != &const0u && nvalue->type == T_NUMBER) return nvalue->u.number;
@@ -300,10 +312,12 @@ const char* CMapping::querystr(const char* key)
     const char* subkey;
     CMapping* map = this;
 
-    do {
+    for (;;) {
         if (!(map = map->get_master_map(key, &subkey, 0, "querystr")))
             return "";
-    } while (subkey && (key = subkey));
+        if (!subkey) break;
+        key = subkey;
+    }
 
     svalue_t* nvalue = map->find_string_in_mapping(key);
     if (nvalue != &const0u && nvalue->type == T_STRING)
@@ -319,9 +333,11 @@ CMapping* CMapping::querymap(const char* key)
     const char* subkey;
     CMapping* map = this;
 
-    do {
+    for (;;) {
         if (!(map = map->get_master_map(key, &subkey, 0, "querymap"))) return 0;
-    } while (subkey && (key = subkey));
+        if (!subkey) break;
+        key = subkey;
+    }
 
     svalue_t* nvalue = map->find_string_in_mapping(key);
     if (nvalue != &const0u && nvalue->type == T_MAPPING)
@@ -337,9 +353,11 @@ CVector* CMapping::queryvec(const char* key)
     const char* subkey;
     CMapping* map = this;
 
-    do {
+    for (;;) {
         if (!(map = map->get_master_map(key, &subkey, 0, "queryvec"))) return 0;
-    } while (subkey && (key = subkey));
+        if (!subkey) break;
+        key = subkey;
+    }
 
     svalue_t* nvalue = map->find_string_in_mapping(key);
     if (nvalue != &const0u && nvalue->type == T_ARRAY)
@@ -355,9 +373,11 @@ mapping_value_t CMapping::add(const char* key, mapping_value_t value)
     const char* subkey;
     CMapping* map = this;
 
-    do {
+    map = map->get_master_map(key, &subkey, 1, "add");
+    while (subkey) {
+        key = subkey;
         map = map->get_master_map(key, &subkey, 1, "add");
-    } while (subkey && (key = subkey));
+    }
 
     svalue_t* nvalue = map->find_string_in_mapping(key);
     if (nvalue != &const0u && nvalue->type == T_NUMBER) {
@@ -386,12 +406,14 @@ int CMapping::undefinedp(const char* key)
     const char* subkey;
     CMapping* map = this;
 
-    do {
+    for (;;) {
         if (!(map = map->get_master_map(key, &subkey, 0, "undefinedp")))
             return 1;
-    } while (subkey && (key = subkey));
+        if (!subkey) break;
+        key = subkey;
+    }
 
-    svalue_t* nvalue = map->find_string_in_mapping(key);
+    const svalue_t* nvalue = map->find_string_in_mapping(key);
     return nvalue == &const0u;
 }
 

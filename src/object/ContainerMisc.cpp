@@ -12,6 +12,7 @@
 #include "Npc.h"
 #include "CmdHandle.h"
 #include "FightRoom.h"
+#include "ExceptionGuard.h"
 #include "Channel.h"
 #include "Sql.h"
 
@@ -21,8 +22,6 @@
 void CContainer::call_out(CALLOUTFUNC func, time_t delay, int32_t param1,
                           int32_t param2)
 {
-    if (!this) return;
-
     // 放入延迟函式链表
     if (delay <= 0) return;
 
@@ -42,8 +41,6 @@ void CContainer::call_out(CALLOUTFUNC func, time_t delay, int32_t param1,
 void CContainer::call_out_combat(CALLOUTFUNC func, time_t delay, int32_t param1,
                                  int32_t param2)
 {
-    if (!this) return;
-
     auto p    = std::make_unique<CALLOUTNODE>();
     p->func   = func;
     p->type   = 1;
@@ -67,13 +64,13 @@ void CContainer::remove_call_out(CALLOUTFUNC func, int evalute)
         }
         if ((*it)->func == func) {
             // erase 会销毁节点，先拷贝需用的字段再执行回调
-            CALLOUTFUNC func = (*it)->func;
-            int32_t p1       = (*it)->param1;
-            int32_t p2       = (*it)->param2;
-            it               = m_callout_list.erase(it);
+            int32_t p1 = (*it)->param1;
+            int32_t p2 = (*it)->param2;
+            it         = m_callout_list.erase(it);
 
+            if (!evalute || !func) return;
             // 执行
-            if (evalute && func) (*func)(this, p1, p2);
+            (*func)(this, p1, p2);
             return;
         }
         ++it;
@@ -100,7 +97,7 @@ void CContainer::remove_call_out_by_id(int32_t calloutId)
 // 执行并结束所有战斗延迟呼叫
 void CContainer::evaluate_call_out_combat()
 {
-    int32_t object_id = m_object_id;
+    int32_t self_object_id = m_object_id;
 
     auto it = m_callout_list.begin();
 
@@ -113,14 +110,16 @@ void CContainer::evaluate_call_out_combat()
         // 回调可能移除链表中的任意挂起节点，也可能销毁本对象：
         // 节点先留在链表并标记 executing，快照字段后执行，回调结束再回收。
         CALLOUTFUNC func = (*it)->func;
-        int32_t p1       = (*it)->param1;
-        int32_t p2       = (*it)->param2;
         (*it)->executing = true;
 
         // 执行
-        if (func) (*func)(this, p1, p2);
+        if (func) {
+            int32_t p1 = (*it)->param1;
+            int32_t p2 = (*it)->param2;
+            (*func)(this, p1, p2);
+        }
         // 判断本物件是否在函式中销毁
-        if (g_last_destruct_object == object_id) return;
+        if (g_last_destruct_object == self_object_id) return;
 
         it = m_callout_list.erase(it);
     }
@@ -193,7 +192,7 @@ int CContainer::save_impl(CMapping* savedata)
 
         return 1;
     } catch (...) {
-        LOG_ERROR("saveobject: save");
+        log_current_exception("saveobject");
         return 0;
     }
 }
@@ -228,7 +227,7 @@ int CContainer::load_impl(CMapping* savedata)
 
         return 1;
     } catch (...) {
-        LOG_ERROR("载入物件%s失败!", querystr("base_name"));
+        log_current_exception("CContainer::_Load");
     }
     return 0;
 }

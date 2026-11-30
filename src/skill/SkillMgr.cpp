@@ -51,7 +51,7 @@ CCondition* load_condition(const char* base_name)
 void skill_release()
 {
     iterator_skill p;
-    for (p = g_skill_list.begin(); p != g_skill_list.end(); p++)
+    for (p = g_skill_list.begin(); p != g_skill_list.end(); ++p)
         delete p->second;
 
     g_skill_list.clear();
@@ -96,7 +96,7 @@ void skill_release_one(const char* base_name)
 void condition_release()
 {
     iterator_condition p;
-    for (p = g_condition_list.begin(); p != g_condition_list.end(); p++)
+    for (p = g_condition_list.begin(); p != g_condition_list.end(); ++p)
         delete p->second;
 
     g_condition_list.clear();

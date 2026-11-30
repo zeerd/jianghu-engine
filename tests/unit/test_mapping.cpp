@@ -638,8 +638,10 @@ TEST(MappingValueType, SlotWidthFollowsBuild)
 
 TEST(MappingValueType, DomainExtremes_RoundTripInSlot)
 {
-    const mapping_value_t hi = (std::numeric_limits<mapping_value_t>::max)();
-    const mapping_value_t lo = (std::numeric_limits<mapping_value_t>::min)();
+    constexpr mapping_value_t hi
+        = (std::numeric_limits<mapping_value_t>::max)();
+    constexpr mapping_value_t lo
+        = (std::numeric_limits<mapping_value_t>::min)();
 
     CMapping m;
     m.set("hi", hi);
@@ -656,8 +658,10 @@ TEST(MappingValueType, DomainExtremes_RoundTripInSlot)
 
 TEST(MappingValueType, DomainExtremes_SurviveSerialization)
 {
-    const mapping_value_t hi = (std::numeric_limits<mapping_value_t>::max)();
-    const mapping_value_t lo = (std::numeric_limits<mapping_value_t>::min)();
+    constexpr mapping_value_t hi
+        = (std::numeric_limits<mapping_value_t>::max)();
+    constexpr mapping_value_t lo
+        = (std::numeric_limits<mapping_value_t>::min)();
 
     CMapping m;
     m.set("hi", hi);
@@ -672,7 +676,8 @@ TEST(MappingValueType, DomainExtremes_SurviveSerialization)
 
 TEST(MappingValueType, CMainObject_PersistentAndTempShareValueDomain)
 {
-    const mapping_value_t hi = (std::numeric_limits<mapping_value_t>::max)();
+    constexpr mapping_value_t hi
+        = (std::numeric_limits<mapping_value_t>::max)();
 
     CMainObject obj;
     obj.set("hi", hi);

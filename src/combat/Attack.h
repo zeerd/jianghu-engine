@@ -103,7 +103,7 @@ class CAttack {
 public:
     // Execute the full attack pipeline. Returns false if skill was invalid
     // and the function exited early.
-    bool execute(AttackContext& ctx);
+    static bool execute(AttackContext& ctx);
 
     // Format damage value into colored description string
     static string damge_to_string(damage_t damage, bool real = true);
@@ -112,39 +112,39 @@ private:
     friend struct AttackTestPeer;
 
     // Phase 1: Skill resolution
-    void select_skill(AttackContext& ctx);
+    static void select_skill(AttackContext& ctx);
 
     // Phase 2: Action lookup & ratio extraction
     // Returns false if skill has no valid action (early exit)
-    bool retrieve_action(AttackContext& ctx);
+    static bool retrieve_action(AttackContext& ctx);
 
     // Phase 3: Force skill compatibility check
-    void validate_force(AttackContext& ctx);
+    static void validate_force(AttackContext& ctx);
 
     // Phase 4: Action ratio rules from scripts (hooks.attack_ratios)
-    void apply_ratio_rules(AttackContext& ctx);
+    static void apply_ratio_rules(AttackContext& ctx);
 
     // Phase 5: Build action description string
-    void build_action_description(AttackContext& ctx);
+    static void build_action_description(AttackContext& ctx);
 
     // Phase 6: AP/DP calculation & dodge resolution
-    void resolve_dodge(AttackContext& ctx);
+    static void resolve_dodge(AttackContext& ctx);
 
     // Phase 7: PP calculation & parry resolution
-    void resolve_parry(AttackContext& ctx);
+    static void resolve_parry(AttackContext& ctx);
 
     // Phase 8: Damage calculation with special effects
-    void calculate_damage(AttackContext& ctx);
+    static void calculate_damage(AttackContext& ctx);
 
     // Phase 9: Replace $N/$n/$w/$W/$d/$P/$p/$l placeholders
-    void replace_placeholders(AttackContext& ctx);
+    static void replace_placeholders(AttackContext& ctx);
 
     // Phase 10: Dispatch combat message to viewers
-    void dispatch_message(AttackContext& ctx);
+    static void dispatch_message(AttackContext& ctx);
 
     // Phase 11: Weapon effects (bash/throw)
-    void apply_weapon_effects(AttackContext& ctx);
+    static void apply_weapon_effects(AttackContext& ctx);
 
     // Phase 12: Wizard verbose debug output
-    void send_verbose_debug(AttackContext& ctx);
+    static void send_verbose_debug(AttackContext& ctx);
 };

@@ -25,9 +25,8 @@ static void lua_remove_no_cast(CContainer* ob, int32_t param1, int32_t param2)
 }
 
 CLuaSkill::CLuaSkill(const char* scriptName)
+    : m_script_name(scriptName ? scriptName : ""), m_script_ref(LUA_NOREF)
 {
-    m_script_name = scriptName ? scriptName : "";
-    m_script_ref  = LUA_NOREF;
 }
 
 CLuaSkill::~CLuaSkill() {}

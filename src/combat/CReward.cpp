@@ -55,8 +55,8 @@ void CReward::victim_penalty(CChar* victim)
     victim->reset_level();
     victim->add("mds", 1);
 
-    LOG_INFO("%s死了，损失%lld点经验。", victim->name(),
-             (long long)combat_exp_loss);
+    LOG_INFO("%s死了，损失" MAPPING_VALUE_FMT "点经验。", victim->name(),
+             combat_exp_loss);
     victim->set("death/skill_loss", 1);
     victim->skill_death_penalty();
 }
@@ -129,12 +129,11 @@ void CReward::distribute_party_exp(CChar* killer, CChar* victim, exp_t reward,
     if (player2 && count >= 2) pay(player2, 2);
     if (player3 && count >= 3) pay(player3, 3);
 
-    LOG_INFO(
-        "NK组队分红 reward=%lld cx=%lld 队长=%s(%lld) 队员1=%lld 队员2=%lld "
-        "队员3=%lld",
-        (long long)reward, (long long)cx, killer->querystr("id"),
-        (long long)paid[0], (long long)paid[1], (long long)paid[2],
-        (long long)paid[3]);
+    LOG_INFO("NK组队分红 reward=" MAPPING_VALUE_FMT " cx=" MAPPING_VALUE_FMT
+             " 队长=%s(" MAPPING_VALUE_FMT ") 队员1=" MAPPING_VALUE_FMT
+             " 队员2=" MAPPING_VALUE_FMT " 队员3=" MAPPING_VALUE_FMT,
+             reward, cx, killer->querystr("id"), paid[0], paid[1], paid[2],
+             paid[3]);
 
     killer->delete_temp("party/battle_count");
 }
@@ -143,11 +142,11 @@ void CReward::distribute_party_exp(CChar* killer, CChar* victim, exp_t reward,
 // 排查「杀怪不涨经验」时按前缀检索这一行即可定位
 exp_t CReward::log_zero_gain(const char* reason, CChar* killer, CChar* victim)
 {
-    LOG_DEBUG(
-        "NK经验=0 原因=%s 击杀者=%s 等级=%d 历练=%lld 受害者=%s 历练=%lld",
-        reason, killer->querystr("id"), (int)killer->query("level"),
-        (long long)killer->query("combat_exp"), victim->querystr("id"),
-        (long long)victim->query("combat_exp"));
+    LOG_DEBUG("NK经验=0 原因=%s 击杀者=%s 等级=%d 历练=" MAPPING_VALUE_FMT
+              " 受害者=%s 历练=" MAPPING_VALUE_FMT,
+              reason, killer->querystr("id"), (int)killer->query("level"),
+              killer->query("combat_exp"), victim->querystr("id"),
+              victim->query("combat_exp"));
     return 0;
 }
 
@@ -241,8 +240,8 @@ exp_t CReward::nk_gain(CChar* killer, CChar* victim)
 
     // 假如玩家处于组队状态且启用经验共享
     if (CPartyConfig::share_exp() && killer->query_temp("party/number")) {
-        CContainer* env1 = killer->environment();
-        DTItemList* list = env1->get_item_list();
+        CContainer* env1       = killer->environment();
+        const DTItemList* list = env1->get_item_list();
         for (auto val : *list) {
             CContainer* obj1 = val;
             if (!obj1->is_character()) continue;
@@ -316,17 +315,17 @@ void CReward::pk_reward(CChar* killer, CChar* victim)
     if (victim->query("kill/guilt") < 0) victim->del("kill/guilt");
 
     killer->add("repute", (vi - ki) * 10);
-    tell_object(
-        killer,
-        snprintf(msg, 255, "$HIY你PK玩家%s，获得了%lld点声望。当前罪行%lld。",
-                 victim->name(1), (long long)((vi - ki) * 10),
-                 (long long)killer->query("kill/guilt")));
+    tell_object(killer, snprintf(msg, 255,
+                                 "$HIY你PK玩家%s，获得了" MAPPING_VALUE_FMT
+                                 "点声望。当前罪行" MAPPING_VALUE_FMT "。",
+                                 victim->name(1), (vi - ki) * 10,
+                                 killer->query("kill/guilt")));
 
     g_channel.do_channel(
         &g_channel, NULL, "sys",
-        snprintf(msg, 255, "%s在%s行凶杀死%s。罪行：%lld。", killer->name(1),
-                 city[0] ? city : "野外", victim->name(1),
-                 (long long)killer->query("kill/guilt")));
+        snprintf(msg, 255, "%s在%s行凶杀死%s。罪行：" MAPPING_VALUE_FMT "。",
+                 killer->name(1), city[0] ? city : "野外", victim->name(1),
+                 killer->query("kill/guilt")));
 
     // PK 结算落地（罪行档位、悬捕条件等数据集规则）：guilt/repute 已更新、
     // 播报已发；返回值不消费，nil = 数据集不处理。
@@ -355,8 +354,9 @@ void CReward::handle_pk_reward(CChar* killer, CChar* victim, int pkreward,
     victim->skill_death_penalty();
     victim->add("pds", 1);
 
-    snprintf(msg, 255, "%s(%s)被%s(%s)杀了，损失%lld点经验。", victim->name(1),
-             victim->id(1), killer->name(1), killer->id(1), (long long)lose);
+    snprintf(msg, 255, "%s(%s)被%s(%s)杀了，损失" MAPPING_VALUE_FMT "点经验。",
+             victim->name(1), victim->id(1), killer->name(1), killer->id(1),
+             lose);
     g_channel.do_channel(&g_channel, NULL, "sys", msg);
     LOG_INFO("%s", msg);
 
@@ -384,13 +384,14 @@ void CReward::handle_pk_reward(CChar* killer, CChar* victim, int pkreward,
         ti2 = "百姓";
 
     if (pkreward)
-        snprintf(msg, 255, "%s%s在%s杀死仇敌%s%s，得经验%lld点。", ti1.c_str(),
-                 killer->name(), env->name(), ti2.c_str(), victim->name(),
-                 (long long)gain);
+        snprintf(msg, 255,
+                 "%s%s在%s杀死仇敌%s%s，得经验" MAPPING_VALUE_FMT "点。",
+                 ti1.c_str(), killer->name(), env->name(), ti2.c_str(),
+                 victim->name(), gain);
     else
-        snprintf(msg, 255, "%s%s在%s杀死%s%s，得经验%lld点。", ti1.c_str(),
-                 killer->name(), env->name(), ti2.c_str(), victim->name(),
-                 (long long)gain);
+        snprintf(msg, 255, "%s%s在%s杀死%s%s，得经验" MAPPING_VALUE_FMT "点。",
+                 ti1.c_str(), killer->name(), env->name(), ti2.c_str(),
+                 victim->name(), gain);
 
     if (!pk_chang)
         g_channel.do_channel(&g_channel, 0, "rumor", msg);
@@ -426,14 +427,15 @@ void CReward::handle_npc_kill_reward(CChar* killer, CChar* victim, exp_t reward)
     }
 
     if (reward <= 0) {
-        LOG_DEBUG(
-            "NK经验=0 原因=%s nk_gain=%lld 封顶=%lld 击杀者=%s 历练=%lld "
-            "受害者=%s 历练=%lld",
-            hook_overrode ? "挂点 kill_bonus 改写为 0"
-                          : "nk_gain 回传 0（真因见上文日志）",
-            (long long)capped_reward, (long long)nk_limit,
-            killer->querystr("id"), (long long)killer->query("combat_exp"),
-            victim->querystr("id"), (long long)victim->query("combat_exp"));
+        LOG_DEBUG("NK经验=0 原因=%s nk_gain=" MAPPING_VALUE_FMT
+                  " 封顶=" MAPPING_VALUE_FMT
+                  " 击杀者=%s 历练=" MAPPING_VALUE_FMT
+                  " 受害者=%s 历练=" MAPPING_VALUE_FMT,
+                  hook_overrode ? "挂点 kill_bonus 改写为 0"
+                                : "nk_gain 回传 0（真因见上文日志）",
+                  capped_reward, nk_limit, killer->querystr("id"),
+                  killer->query("combat_exp"), victim->querystr("id"),
+                  victim->query("combat_exp"));
         return;
     }
 
@@ -448,7 +450,6 @@ void CReward::handle_npc_kill_reward(CChar* killer, CChar* victim, exp_t reward)
 void CReward::killer_reward(CChar* killer, CChar* victim)
 {
     exp_t lose;
-    char msg[255];
 
     if (victim->query_attr(CChar::IS_USER)) {
         if (killer->query_attr(CChar::IS_USER)) {
@@ -471,6 +472,7 @@ void CReward::killer_reward(CChar* killer, CChar* victim)
         }
         else {
             victim_penalty(victim);
+            char msg[255];
             g_channel.do_channel(&g_channel, 0, "rumor",
                                  snprintf(msg, 255, "%s被%s杀死了。",
                                           victim->name(), killer->name()));

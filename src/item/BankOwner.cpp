@@ -34,8 +34,9 @@ int CBankOwner::do_deposit(CChar* me, money_t amount)
     message_vision(
         snprintf(msg, 255, "$N存入现款%s。", CMoney::money_str(amount)), me);
 
-    LOG_INFO("%s(%s)存入现款%lld，存款达到%lld。", me->name(1), me->id(1),
-             (long long)amount, (long long)me->query("balance"));
+    LOG_INFO("%s(%s)存入现款" MAPPING_VALUE_FMT "，存款达到" MAPPING_VALUE_FMT
+             "。",
+             me->name(1), me->id(1), amount, me->query("balance"));
 
     return 1;
 }
@@ -57,9 +58,10 @@ int CBankOwner::do_withdraw(CChar* me, money_t amount)
     CMoney::pay_player(me, amount);
     tell_object(me, "提款完毕。");
 
-    snprintf(msg, 255, "%s(%s)提款%lld，余额%lld。From (%s)", me->name(1),
-             me->id(1), (long long)amount, (long long)me->query("balance"),
-             get_ip(me));
+    snprintf(msg, 255,
+             "%s(%s)提款" MAPPING_VALUE_FMT "，余额" MAPPING_VALUE_FMT
+             "。From (%s)",
+             me->name(1), me->id(1), amount, me->query("balance"), get_ip(me));
     LOG_INFO("%s", msg);
 
     return 1;
@@ -93,9 +95,10 @@ int CBankOwner::do_loan(CChar* me, money_t amount)
     CMoney::pay_player(me, amount);
     tell_object(me, "贷款完毕。");
 
-    snprintf(msg, 255, "%s(%s)贷款%lld，余额%lld。From (%s)", me->name(1),
-             me->id(1), (long long)amount, (long long)me->query("balance"),
-             get_ip(me));
+    snprintf(msg, 255,
+             "%s(%s)贷款" MAPPING_VALUE_FMT "，余额" MAPPING_VALUE_FMT
+             "。From (%s)",
+             me->name(1), me->id(1), amount, me->query("balance"), get_ip(me));
     LOG_INFO("%s", msg);
 
     return 1;

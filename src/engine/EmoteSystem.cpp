@@ -127,14 +127,14 @@ const char* CEmoteSystem::do_emote(CChar* me, CChar* target, const char* verb,
     snprintf(key, 20, "others%s", msg_postfix);
     str = emote->querystr(key);
     if (str.length()) {
-        char tmp[512];
+        char others_tmp[512];
         msg = truncated_copy(str.c_str(), 511);
         replace_string(
             msg, "$N",
             who ? who
-                : (is_user(me)
-                       ? snprintf(tmp, 255, "%s(%s)", me->name(), me->id())
-                       : snprintf(tmp, 255, "%s", me->name())),
+                : (is_user(me) ? snprintf(others_tmp, 255, "%s(%s)", me->name(),
+                                          me->id())
+                               : snprintf(others_tmp, 255, "%s", me->name())),
             512);
         replace_string(msg, "$P", gender_pronoun(my_gender), 512);
         replace_string(msg, "$S", query_self(me), 512);
@@ -149,9 +149,9 @@ const char* CEmoteSystem::do_emote(CChar* me, CChar* target, const char* verb,
         }
 
         if (!channel_emote) {
-            message_vision_room(me, "chat",
-                                snprintf(tmp, 512, "$HIC%s", msg.c_str()), me,
-                                target);
+            message_vision_room(
+                me, "chat", snprintf(others_tmp, 512, "$HIC%s", msg.c_str()),
+                me, target);
         }
         else
             return msg.c_str();

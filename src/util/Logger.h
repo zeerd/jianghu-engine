@@ -7,6 +7,7 @@
 #pragma once
 
 #include <stdarg.h>
+#include <sal.h>
 #include <string>
 
 // 日志级别枚举（数值越小越详细）
@@ -47,7 +48,9 @@ std::string logger_log_file_name(int month, int day);
 LogLevel logger_level_from_str(const char* str);
 
 // 核心日志函数（带级别参数，格式化输出到日志文件）
-void log_message(LogLevel level, const char* fmt, ...);
+// fmt 标注为格式串：格式符与实参的个数/类型契约由编译期校验（/analyze 报
+// C6063、C6273）
+void log_message(LogLevel level, _Printf_format_string_ const char* fmt, ...);
 
 // 便捷宏 -------------------------------------------------------
 // TRACE / DEBUG：编译期短路 —— release 构建中可被优化器消除

@@ -49,7 +49,7 @@ struct has_desc<T, decltype(std::declval<T&>().desc(std::declval<CChar*>()),
 template <typename T>
 class CLuaRoomT : public T {
 public:
-    CLuaRoomT(const char* scriptName);
+    explicit CLuaRoomT(const char* scriptName);
     virtual ~CLuaRoomT();
 
     // 重写 create()：调用 Lua 脚本的 create(self)（失败回退到 C++ 基类）
@@ -135,7 +135,7 @@ private:
     {
         return T::valid_leave(me, dir);
     }
-    int base_valid_leave_impl(std::false_type, CChar*, const char*)
+    static int base_valid_leave_impl(std::false_type, CChar*, const char*)
     {
         return 1;
     }

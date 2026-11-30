@@ -71,7 +71,7 @@ public:
     virtual bool has_query_action() { return false; }
     virtual CMapping* query_action(CChar* me);
     void download(CChar* me);
-    virtual int32_t query_attr(int attr);
+    int32_t query_attr(int attr) override;
     virtual int cast(string magic, CChar* me, CContainer* target = NULL);
     virtual int valid_learn(CChar* me);
 
@@ -89,7 +89,7 @@ public:
     bool depends_on(const CSkill* basic) const;
 
     CSkill();
-    virtual ~CSkill();
+    ~CSkill() override;
 
     enum {
         CAST_IN_NONE = 0,

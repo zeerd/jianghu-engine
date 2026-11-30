@@ -17,7 +17,7 @@
 // Lua 脚本技能：所有技能都是这一种实现（脚本的 base 字段不再选 C++ 基类）
 class CLuaSkill : public CSkill {
 public:
-    CLuaSkill(const char* scriptName);
+    explicit CLuaSkill(const char* scriptName);
     virtual ~CLuaSkill();
 
     // 重写 create()：回退语义——脚本定义 create 时完全接管，否则调用基类

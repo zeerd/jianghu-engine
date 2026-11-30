@@ -30,7 +30,7 @@ protected:
     {
         std::vector<std::string> files;
         for (const char* r : rels) files.push_back(std::string(kRoot) + r);
-        return smoke_check_items(ensure_lua_env(), files);
+        return smoke_check_scripts(ensure_lua_env(), files);
     }
 };
 }  // namespace
@@ -104,6 +104,28 @@ TEST_F(LuaSmokeTest, ModuleBodyErrorIsReportedAsLoad)
               rep.violations[0].message.find("smoke_body_boom"));
 }
 
+// 非 item 类型同样要执行模块体：它们的模块体从没有别的地方被跑过
+// （防线2 的 require 闭包只找文件、不执行），体内的错误会一路漏到线上。
+TEST_F(LuaSmokeTest, NonItemModuleBodyErrorIsReported)
+{
+    const SmokeReport rep = smoke({"condition/fixture_smoke_body_boom.lua"});
+    EXPECT_EQ(1, rep.scripts) << "非 item 数据键也要执行模块体";
+    EXPECT_EQ(0, rep.hooks) << "非 item 没有统一的钩子驱动器";
+    ASSERT_FALSE(rep.violations.empty()) << "体内的运行期错误必须现形";
+    EXPECT_EQ("load", rep.violations[0].hook);
+    EXPECT_NE(std::string::npos, rep.violations[0].message.find("boom"))
+        << "实际错误文本: " << rep.violations[0].message;
+}
+
+// 反面：干净的非 item 脚本只执行体，不驱动钩子、不产违规
+TEST_F(LuaSmokeTest, NonItemCleanScriptPasses)
+{
+    const SmokeReport rep = smoke({"room/fixture_smoke_body_ok.lua"});
+    EXPECT_EQ(1, rep.scripts);
+    EXPECT_EQ(0, rep.hooks);
+    EXPECT_TRUE(rep.violations.empty());
+}
+
 // pcall 参数缺失：原 pcall 自己抛错，包装层"原 pcall 就炸"这条上抛路径
 // 要走到并记进日志。该夹具只有这一条出错路径，故 hook=pcall 即为证据。
 TEST_F(LuaSmokeTest, PcallMisuseInsideHookIsReported)
@@ -119,10 +141,10 @@ TEST_F(LuaSmokeTest, PcallMisuseInsideHookIsReported)
 }
 
 // 非 item 目录的文件不参与冒烟：点名解析为空即跳过
-TEST_F(LuaSmokeTest, NonItemFileIsIgnored)
+TEST_F(LuaSmokeTest, FileOutsideTypeRootIsIgnored)
 {
     const SmokeReport rep
         = smoke({"check_fixture/good_req.lua", "item/fixture_lua_item.lua"});
-    EXPECT_EQ(1, rep.scripts) << "只有 item 数据键参与冒烟";
+    EXPECT_EQ(1, rep.scripts) << "只有类型根下的数据键参与冒烟";
     EXPECT_TRUE(rep.violations.empty());
 }

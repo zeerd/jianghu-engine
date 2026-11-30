@@ -9,6 +9,7 @@
 #include <windows.h>
 
 #include "IniParser.h"
+#include "ExceptionGuard.h"
 #include "StringUtil.h"
 
 #include <stdio.h>
@@ -209,10 +210,10 @@ bool CLogMonitor::should_trigger(uint64_t signature, int64_t now_ms)
         }
         // 仍超限：淘汰最早到期的（保住最近的问题身份）
         while (m_seen.size() > kMaxSeenEntries) {
-            auto oldest = m_seen.begin();
-            for (auto i = m_seen.begin(); i != m_seen.end(); ++i) {
-                if (i->second < oldest->second) oldest = i;
-            }
+            auto oldest = std::min_element(m_seen.begin(), m_seen.end(),
+                                           [](const auto& a, const auto& b) {
+                                               return a.second < b.second;
+                                           });
             m_seen.erase(oldest);
         }
     }
@@ -232,12 +233,12 @@ bool CLogMonitor::process_pending(int64_t now_ms)
     std::string trigger_line;
     int trigger_level = -1;
     int fresh_count   = 0;
-    size_t start      = 0;
-    while (start < snapshot.size()) {
-        size_t eol = snapshot.find('\n', start);
+    size_t line_start = 0;
+    while (line_start < snapshot.size()) {
+        size_t eol = snapshot.find('\n', line_start);
         if (eol == std::string::npos) eol = snapshot.size();
-        std::string line = snapshot.substr(start, eol - start);
-        start            = eol + 1;
+        std::string line = snapshot.substr(line_start, eol - line_start);
+        line_start       = eol + 1;
 
         int level = log_level_from_line(line);
         if (level < 0 || level < m_config.level) continue;
@@ -389,7 +390,9 @@ void CLogMonitor::thread_main()
             = std::chrono::duration_cast<std::chrono::milliseconds>(
                   std::chrono::steady_clock::now().time_since_epoch())
                   .count();
-        process_pending(now);
+        // 单轮分析抛异常只丢这一批：异常若冲出线程函数，监控线程消失而
+        // 主程序毫不知情
+        guard_scope("log_monitor.thread_main", [&] { process_pending(now); });
     }
 }
 

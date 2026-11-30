@@ -29,7 +29,7 @@ public:
 
     //---------- 构造 / 析构 ----------
     CFightRoom();
-    virtual ~CFightRoom();
+    ~CFightRoom() override;
 
     //---------- 战斗流程 ----------
     virtual void create(int flag = 0);
@@ -50,8 +50,8 @@ public:
                                             int num = 1);  // 战队成员选择
 
     //---------- 查询 / 协议输出 ----------
-    virtual int32_t query_attr(int attr);
-    virtual void get_info(char* str, CChar* me);
+    int32_t query_attr(int attr) override;
+    void get_info(char* str, CChar* me) override;
     char* get_team_msg(char* msg, int team);
     virtual void on_leave(CContainer* me);
 

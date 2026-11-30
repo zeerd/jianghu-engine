@@ -1,5 +1,14 @@
 #include "types.h"
 
+int64_t parse_int64(const std::string& text, int64_t default_val)
+{
+    try {
+        return std::stoll(text);
+    } catch (...) {
+        return default_val;
+    }
+}
+
 std::string GameMessage::get(const std::string& key,
                              const std::string& default_val) const
 {
@@ -11,11 +20,7 @@ int64_t GameMessage::get_int(const std::string& key, int64_t default_val) const
 {
     auto it = params.find(key);
     if (it == params.end()) return default_val;
-    try {
-        return std::stoll(it->second);
-    } catch (...) {
-        return default_val;
-    }
+    return parse_int64(it->second, default_val);
 }
 
 bool GameMessage::has(const std::string& key) const

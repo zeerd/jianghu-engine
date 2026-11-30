@@ -38,8 +38,8 @@ public:
 class CmdUserSkillTest : public ::testing::Test {
 protected:
     CCmdUser cmd;
-    CChar* me;
-    CContainer* room;
+    CChar* me        = nullptr;
+    CContainer* room = nullptr;
 
     void SetUp() override
     {
@@ -77,8 +77,8 @@ class CmdUserSkillsTest : public ::testing::Test {
 protected:
     SkillDispatchHarness harness;
     CContainer room;
-    StateRecordingUser* me;
-    CChar* other;
+    StateRecordingUser* me = nullptr;
+    CChar* other           = nullptr;
     std::vector<std::string> m_skills;
 
     void SetUp() override
@@ -144,11 +144,11 @@ TEST_F(CmdUserSkillsTest, BelowPlayerGrantFallsThrough)
 // =====================================================================
 class CmdUserSkillCmdTest : public ::testing::Test {
 protected:
-    StateRecordingUser* me;  // 玩家视角（录制下行封包）
-    CChar* other;            // 房间里的旁人
-    CContainer* room;
-    IItemMgr* saved_mgr = nullptr;
-    CMockItemMgr* mgr   = nullptr;
+    StateRecordingUser* me = nullptr;  // 玩家视角（录制下行封包）
+    CChar* other           = nullptr;  // 房间里的旁人
+    CContainer* room       = nullptr;
+    IItemMgr* saved_mgr    = nullptr;
+    CMockItemMgr* mgr      = nullptr;
     std::vector<std::string> m_loaded_skills;  // load_skill 会写全局技能表
 
     static int CallCmd(CChar* who, const char* name, int32_t target, char* arg)

@@ -49,10 +49,10 @@ double CCombatCalc::skill_power(CChar* ob, const char* skill, int usage)
     if (is_wizard(ob) && EQUALSTR(ob->querystr("env/combat"), "verbose")) {
         char msg[255];
         _snprintf(msg, 255,
-                  "p:%.2f, skill：%s, level=%lld, power=%.2f, exp=%lld, "
-                  "abi=%lld",
-                  p, skill, (long long)level, power, (long long)combat_exp,
-                  (long long)abi);
+                  "p:%.2f, skill：%s, level=" MAPPING_VALUE_FMT
+                  ", power=%.2f, exp=" MAPPING_VALUE_FMT
+                  ", abi=" MAPPING_VALUE_FMT,
+                  p, skill, level, power, combat_exp, abi);
         message_vision_room(ob, "tell", msg);
     }
 

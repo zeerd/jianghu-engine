@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <vector>
 
@@ -207,10 +208,9 @@ static bool is_numeric_channel_field(const char* field)
     static const char* k_numeric_fields[]
         = {"wiz_only", "wiz_use", "all_receive",
            "newbie",   "use_mp",  "interMain_emote"};
-    for (const char* f : k_numeric_fields) {
-        if (strcmp(f, field) == 0) return true;
-    }
-    return false;
+    return std::any_of(
+        std::begin(k_numeric_fields), std::end(k_numeric_fields),
+        [field](const char* f) { return strcmp(f, field) == 0; });
 }
 
 // 扩展频道：channel_config.lua 是 f1-f4、answer 及数据集新增频道的唯一
@@ -280,16 +280,18 @@ void CChatChannel::load_ban_words_from_lua()
 int CChatChannel::check_channel_msg(CChar* me, const char* verb,
                                     const char* chat, const char* block_key)
 {
-    char msg[255];
-
     // 1, 禁忌字眼.
     if (is_user(me) && strcmp(verb, "noise") != 0) {
-        for (const auto& word : m_chanbanword) {
-            if (lstrchr((const unsigned char*)chat,
-                        (const unsigned char*)word.c_str()))
-                return notify_fail(
-                    "对不起，因为您的语言里含有不文明字眼，系统拒绝发送。");
-        }
+        if (std::any_of(
+                m_chanbanword.begin(), m_chanbanword.end(),
+                [chat](const std::string& word) {
+                    return lstrchr(reinterpret_cast<const unsigned char*>(chat),
+                                   reinterpret_cast<const unsigned char*>(
+                                       word.c_str()))
+                           != 0;
+                }))
+            return notify_fail(
+                "对不起，因为您的语言里含有不文明字眼，系统拒绝发送。");
     }
 
     // 2,防止频率过快.
@@ -304,6 +306,7 @@ int CChatChannel::check_channel_msg(CChar* me, const char* verb,
                 < 20)  // 20秒内发超过5条语言，被封。
             {
                 if (block_key) {
+                    char msg[255];
                     me->set(block_key, g_current_time + 3600);
                     me->set_temp("no_say", 1);
                     do_channel(reinterpret_cast<CContainer*>(me), nullptr,
@@ -405,7 +408,7 @@ int CChatChannel::do_channel(CContainer* ob, CChar* who, const char* arg1,
     CChar* me;
     CChar tempChar;
     int emote = 0;
-    char msg[512], fmt_buf[512];
+    char msg[512];
 
     std::string verb = truncated_copy(arg1, 39);
     std::string chat = truncated_copy(arg2, 480);
@@ -505,8 +508,9 @@ int CChatChannel::do_channel(CContainer* ob, CChar* who, const char* arg1,
             fmt = m_emote->do_emote(me, who, chat.c_str(), 1);
 
         if (!fmt || !fmt[0]) {
+            char fmt_buf[512];
             // 只允许中文表情
-            if (*((unsigned char*)&chat[0]) < 160) return 0;
+            if (*reinterpret_cast<unsigned char*>(&chat[0]) < 160) return 0;
 
             const std::string tmp = truncated_copy(chat.c_str(), 511);
 

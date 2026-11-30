@@ -18,7 +18,7 @@ namespace {
 
 class RankTest : public ::testing::Test {
 protected:
-    CChar* ob;
+    CChar* ob = nullptr;
 
     void SetUp() override
     {

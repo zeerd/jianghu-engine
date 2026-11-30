@@ -43,10 +43,10 @@ typedef struct tag_TOVERLAPPEDEX {
 
 // AcceptEx 重叠结构
 typedef struct tag_ACCEPTOVERLAPPED {
-    OVERLAPPED Overlapped;
-    SOCKET AcceptSocket;
-    CHAR Buffer[(sizeof(SOCKADDR_IN) + 16) * 2];
-    uint32_t dwBytesReceived = 0;
+    OVERLAPPED Overlapped                       = {};
+    SOCKET AcceptSocket                         = INVALID_SOCKET;
+    CHAR Buffer[(sizeof(SOCKADDR_IN) + 16) * 2] = {};
+    uint32_t dwBytesReceived                    = 0;
 } ACCEPTOVERLAPPED, *LPACCEPTOVERLAPPED;
 
 bool init_server_socket(SOCKET& s, SOCKADDR_IN* addr, UINT nMsgID, int port,

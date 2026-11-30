@@ -21,12 +21,12 @@ typedef std::list<CFBRoom*> DTFBROOMLIST;
 class CFB : public CItem {
 public:
     void remove_all_room();
-    virtual int do_look(CChar* me);
+    int do_look(CChar* me) override;
     CFBRoom* load_fb_room(const char* room_name);
-    virtual void change_room(CContainer* me);
-    virtual void init(CChar* me);
-    virtual void create(int flag = 0);
-    virtual int32_t query_attr(int attr);
+    void change_room(CContainer* me) override;
+    void init(CChar* me) override;
+    void create(int flag = 0) override;
+    int32_t query_attr(int attr) override;
     virtual void reset();
 
     typedef struct USER_NODE_t {
@@ -38,11 +38,11 @@ public:
     typedef std::list<USER_NODE*> DTUSERLIST;  // 记录NPC列表
 
     CFB();
-    virtual ~CFB();
-    virtual void destructed();
+    ~CFB() override;
+    void destructed() override;
     virtual void begin_fb(const char* source_map, int limit_time = 0,
                           int flag = 0);
-    virtual void heart_beat();
+    void heart_beat() override;
     void end_fb();
     int move_in(CChar* me, int party = 0);
     virtual void desc(CChar* me) {};

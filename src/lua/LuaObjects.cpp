@@ -40,24 +40,35 @@ std::unique_ptr<CCondition> create_condition(string base_name)
     return std::make_unique<CLuaCondition>(base_name.c_str());
 }
 
+// C++ 直接构造的 base_name：这些没有脚本也照常创建。名单只此一处，
+// create_item 据此决定要不要查脚本，--check-lua 的数据键解析也问它。
+bool is_cpp_item_type(const std::string& item_name)
+{
+    return item_name == "coin" || item_name == "box"
+           || item_name == "fight_room" || item_name == "corpse_ob"
+           || item_name.compare(0, 9, "s_weapon_") == 0;
+}
+
 std::unique_ptr<CContainer> create_item(string item_name, string unique_id = "")
 {
     std::unique_ptr<CContainer> t;
     LOG_DEBUG("base_name=%s, unique_id=%s", item_name.c_str(),
               unique_id.c_str());
 
-    if (item_name == "coin")
-        t = std::make_unique<CMCoin>();
-    else if (item_name == "box")
-        t = std::make_unique<CBox>();
-    else if (item_name == "fight_room")
-        t = std::make_unique<CFightRoom>();
-    else if (item_name == "corpse_ob")
-        t = std::make_unique<CCorpse>();
-    else if (item_name.substr(0, 9) == "s_weapon_") {
-        t = std::make_unique<CLuaEquip>("ssword");
-        t->set("base_name", item_name.c_str());
-        t->del("equipped");
+    if (is_cpp_item_type(item_name)) {
+        if (item_name == "coin")
+            t = std::make_unique<CMCoin>();
+        else if (item_name == "box")
+            t = std::make_unique<CBox>();
+        else if (item_name == "fight_room")
+            t = std::make_unique<CFightRoom>();
+        else if (item_name == "corpse_ob")
+            t = std::make_unique<CCorpse>();
+        else {  // s_weapon_*
+            t = std::make_unique<CLuaEquip>("ssword");
+            t->set("base_name", item_name.c_str());
+            t->del("equipped");
+        }
     }
 
     // 该名字是否有 item 脚本：决定 C++ 基类来源，也决定是否允许
@@ -175,10 +186,8 @@ std::unique_ptr<CFBRoom> create_fb_room(string room_name, CFB* fb)
     const char* script_name = g_LuaEngine->resolve_room_name(room_name.c_str());
     if (g_LuaEngine->script_exists(script_name, LUA_SCRIPT_ROOM)) {
         r = std::make_unique<CLuaFBRoom>(script_name);
-        if (r) {
-            r->set("area", area_name.c_str());
-            if (fb) r->m_parent_fb = fb;
-        }
+        r->set("area", area_name.c_str());
+        if (fb) r->m_parent_fb = fb;
     }
 
     if (!r) {
@@ -213,7 +222,7 @@ std::unique_ptr<CRoom> create_room(string room_name)
         LOG_DEBUG("script_name=%s", script_name);
         if (g_LuaEngine->script_exists(script_name, LUA_SCRIPT_ROOM)) {
             r = std::make_unique<CLuaRoom>(script_name);
-            if (r) r->set("area", area_name.c_str());
+            r->set("area", area_name.c_str());
         }
     }
 

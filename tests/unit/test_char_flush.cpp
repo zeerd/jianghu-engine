@@ -96,7 +96,7 @@ private:
 
 class CharFlushTest : public ::testing::Test {
 protected:
-    StateRecordingUser* u;
+    StateRecordingUser* u = nullptr;
 
     void SetUp() override
     {

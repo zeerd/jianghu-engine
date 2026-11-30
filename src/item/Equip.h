@@ -12,11 +12,11 @@
  */
 class CEquip : public CItem {
 public:
-    virtual int do_action(int act, CChar* me = NULL);
-    virtual int32_t query_attr(int attr);
+    int do_action(int act, CChar* me = NULL) override;
+    int32_t query_attr(int attr) override;
     virtual int can_equip(CChar* me);
     CEquip();
-    virtual ~CEquip();
+    ~CEquip() override;
 
     virtual void on_moved(CContainer* me);
 

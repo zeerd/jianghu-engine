@@ -17,7 +17,7 @@ class CChar;
 
 typedef void (*CALLOUTFUNC)(CContainer* me, int32_t param1, int32_t param2);
 typedef std::list<CContainer*> DTItemList;
-void copy_list(DTItemList* dest, DTItemList* src);
+void copy_list(DTItemList* dest, const DTItemList* src);
 
 /**
  * @brief 容器类，游戏世界中所有可包含其他对象的实体的基类。
@@ -28,7 +28,7 @@ public:
     //  构造 / 析构 / 创建
     // ========================================================================
     CContainer();
-    virtual ~CContainer();
+    ~CContainer() override;
     virtual void create(int flag = 0);
     virtual void setup();
     virtual void destructed();
@@ -41,7 +41,7 @@ public:
     const char* short_desc(int raw = 0);
     const char* long_desc(int raw = 0);
     virtual const char* query_short();
-    virtual int32_t query_attr(int attr);
+    int32_t query_attr(int attr) override;
     int is_character();
     int can_equipped() { return query_attr(CAN_EQUIPPED); }
     int is_room()
@@ -76,7 +76,7 @@ public:
     void on_rem_object(CContainer* obj, CContainer* env);
     void on_add_object(CContainer* obj, CContainer* env);
     // 名字/id 变化：把新名字重发给同一容器内的在线玩家
-    virtual void on_name_changed();
+    void on_name_changed() override;
     DTItemList* get_item_list();
 
     // ========================================================================

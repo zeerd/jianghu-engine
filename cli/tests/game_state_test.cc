@@ -361,6 +361,24 @@ TEST_F(GameStateTest, ReceivePlayerInfoWithDbgLogging)
     g_dbg_enabled.store(false);
 }
 
+// 属性计数按 64 位承载：战斗经验、击杀数、神系类型超过 int32 值域时
+// 必须原样存下，收窄成 int 会让大数变成负数或错值。
+// 期望值显式声明为 int64_t：3000000000 这类字面量在 MSVC 上是 unsigned int，
+// 与收窄后的 int 比较会被隐式转换成同一个数，测不出截断。
+TEST_F(GameStateTest, ReceivePlayerInfoKeeps64BitCounters)
+{
+    state_.handle_message(make_msg(15, {{"T", "1001"},
+                                        {"d", "5000000000"},
+                                        {"m", "3000000000"},
+                                        {"n", "3000000000"},
+                                        {"shen_type", "4000000000"}}));
+
+    EXPECT_EQ(state_.player_attr().combat_exp, int64_t{5000000000});
+    EXPECT_EQ(state_.player_attr().pks, int64_t{3000000000});
+    EXPECT_EQ(state_.player_attr().mks, int64_t{3000000000});
+    EXPECT_EQ(state_.player_attr().shen_type, int64_t{4000000000});
+}
+
 TEST_F(GameStateTest, ReceiveInfoForOtherPlayerIgnored)
 {
     state_.handle_message(

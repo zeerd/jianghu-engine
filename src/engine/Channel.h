@@ -73,7 +73,7 @@ public:
     void create();
     void release_me();
     CChannel();
-    virtual ~CChannel();
+    ~CChannel() override;
 
     // ========================================================================
     //  public 数据成员 — 引用别名（指向子系统内部数据）

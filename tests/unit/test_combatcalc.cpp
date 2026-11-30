@@ -18,7 +18,7 @@
 // ====================================================================
 class CombatCalcTest : public ::testing::Test {
 protected:
-    CChar* ch;
+    CChar* ch = nullptr;
 
     void SetUp() override
     {

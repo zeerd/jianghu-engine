@@ -4,6 +4,8 @@
  */
 #pragma once
 
+#include <functional>
+
 #include "CObject.h"
 #include "CmdHandle.h"
 
@@ -29,7 +31,9 @@ public:
     friend class CmdStandardMasterTest;
 
 private:
-    typedef int (*func)(CChar* me, int32_t target, char* arg);
+    // 分发表以可变缓冲区调用 handler；只读 handler 的 const 契约由自身签名
+    // 承载，std::function 在注册时完成 const/非 const 两种签名的统一收纳。
+    typedef std::function<int(CChar* me, int32_t target, char* arg)> func;
     typedef map<string, func, less<string> > CMDMAP;
     CMDMAP m_standard_cmd;
 
@@ -37,7 +41,7 @@ private:
     static int get(CChar* me, int32_t target, char* arg);
     static int use(CChar* me, int32_t target, char* arg);
     static int wield(CChar* me, int32_t target, char* arg);
-    static int un_wield(CChar* me, int32_t target, char* arg);
+    static int un_wield(CChar* me, int32_t target, const char* arg);
     static int drop(CChar* me, int32_t target, char* arg);
     static int give(CChar* me, int32_t target, char* arg);
     static int do_drop(CChar* me, CContainer* obj, CContainer* env,
@@ -47,7 +51,7 @@ private:
     // ---- 战斗系统 ----
     static int kill(CChar* me, int32_t target, char* arg);
     static int cast(CChar* me, int32_t target, char* arg);
-    static int join_battle(CChar* me, int32_t target, char* arg);
+    static int join_battle(CChar* me, int32_t target, const char* arg);
     static int guard(CChar* me, int32_t target, char* arg);
     static int fight(CChar* me, int32_t target, char* arg);
     static int follow(CChar* me, int32_t target, char* arg);
@@ -60,7 +64,7 @@ private:
     static int teach(CChar* me, int32_t target, char* arg);
     static int learn(CChar* me, int32_t target, char* arg);
     static int abandon(CChar* me, int32_t target, char* arg);
-    static int enforce(CChar* me, int32_t target, char* arg);
+    static int enforce(CChar* me, int32_t target, const char* arg);
     static int enable(CChar* me, int32_t target, char* arg);
     static int prepare(CChar* me, int32_t target, char* arg);
     static int study(CChar* me, int32_t target, char* arg);
@@ -76,5 +80,5 @@ private:
     static int valid_move(CChar* me);
     static void wakeup2(CContainer* ob, int32_t param1, int32_t param2);
     static int exercising(CChar* me);
-    static int halt_exercise(CChar* me, CChar* who, char* how);
+    static int halt_exercise(CChar* me, CChar* who, const char* how);
 };

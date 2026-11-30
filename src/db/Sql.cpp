@@ -11,6 +11,7 @@
 #include "Sql.h"
 #include "IniParser.h"
 #include "Crypto.h"
+#include "ExceptionGuard.h"
 #include "../config/MainConfig.h"
 
 bool prepare_tables(void);
@@ -66,7 +67,7 @@ bool restore_data_table()
 
         return true;
     } catch (...) {
-        LOG_ERROR("Restore_Data:unknown!");
+        log_current_exception("Restore_Data");
         return false;
     }
 }
@@ -160,7 +161,7 @@ bool ensure_wizard_accounts()
 
         return true;
     } catch (...) {
-        LOG_ERROR("EnsureWizardAccounts: unknown!");
+        log_current_exception("EnsureWizardAccounts");
         return false;
     }
 }
@@ -239,7 +240,7 @@ bool init_sql_server(const char* ipaddress, const char* name,
     return restore_data_table();
 }
 
-bool verify_user(const char* userid, char* passwd)
+bool verify_user(const char* userid, const char* passwd)
 {
     try {
         // 口令核对走账号域：哈希优先、旧明文行校验通过后原地迁移；
@@ -283,7 +284,7 @@ bool verify_user(const char* userid, char* passwd)
                 con   = atoi(row[6].c_str());
                 dex   = atoi(row[7].c_str());
             } catch (...) {
-                LOG_ERROR("error property:%s", userid);
+                LOG_ERROR("error property:%s:%s", userid, current_what());
                 notify_fail("未知的属性值！");
                 return false;
             }
@@ -347,7 +348,7 @@ bool verify_user(const char* userid, char* passwd)
 
         return true;
     } catch (...) {
-        LOG_ERROR("VerifyUser:unknown!");
+        log_current_exception("VerifyUser");
         return false;
     }
 }
@@ -357,7 +358,7 @@ void disconnect_sql_server()
     try {
         g_db->close();
     } catch (...) {
-        LOG_ERROR("DisconnectSQLServer:unknown!");
+        log_current_exception("DisconnectSQLServer");
         return;
     }
 }

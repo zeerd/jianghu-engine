@@ -11,7 +11,7 @@
 
 class CharCoreTest : public ::testing::Test {
 protected:
-    CChar* ch;
+    CChar* ch = nullptr;
     void SetUp() override
     {
         // needed by setup_char / load_room

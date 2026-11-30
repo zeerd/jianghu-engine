@@ -15,8 +15,8 @@ int CCmdStandard::kill(CChar* me, int32_t target, char* arg)  // 记仇的
     if (is_user(me) && me->querystr_temp("party/master")
         && me->querystr_temp("party/master")[0]
         && me->query_temp("party/follow")) {
-        CChar* pary_master
-            = (CChar*)find_online(me->querystr_temp("party/master"));
+        CChar* pary_master = static_cast<CChar*>(
+            find_online(me->querystr_temp("party/master")));
         if (pary_master && env->present(pary_master->id(1), 1)) {
             return notify_fail("你正处于组队跟随模式！");
         }
@@ -41,10 +41,10 @@ int CCmdStandard::kill(CChar* me, int32_t target, char* arg)  // 记仇的
         if (env->query("city") && is_user(who)) {
             // 守卫反应：任一数据集规则命中则豁免召唤（如受害者已在名单中）
             if (!combat_rule_yes("guard_response", me, who)) {
-                CNpc* guard = load_npc("pub_guard");
-                guard->move(env);
-                guard->set("combat_exp", int(me->attr("combat_exp") * 1.5));
-                guard->set("guard", atoi(who->id(1)));
+                CNpc* guard_npc = load_npc("pub_guard");
+                guard_npc->move(env);
+                guard_npc->set("combat_exp", int(me->attr("combat_exp") * 1.5));
+                guard_npc->set("guard", atoi(who->id(1)));
             }
         }
         if (is_user(me) && is_user(who)) static_cast<CUser*>(me)->ready_pk();
@@ -90,13 +90,13 @@ int CCmdStandard::cast(CChar* me, int32_t target, char* arg)
 
         sk = load_skill(skill);
 
-        char valid_types[7][10]
-            = {"unarmed", "finger", "hand", "cuff", "claw", "strike", "leg"};
         CContainer* weapon = me->query_weapon();
 
         if (DIFFERSTR(arg, "force"))  // 非内功，则要判断武器
         {
-            int can_use = 0;
+            char valid_types[7][10] = {"unarmed", "finger", "hand", "cuff",
+                                       "claw",    "strike", "leg"};
+            int can_use             = 0;
             for (int i = 0; i < 7; i++) {
                 if (strcmp(arg, valid_types[i]) == 0) {
                     // 检查武器
@@ -150,7 +150,7 @@ int CCmdStandard::cast(CChar* me, int32_t target, char* arg)
 
 // 加入战斗 join 12 1
 
-int CCmdStandard::join_battle(CChar* me, int32_t target, char* arg)
+int CCmdStandard::join_battle(CChar* me, int32_t target, const char* arg)
 {
     // 禁止在设置为no_join的场景使用JoinBattle命令
     if (((me->environment())->query("no_join")
@@ -161,7 +161,6 @@ int CCmdStandard::join_battle(CChar* me, int32_t target, char* arg)
     int team;
     CFightRoom* obj;
     CContainer* who;
-    char msg[512];
 
     if (me->is_busy()) return notify_fail("你现在正忙。");
 
@@ -175,14 +174,14 @@ int CCmdStandard::join_battle(CChar* me, int32_t target, char* arg)
 
     obj = static_cast<CFightRoom*>(who);
     if (!obj->can_join(team, me)) {
-        DTItemList* list = obj->get_item_list();
+        const DTItemList* list = obj->get_item_list();
         for (auto val : *list) {
             CContainer* obj_smash = val;
             if (!obj_smash->is_character()) continue;
-            CChar* target = static_cast<CChar*>(obj_smash);
-            if (!is_user(target)) continue;
-            if ((target->query_temp("fight/is_fighting")
-                 && target->query_temp("net_dead"))) {
+            CChar* room_char = static_cast<CChar*>(obj_smash);
+            if (!is_user(room_char)) continue;
+            if ((room_char->query_temp("fight/is_fighting")
+                 && room_char->query_temp("net_dead"))) {
                 obj->set("smash", 1);
                 break;
             }
@@ -193,16 +192,16 @@ int CCmdStandard::join_battle(CChar* me, int32_t target, char* arg)
         if (!obj->query("smash")) return notify_fail("此战斗不能加入!");
     }
     // 禁止加入NPC一方进行战斗：数据集规则可声明豁免对象
-    team_index_t team_obj = 100;
-    DTItemList* list      = obj->get_item_list();
+    team_index_t team_obj  = 100;
+    const DTItemList* list = obj->get_item_list();
     for (auto val : *list) {
         CContainer* obj1 = val;
         if (!obj1->is_character()) continue;
-        CChar* target = static_cast<CChar*>(obj1);
-        if (!is_user(target) && !target->query("help")
-            && !combat_rule_yes("join_battle", me, target)) {
+        CChar* room_char = static_cast<CChar*>(obj1);
+        if (!is_user(room_char) && !room_char->query("help")
+            && !combat_rule_yes("join_battle", me, room_char)) {
             team_obj = static_cast<team_index_t>(
-                target->query_temp("fight/fight_team"));
+                room_char->query_temp("fight/fight_team"));
             break;
         }
     }
@@ -211,6 +210,7 @@ int CCmdStandard::join_battle(CChar* me, int32_t target, char* arg)
         return notify_fail("此战斗禁止加入NPC一方!");
     }
     else {
+        char msg[512];
         me->move(obj);
         obj->join_team(me, team);
 
@@ -282,8 +282,8 @@ int CCmdStandard::fight(CChar* me, int32_t target, char* arg)
     if (is_user(me) && me->querystr_temp("party/master")
         && me->querystr_temp("party/master")[0]
         && me->query_temp("party/follow")) {
-        CChar* pary_master
-            = (CChar*)find_online(me->querystr_temp("party/master"));
+        CChar* pary_master = static_cast<CChar*>(
+            find_online(me->querystr_temp("party/master")));
         if (pary_master && env->present(pary_master->id(1), 1)) {
             return notify_fail("你正处于组队跟随模式！");
         }
@@ -353,10 +353,8 @@ int CCmdStandard::follow(CChar* me, int32_t target, char* arg)
 
 int CCmdStandard::halt(CChar* me, int32_t target, char* arg)
 {
-    char msg[255];
-
     if ((me->environment())->query_attr(CChar::IS_FIGHTROOM)) {
-        CFightRoom* env = (CFightRoom*)me->environment();
+        CFightRoom* env = static_cast<CFightRoom*>(me->environment());
         if (me->is_fighting()) {
             if (env->query("room_locked") & FIGHT_NO_FLEE)  // 被锁死
                 return notify_fail("该战斗被锁住，无法逃脱。");
@@ -375,6 +373,7 @@ int CCmdStandard::halt(CChar* me, int32_t target, char* arg)
         }
         else  // 观战
         {
+            char msg[255];
             me->move(env->environment());
             tell_room(env, snprintf(msg, 255, "%s停止观战。", me->name()));
             message_vision(snprintf(msg, 255, "$N离开了%s。", env->name()), me);

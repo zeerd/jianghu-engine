@@ -5,11 +5,14 @@
 
 #include <windows.h>
 
+#include <algorithm>
+
 #include "Global.h"
 #include "FB.h"
 #include "FBRoom.h"
 #include "User.h"
 #include "fightroom.h"
+#include "ExceptionGuard.h"
 
 void set_heart_beat_obj(CContainer* obj, int flag);
 std::unique_ptr<CFBRoom> create_fb_room(string room_name, CFB* fb);
@@ -17,9 +20,9 @@ std::unique_ptr<CFBRoom> create_fb_room(string room_name, CFB* fb);
 //---------------------------------------------------------
 // Construction/Destruction
 //---------------------------------------------------------
-CFB::CFB()
+// 基类 CItem 在初始化列表中构造一次（构造体内不重复构造基类）
+CFB::CFB() : CItem()
 {
-    CItem::CItem();
     m_destruct = false;
     m_room_num = 0;
     m_nodie    = 0;
@@ -78,11 +81,11 @@ int CFB::do_look(CChar* me)
 
 CFBRoom* CFB::load_fb_room(const char* room_name)
 {
-    for (auto room : m_room_list) {
-        if (EQUALSTR(room->querystr("base_name"), room_name)) {
-            return room;
-        }
-    }
+    auto it = std::find_if(
+        m_room_list.begin(), m_room_list.end(), [room_name](CFBRoom* room) {
+            return EQUALSTR(room->querystr("base_name"), room_name);
+        });
+    if (it != m_room_list.end()) return *it;
 
     std::unique_ptr<CFBRoom> room = create_fb_room(room_name, this);
 
@@ -114,14 +117,9 @@ int CFB::move_in(CChar* me, int party)
         if (ret) {
             desc(me);
 
-            int found = 0;
-
-            for (auto obj : m_user_list) {
-                if (obj->id == me->id(1)) {
-                    found = 1;
-                    break;
-                }
-            }
+            const bool found = std::any_of(
+                m_user_list.begin(), m_user_list.end(),
+                [me](const USER_NODE* user) { return user->id == me->id(1); });
             if (!found) {
                 USER_NODE* user = new USER_NODE;
 
@@ -162,7 +160,7 @@ void CFB::begin_fb(const char* source_map, int limit_time, int flag)
         m_tick = 0;
         set_heart_beat_obj(this, 1);
     } catch (...) {
-        LOG_ERROR("CFB::begin_fb");
+        log_current_exception("CFB::begin_fb");
     }
 
     return;
@@ -191,7 +189,7 @@ void CFB::end_fb()
                 item2->move(env);
             }
         } catch (...) {
-            ;
+            log_current_exception("CFB::move_out_item");
         }
         search.clear();
 
@@ -215,7 +213,7 @@ void CFB::end_fb()
         set_heart_beat_obj(this, 0);
         DESTRUCT_OB(this, "CFB::end_fb");
     } catch (...) {
-        LOG_ERROR("CFB::end_fb");
+        log_current_exception("CFB::end_fb");
     }
     return;
 }
@@ -259,9 +257,11 @@ void CFB::heart_beat()
     if ((limit_time && ((g_current_time - limit_time) % 60) == 0)) {
         count_t t = (query("begin_time") + limit_time - g_current_time) / 60;
         for (auto room : m_room_list) {
-            tell_room(room,
-                      snprintf(msg, 255, "$HIR任务副本距离关闭还有%lld分钟。",
-                               (long long)t));
+            tell_room(
+                room,
+                snprintf(msg, 255,
+                         "$HIR任务副本距离关闭还有" MAPPING_VALUE_FMT "分钟。",
+                         t));
         }
     }
 
@@ -280,7 +280,7 @@ void CFB::heart_beat()
                 for (auto item2 : search) {
                     if (item2->query_attr(
                             IS_FIGHTROOM)) {  // 只有玩家和战斗移到别的地图
-                        CFightRoom* fr = (CFightRoom*)item2;
+                        CFightRoom* fr = static_cast<CFightRoom*>(item2);
                         fr->end_fight();
                     }
                 }
@@ -310,7 +310,7 @@ void CFB::heart_beat()
             item2->move(env);  // 没有成功进入副本，直接扔回去
         }
     } catch (...) {
-        ;
+        log_current_exception("CFB::move_back_item");
     }
     search.clear();
 }

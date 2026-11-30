@@ -18,7 +18,7 @@ class CContainer;
 class CAutoFight {
 public:
     // Start auto-fight with specified aggression type
-    static void auto_fight(CChar* me, CChar* obj, std::string type);
+    static void auto_fight(CChar* me, CChar* obj, const std::string& type);
 
     // Individual aggression callbacks (CALLOUTFUNC signature)
     static void start_berserk(CContainer* ob, int32_t target, int32_t param2);

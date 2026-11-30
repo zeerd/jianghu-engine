@@ -280,9 +280,9 @@ TEST_F(RewardNpcKillTest, NpcKill_PetKills_MasterInOtherFight_UsesKiller)
 // ==========================================================================
 class RewardPartyTest : public ::testing::Test {
 protected:
-    StateRecordingUser* killer;
-    CChar* victim;
-    CContainer* room;
+    StateRecordingUser* killer = nullptr;
+    CChar* victim              = nullptr;
+    CContainer* room           = nullptr;
     std::vector<CUser*> allies;  // 室内盟友（夹具统一回收）
     int m_saved_time = 0;
     void SetUp() override

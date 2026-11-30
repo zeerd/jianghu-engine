@@ -2,6 +2,8 @@
  * @file LoginAuth.cpp
  * @brief 认证/安全/工具函数 */
 
+#include <algorithm>
+
 #include "Global.h"
 #include "User.h"
 #include "Char.h"
@@ -35,7 +37,7 @@ int ban_me(CChar* me)
     return 0;
 }
 
-char* make_ip(char* main_ip, char* local_ip)
+char* make_ip(const char* main_ip, const char* local_ip)
 {
     static char myIP[40];
     if (strcmp(main_ip, local_ip)) {
@@ -56,7 +58,11 @@ char* get_ip(CChar* me)
     return make_ip(MainIP, LocalIP);
 }
 
-int is_wizard(CChar* me) { return me->query("grant") >= CChar::GRANT_WIZARD; }
+// 与 is_user 一致：测试与清场路径都会传 nullptr，me->query 会解引用空指针
+int is_wizard(CChar* me)
+{
+    return me && me->query("grant") >= CChar::GRANT_WIZARD;
+}
 
 int is_user(CContainer* me)
 {
@@ -67,9 +73,7 @@ int is_user(CContainer* me)
 int verify_password(const char* id, const char* pass)
 {
     std::string tmp = truncated_copy(pass, 79);
-    for (char& c : tmp) {
-        if (c == '\'') c = ' ';
-    }
+    std::replace(tmp.begin(), tmp.end(), '\'', ' ');
 
     return db_verify_password(id, tmp.c_str()) ? 1 : 0;
 }
@@ -77,9 +81,7 @@ int verify_password(const char* id, const char* pass)
 int change_verify_password(const char* id, const char* pass)
 {
     std::string tmp = truncated_copy(pass, 511);
-    for (char& c : tmp) {
-        if (c == '\'') c = ' ';
-    }
+    std::replace(tmp.begin(), tmp.end(), '\'', ' ');
 
     return db_change_verify_password(id, tmp.c_str()) ? 1 : 0;
 }

@@ -18,10 +18,10 @@ class CFB;
  */
 class CFBDoor : public CDoor {
 public:
-    virtual int enter_door(CChar* me);
+    int enter_door(CChar* me) override;
 
-    CFBDoor(CFB* fb) { m_parent_fb = fb; };
-    ~CFBDoor() {};
+    explicit CFBDoor(CFB* fb) { m_parent_fb = fb; };
+    ~CFBDoor() override {};
     CFB* m_parent_fb;
 };
 
@@ -42,13 +42,13 @@ public:
 class CFBRoom : public CRoom {
 public:
     CFBRoom();
-    CFBRoom(CFB* fb);
-    virtual ~CFBRoom();
+    explicit CFBRoom(CFB* fb);
+    ~CFBRoom() override;
 
-    virtual void destructed();
-    virtual int handle_action(char* comm, CChar* me, char* arg, char* tar);
-    virtual void setup();
-    virtual int32_t query_attr(int attr);
+    void destructed() override;
+    int handle_action(char* comm, CChar* me, char* arg, char* tar) override;
+    void setup() override;
+    int32_t query_attr(int attr) override;
 
     // 增加NPC：副本房间内的 NPC 不允许拾起
     CNpc* add_npc(const char* base_name, int32_t bx = 0, int32_t by = 0,
@@ -59,5 +59,5 @@ public:
 
 protected:
     // 门工厂：副本房产出 CFBDoor（携带父副本指针，enter_door 按需加载房间）
-    virtual CDoor* new_door();
+    CDoor* new_door() override;
 };

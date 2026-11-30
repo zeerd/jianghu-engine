@@ -146,6 +146,56 @@ TEST_F(BindGlobalTest, LogLevelBindings)
     EXPECT_EQ(-1, call(l_log, 2));
 }
 
+// ---------------- util/Logger.cpp：格式化失败不得打断脚本 ----------------
+
+TEST_F(BindGlobalTest, Log_FormatFailure_ReturnsNormally)
+
+{
+    // string.format 参数不匹配（%d 需数字、收到 table）→ 格式化失败。
+    // l_log 走 pcall 收下这个错误并记日志，自己照常返回 0——
+    // 若退回 lua_call，错误会 longjmp 跳到外层 pcall，把整条脚本调用打断。
+    lua_pushstring(L, "info");
+
+    lua_pushstring(L, "%d");
+
+    lua_newtable(L);
+
+    EXPECT_EQ(0, CallRetCount(l_log, 3)) << "格式化失败必须由 l_log 自行收口";
+
+    // 栈未被破坏：后续调用照常
+    lua_pushstring(L, "info");
+
+    lua_pushstring(L, "plain msg");
+
+    EXPECT_EQ(0, CallRetCount(l_log, 2));
+}
+
+// ---------------- cmd/CmdHandle.cpp：格式化失败不得打断脚本 ----------------
+
+TEST_F(BindGlobalTest, NotifyFail_FormatFailure_ReturnsNormally)
+
+{
+    g_notify_fail_msg[0] = '\0';
+
+    // 同上：格式化失败留在 l_notify_fail 内部，返回值仍是 0（契约不变），
+    // 且失败时不写失败缓冲——没有成功组合出的文案可发
+    lua_pushstring(L, "%d");
+
+    lua_newtable(L);
+
+    EXPECT_EQ(0, CallInt(l_notify_fail, 2))
+        << "格式化失败仍须返回 0，不得把错误抛给脚本";
+
+    EXPECT_EQ('\0', g_notify_fail_msg[0]) << "失败路径不得写入半截文案";
+
+    // 栈未被破坏：正常组合路径仍可用
+    g_notify_fail_msg[0] = '\0';
+    lua_pushstring(L, "你好%s。");
+    lua_pushstring(L, "大侠");
+    EXPECT_EQ(0, CallInt(l_notify_fail, 2));
+    EXPECT_STREQ(g_notify_fail_msg, "你好大侠。");
+}
+
 // ---------------- net/LoginRegister.cpp ----------------
 
 TEST_F(BindGlobalTest, CheckLegalName)

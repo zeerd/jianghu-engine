@@ -13,7 +13,7 @@
 
 class CharSaveTest : public ::testing::Test {
 protected:
-    CharMockDb* db;
+    CharMockDb* db = nullptr;
     void SetUp() override
     {
         // 先起 Lua 环境再 set_skill：无环境加载的技能会以未挂脚本的形态留在

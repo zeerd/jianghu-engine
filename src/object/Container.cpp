@@ -1,9 +1,10 @@
-﻿/**
+/**
  * @file Container.cpp
  * @brief implementation of the CContainer class. */
 
 #include <windows.h>
 #include <algorithm>
+#include <iterator>
 #include "Container.h"
 #include "Room.h"
 #include "User.h"
@@ -45,11 +46,9 @@ CContainer::~CContainer()  // 环境毁灭，物品毁灭，但玩家将落入�
 }
 
 // 复制一份链表（从 Global.cpp 迁入）
-void copy_list(DTItemList* dest, DTItemList* src)
+void copy_list(DTItemList* dest, const DTItemList* src)
 {
-    for (auto obj : *src) {
-        dest->push_back(obj);
-    }
+    std::copy(src->begin(), src->end(), std::back_inserter(*dest));
 }
 
 CContainer::CContainer()
@@ -150,8 +149,7 @@ void CContainer::heart_beat()
 {
     // LOG_TRACE("IN");
     // 执行延迟函式
-    int32_t object_id = m_object_id;
-    if (!this) return;
+    int32_t self_object_id = m_object_id;
 
     auto it = m_callout_list.begin();
     while (it != m_callout_list.end()) {
@@ -162,7 +160,7 @@ void CContainer::heart_beat()
             continue;
         }
 
-        LOG_DEBUG("%s(%d) delay=%d!", name(1), m_object_id, node->delay);
+        LOG_DEBUG("%s(%d) delay=%lld!", name(1), m_object_id, node->delay);
         if (node->type == 1 && !node->delay) {
             ++it;  // delay为0的表示无限长时间，战斗结束时呼叫
             continue;
@@ -185,7 +183,7 @@ void CContainer::heart_beat()
         if (func) (*func)(this, p1, p2);
 
         // 判断本物件是否在函式中销毁
-        if (g_last_destruct_object == object_id) return;
+        if (g_last_destruct_object == self_object_id) return;
 
         it = m_callout_list.erase(it);
 

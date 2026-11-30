@@ -62,9 +62,9 @@ protected:
     }
 
     CCmdUser cmd;
-    CChar* me;      // 买家（录制用户，接菜单与私聊文案）
-    CChar* seller;  // 卖家（普通角色，在场即可见）
-    CContainer* room;
+    CChar* me           = nullptr;  // 买家（录制用户，接菜单与私聊文案）
+    CChar* seller       = nullptr;  // 卖家（普通角色，在场即可见）
+    CContainer* room    = nullptr;
     IItemMgr* saved_mgr = nullptr;
     CMockItemMgr* mgr   = nullptr;
     MockDatabase* db    = nullptr;     // 玩家搬入/搬出会触发 env->save()

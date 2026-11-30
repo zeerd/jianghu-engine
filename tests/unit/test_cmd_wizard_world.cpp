@@ -48,9 +48,9 @@ protected:
         return cmd.handlecommand((char*)"data", me, target, arg);
     }
 
-    CChar* me;
-    CNpc* target_npc;
-    CContainer* room;
+    CChar* me        = nullptr;
+    CNpc* target_npc = nullptr;
+    CContainer* room = nullptr;
     // SetUp 快照：TearDown 只回收本用例新增的自毁对象（smash 的战房/尸体）
     std::vector<CContainer*> m_live_at_setup;
 

@@ -25,7 +25,7 @@ struct CLuaNpcInstanceEntry {
 struct CLuaNpcInstanceRegistry {
     static std::vector<CLuaNpcInstanceEntry>& instances();
     static void register_entry(void* p, const char* name, NpcReloadFunc fn);
-    static void unregister(void* p);
+    static void unregister(const void* p);
 };
 
 void lua_npc_notify_reload(const char* scriptName);
@@ -45,7 +45,7 @@ struct CLuaItemInstanceEntry {
 struct CLuaItemInstanceRegistry {
     static std::vector<CLuaItemInstanceEntry>& instances();
     static void register_entry(void* p, const char* name, ItemReloadFunc fn);
-    static void unregister(void* p);
+    static void unregister(const void* p);
 };
 
 void lua_item_notify_reload(const char* scriptName);
@@ -65,7 +65,7 @@ struct CLuaRoomInstanceEntry {
 struct CLuaRoomInstanceRegistry {
     static std::vector<CLuaRoomInstanceEntry>& instances();
     static void register_entry(void* p, const char* name, RoomReloadFunc fn);
-    static void unregister(void* p);
+    static void unregister(const void* p);
 };
 
 void lua_room_notify_reload(const char* scriptName);

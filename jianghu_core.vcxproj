@@ -405,6 +405,7 @@
       <PrecompiledHeader Condition="'$(Configuration)|$(Platform)'=='DebugSeason|x64'">NotUsing</PrecompiledHeader>
     </ClCompile>
     <ClCompile Include="src\util\Logger.cpp" />
+    <ClCompile Include="src\util\ExceptionGuard.cpp" />
     <ClCompile Include="src\util\LogMonitor.cpp" />
     <ClCompile Include="src\util\LogMonitorMessage.cpp" />
     <ClCompile Include="src\util\FeishuClient.cpp" />

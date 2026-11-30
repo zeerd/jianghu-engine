@@ -99,8 +99,8 @@ void CSkill::download(CChar* me)
 {
     char str[255];
 
-    snprintf(str, 255, "&C=%d&S=%s&N=%s&P=%d&E=%s&", DOWNSKILL,
-             querystr("base_name"), name(1), query("icon"),
+    snprintf(str, 255, "&C=%d&S=%s&N=%s&P=" MAPPING_VALUE_FMT "&E=%s&",
+             DOWNSKILL, querystr("base_name"), name(1), query("icon"),
              querystr("base_skill"));
 
     if (query("special")) strcat(str, "s=1&");
@@ -111,7 +111,7 @@ void CSkill::download(CChar* me)
     // a=animate, V=valid_cast
     CastList_t::iterator p;
 
-    for (p = m_magic_list.begin(); p != m_magic_list.end(); p++) {
+    for (p = m_magic_list.begin(); p != m_magic_list.end(); ++p) {
         Magic_t* magic = p->second.get();
         snprintf(str, 255, "&C=%d&S=%s&M=%s&N=%s&R=%d&A=%d&T=%d&V=%d&",
                  DOWNMAGIC, querystr("base_name"), p->first.c_str(),

@@ -212,7 +212,7 @@ public:
     void set(const char* key, const char* val);
     void set(const char* key, mapping_value_t val);
     void set(const char* key, CMapping& mapping);
-    void set(const char* key, CVector& v);
+    void set(const char* key, const CVector& v);
     void del(const char* key);
 
     mapping_value_t query(const char* key);
@@ -248,7 +248,7 @@ private:
     svalue_t* insert_in_mapping(const char* key);
     CMapping* get_master_map(const char* key, const char** subkey,
                              int insertmap, const char* comm);
-    void free_svalue(svalue_t* v);
+    static void free_svalue(svalue_t* v);
     static std::unique_ptr<char[]> make_string(const char* value);
 
     // svalue_t <-> xpjson 值的互转，供 get_buffer / load_buffer 递归使用。

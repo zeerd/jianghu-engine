@@ -19,12 +19,12 @@ CContainer* get_self_object(CChar* me, int32_t target);
 // 命令处理
 class CCmdHandle {
 public:
-    int command(char* Comm, CChar* me);
+    static int command(char* Comm, CChar* me);
     CCmdHandle();
     virtual ~CCmdHandle();
 
 protected:
     static void do_revive(CContainer* ob, int32_t param1, int32_t param2);
     static void do_kick(CContainer* me, int32_t param1, int32_t param2);
-    int handlecommand(char* cmd, CChar* me, int32_t target, char* arg);
+    static int handlecommand(char* cmd, CChar* me, int32_t target, char* arg);
 };

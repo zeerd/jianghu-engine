@@ -143,13 +143,14 @@ int l_get_item_list(lua_State* L)
     if (!c) return 0;
 
     DTItemList* list = c->get_item_list();
-    if (!list || list->empty()) {
+    if (list->empty()) {
         lua_pushnil(L);
         return 1;
     }
 
-    DTItemList** ud = (DTItemList**)lua_newuserdata(L, sizeof(DTItemList*));
-    *ud             = list;
+    DTItemList** ud
+        = static_cast<DTItemList**>(lua_newuserdata(L, sizeof(DTItemList*)));
+    *ud = list;
     luaL_getmetatable(L, "jianghu_item_list");
     lua_setmetatable(L, -2);
     return 1;

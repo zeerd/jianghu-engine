@@ -46,10 +46,10 @@ CContainer* MakeFightRoom(const char* name)
 class LivePositionTest : public ::testing::Test {
 protected:
     CRoom env;
-    CChar* attacker;
-    CChar* victim;
-    CMockItemMgr* mgr = nullptr;
-    IItemMgr* saved_mgr;
+    CChar* attacker     = nullptr;
+    CChar* victim       = nullptr;
+    CMockItemMgr* mgr   = nullptr;
+    IItemMgr* saved_mgr = nullptr;
 
     void SetUp() override
     {

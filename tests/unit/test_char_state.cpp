@@ -12,7 +12,7 @@
 
 class CharStateTest : public ::testing::Test {
 protected:
-    CChar* ch;
+    CChar* ch = nullptr;
     void SetUp() override
     {
         ensure_lua_env();

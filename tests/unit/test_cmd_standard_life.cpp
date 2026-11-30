@@ -76,8 +76,8 @@ protected:
         return cmd.handlecommand((char*)"look", me, target, arg);
     }
 
-    CChar* me;
-    CContainer* room;
+    CChar* me        = nullptr;
+    CContainer* room = nullptr;
     CMockItemMgr item_mgr;
     IItemMgr* saved_mgr = nullptr;
 

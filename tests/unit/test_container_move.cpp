@@ -36,9 +36,9 @@
 
 class ContainerMoveTest : public ::testing::Test {
 protected:
-    CContainer* room;
+    CContainer* room = nullptr;
 
-    CContainer* item;
+    CContainer* item = nullptr;
 
     void SetUp() override
 

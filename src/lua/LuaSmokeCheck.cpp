@@ -5,6 +5,7 @@
 #include "LuaSmokeCheck.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #include <chrono>
 #include <mutex>
@@ -22,6 +23,7 @@
 #include "LuaEngine.h"  // g_LuaEngine
 #include "LuaItem.h"    // CLuaItem
 #include "Room.h"
+#include "LuaSyntaxChecker.h"  // is_root_script：根脚本不走数据键契约
 
 namespace {
 
@@ -202,19 +204,51 @@ std::string bare_name(const std::string& path)
     return base;
 }
 
-// 点名 = 从 item 目录起的相对路径（item.food.backleg），与 require 目标对齐；
-// 不在 item 目录下返回空串，同时充当"是不是数据键"的过滤器。
-std::string dotted_name(const std::string& path)
+// 数据键：路径落在哪个类型根下 → (类型, 与 require 目标对齐的点名)。不在
+// 六个类型根下的文件既不是数据键、也不由 load_script 装载，dotted 留空即
+// 兼作"要不要参与冒烟"的过滤器。
+struct DataKey {
+    LuaScriptType type = LUA_SCRIPT_ITEM;
+    std::string dotted;
+};
+
+DataKey data_key_of(const std::string& raw)
 {
-    size_t pos = path.find("/item/");
-    if (pos == std::string::npos) pos = path.find("\\item\\");
-    if (pos == std::string::npos) return std::string();
-    std::string rest = path.substr(pos + 6);
-    for (size_t i = 0; i < rest.size(); ++i)
-        if (rest[i] == '/' || rest[i] == '\\') rest[i] = '.';
-    if (rest.size() > 4 && rest.compare(rest.size() - 4, 4, ".lua") == 0)
-        rest.resize(rest.size() - 4);
-    return "item." + rest;
+    static const struct {
+        const char* dir;
+        const char* prefix;
+        LuaScriptType type;
+    } kRoots[] = {
+        {"/item/", "item.", LUA_SCRIPT_ITEM},
+        {"/room/", "room.", LUA_SCRIPT_ROOM},
+        {"/npc/", "npc.", LUA_SCRIPT_NPC},
+        {"/skill/", "skill.", LUA_SCRIPT_SKILL},
+        {"/condition/", "condition.", LUA_SCRIPT_CONDITION},
+        {"/data/", "data.", LUA_SCRIPT_DATA},
+    };
+
+    std::string path = raw;
+    for (size_t i = 0; i < path.size(); ++i)
+        if (path[i] == '\\') path[i] = '/';
+
+    // 取**最早**出现的类型根：类型根是脚本根之后的第一段，而嵌套目录里可能
+    // 恰好同名（skill/high_skill/special/npc/celestrike.lua 里的 npc/ 就不是
+    // 类型根）。按出现位置取最靠前的那个才对。
+    DataKey out;
+    size_t best = std::string::npos;
+    for (const auto& r : kRoots) {
+        const size_t pos = path.find(r.dir);
+        if (pos == std::string::npos || pos >= best) continue;
+        best       = pos;
+        out.type   = r.type;
+        out.dotted = std::string(r.prefix) + path.substr(pos + strlen(r.dir));
+    }
+    if (out.dotted.size() > 4
+        && out.dotted.compare(out.dotted.size() - 4, 4, ".lua") == 0)
+        out.dotted.resize(out.dotted.size() - 4);
+    for (size_t i = 0; i < out.dotted.size(); ++i)
+        if (out.dotted[i] == '/') out.dotted[i] = '.';
+    return out;
 }
 
 // 本批文件里的字面量 require 目标：被 require 的是模块（库），不是数据键，
@@ -345,23 +379,33 @@ private:
     bool m_live = true;
 };
 
-// 驱动单个脚本：加载 → 包装 create/do_use → 真调用 → 收割 → 还原
+// 执行模块体：出错即记一条 load 违规（语法错已在防线1报过，这里只收运行期），
+// 返回脚本表引用，失败为 LUA_NOREF。失败路径同样要收割日志——模块体里被脚本
+// 自己的 pcall 吞掉的错误属于本文件，不清就会记到下一个脚本头上。
+int smoke_load(lua_State* L, SmokeReport& rep, const std::string& file,
+               const std::string& name, LuaScriptType type)
+{
+    set_phase(L, "load");
+    const int ref = g_LuaEngine->load_script(name.c_str(), type);
+    if (ref != LUA_NOREF) return ref;
+
+    SmokeViolation v;
+    v.file    = file;
+    v.hook    = "load";
+    v.message = one_line(g_LuaEngine->get_script_error(name.c_str(), type));
+    rep.violations.push_back(v);
+    take_errors(L, file, rep);
+    return LUA_NOREF;
+}
+
+// 驱动单个 item 脚本：加载 → 包装 create/do_use → 真调用 → 收割 → 还原
 void smoke_one(lua_State* L, SmokeReport& rep, const std::string& file,
                const std::string& name)
 {
     const Clock::time_point t0 = Clock::now();
 
-    set_phase(L, "load");
-    const int ref = g_LuaEngine->load_script(name.c_str(), LUA_SCRIPT_ITEM);
-    if (ref == LUA_NOREF) {  // 模块体执行期出错（语法错已在防线1报过）
-        SmokeViolation v;
-        v.file    = file;
-        v.hook    = "load";
-        v.message = one_line(
-            g_LuaEngine->get_script_error(name.c_str(), LUA_SCRIPT_ITEM));
-        rep.violations.push_back(v);
-        return;
-    }
+    const int ref = smoke_load(L, rep, file, name, LUA_SCRIPT_ITEM);
+    if (ref == LUA_NOREF) return;  // 模块体执行期出错
 
     SmokeEnv env(name.c_str());
 
@@ -393,8 +437,8 @@ void smoke_one(lua_State* L, SmokeReport& rep, const std::string& file,
 
 }  // namespace
 
-SmokeReport smoke_check_items(lua_State* L,
-                              const std::vector<std::string>& files)
+SmokeReport smoke_check_scripts(lua_State* L,
+                                const std::vector<std::string>& files)
 {
     SmokeReport rep;
     const Clock::time_point t_begin = Clock::now();
@@ -414,14 +458,37 @@ SmokeReport smoke_check_items(lua_State* L,
     collect_required(files, required);
 
     for (const std::string& file : files) {
-        const std::string dotted = dotted_name(file);
-        if (dotted.empty()) continue;  // 不在 item 目录 → 不是数据键
-        if (required.count(dotted)) {
-            ++rep.skipped;
+        const DataKey key = data_key_of(file);
+        if (key.dotted.empty()) continue;  // 不在类型根下 → 不是数据键
+        // 根脚本虽然住在 data/ 下，但由各自的加载器按路径装载（prelude 还要
+        // 拿到 __index 表作 chunk 实参），"必须返回 table" 的数据键契约对它
+        // 不成立：按数据键跑只会报出一条假违规。
+        if (is_root_script(file)) continue;
+        const std::string bare = bare_name(file);
+        // 引擎只按 m_script_map 与两根平铺回退去装载：不在脚本树里的文件
+        // （校验方单独丢进来的一个临时文件就是这种）引擎根本不会碰，冒烟它
+        // 只会产出一条 "cannot read file" 的假违规。
+        if (!g_LuaEngine->script_exists(bare.c_str(), key.type)) continue;
+        ++rep.scripts;
+
+        // 只有物品驱动钩子：create / do_use 是 item 独有的入口，其余类型的
+        // 钩子签名各不相同、没有统一驱动器。但**模块体人人都跑**——静态防线
+        // 只能证明名字在某个集合里存在，体内的运行期错误只有真执行才现形。
+        if (key.type == LUA_SCRIPT_ITEM) {
+            if (required.count(key.dotted)) {
+                ++rep.skipped;  // 被 require 的是库，不是数据键：不驱动钩子
+                smoke_load(L, rep, file, bare, key.type);
+                set_phase(L, "-");
+                take_errors(L, file, rep);
+            }
+            else {
+                smoke_one(L, rep, file, bare);
+            }
             continue;
         }
-        ++rep.scripts;
-        smoke_one(L, rep, file, bare_name(file));
+        smoke_load(L, rep, file, bare, key.type);
+        set_phase(L, "-");
+        take_errors(L, file, rep);
     }
 
     pcall_guard.restore();  // 显式还原（析构再调是 no-op）

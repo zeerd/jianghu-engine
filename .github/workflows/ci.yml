@@ -13,7 +13,14 @@
 #                    2. C++ 风格检查：clang-format --dry-run，范围与 style.ps1 的 clang-format
 #                       部分一致（src 的 *.cpp/*.inl/*.h、tests 的 *.cpp/*.h；自动读取仓库根
 #                       的 .clang-format）；暂不卡 PR（见下方启用前提）
-#                    3. cppcheck 静态检查，参数与 run-cppcheck.ps1 一致；仅留结果产物、不卡 PR
+#                    3. cppcheck 静态检查：直接调 run-cppcheck.ps1（启用范围单点维护）；
+#                       仅留结果产物、不卡 PR
+#   format-check     ——  run-format-check.ps1 以 /analyze 构建 Release|x64，对
+#                        工程内源码做零警告硬卡点：任何 /analyze 警告即 fail，
+#                        不按告警类别放行；cl /W3、/W4 与 cppcheck 覆盖不到的缺陷
+#                        由它兜底（含 log_message 的格式串/实参契约，见
+#                        src/util/Logger.h 注解）。第三方（3rd\、packages\）不计入；
+#                        全量 /analyze 日志作为 artifact 留档。
 #
 # 启用前提（已满足）：
 #   - 已本地跑过 style.ps1 全量格式化（stylua --check 全绿；存量未格式化的
@@ -21,6 +28,9 @@
 #   - clang-format 检查暂为非卡点（continue-on-error）：CI 用 runner 预装的
 #     LLVM，版本与本机不同可能产生格式判定差异；先观察一轮，
 #     确认全绿后再考虑移除 continue-on-error 改为硬卡点
+#   - cppcheck 已开到 warning,style,performance,portability：本仓库存量约 400 条
+#     （style/performance 类，与 MSVC /analyze 的发现无交集），现阶段同样
+#     continue-on-error 观察，分批清理后再转硬卡点
 #   - coverage_history/ 被 git 忽略，CI 每轮都是全新 checkout：
 #     run-unit-tests.ps1 的 delta 首轮为 n/a（无基线），属正常现象；
 #     每轮的 summary.csv 会作为 artifact 上传留档
@@ -221,14 +231,15 @@ jobs:
       - name: Install cppcheck
         run: choco install cppcheck -y
 
-      # 参数与 run-cppcheck.ps1 一致（suppress 掉内嵌 sqlite）。
-      # cppcheck 发现源码级问题时退出码非 0，这里仅产出结果文件、不卡 PR；
-      # 结果以 artifact 上传，供人工判读
+      # 直接调 run-cppcheck.ps1：启用范围（warning,style,performance,portability）
+      # 只在脚本一处维护，CI 不再内联抄写，避免两处参数漂移。
+      # 退出码由脚本按 severity 判定：error/warning 级才非 0，style/performance/
+      # portability/note 不改退出码（本仓库存量约 400+315 条，观察期不误伤）。
+      # 这里 continue-on-error：现阶段只留结果产物、不卡 PR，存量清理完成后按
+      # 「启用前提」转硬卡点。结果以 artifact 上传，供人工判读
       - name: cppcheck
         continue-on-error: true
-        run: |
-          New-Item -ItemType Directory -Force -Path bin | Out-Null
-          cppcheck --enable=warning --suppress=*:3rd\sqlite\* src 2>&1 | Out-File -Encoding utf8 bin\cppcheck.result.txt
+        run: .\run-cppcheck.ps1
 
       - name: Upload cppcheck result
         if: always()
@@ -236,3 +247,40 @@ jobs:
         with:
           name: cppcheck-result
           path: bin/cppcheck.result.txt
+
+  format-check:
+    name: Zero-warning gate (/analyze)
+    runs-on: windows-latest
+    # /analyze 全量重建（jianghu + tests），比 lint 里的纯文本检查慢得多
+    timeout-minutes: 40
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: packages
+          key: nuget-${{ hashFiles('**/packages.config') }}
+
+      - name: Restore NuGet packages
+        run: nuget restore jianghu.sln
+
+      # 硬卡点：/analyze 对工程内源码报出任何警告即 fail（不按告警类别放行）；
+      # 第三方（3rd\、packages\）不计入——不是我们能改的。
+      # cl /W3、/W4 覆盖不到的缺陷由它兜底；
+      # 详见 run-format-check.ps1 头注释与 src/util/Logger.h 的注解说明。
+      - name: Zero-warning check (run-format-check.ps1)
+        run: .\run-format-check.ps1
+
+      # 全量 /analyze 日志（门禁只统计工程内；第三方告警仅存于此留档）供人工判读
+      - name: Upload analyze log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: format-check-result
+          path: bin/format-check.result.txt

@@ -20,7 +20,7 @@ int set_invalid_account(const char* id, int freeze);
 int query_invalid_account(const char* id);
 
 // --- 工具 ---
-char* make_ip(char* main_ip, char* local_ip);
+char* make_ip(const char* main_ip, const char* local_ip);
 char* get_ip(CChar* me);
 int is_wizard(CChar* me);
 int is_user(CContainer* me);

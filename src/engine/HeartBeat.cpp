@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @file HeartBeat.cpp
  * @brief 心跳系统  */
 
@@ -7,6 +7,7 @@
 #include "../object/Container.h"
 #include "Room.h"
 #include "../lua/LuaEngine.h"
+#include "../util/ExceptionGuard.h"
 #include "../util/Logger.h"
 
 #include <Windows.h>
@@ -32,11 +33,15 @@ void flush_destruct_list()
     auto it = g_destruct_list.begin();
     while (it != g_destruct_list.end()) {
         CContainer* me = *it;
-        me->set_destructed();
-        me->set_heart_beat(0);  // 停止心跳
-        me->move(NULL);
-        me->clean_up();
-        delete me;
+        // 单个对象销毁失败只丢这一个：异常若冲出本函数，延迟销毁队列会
+        // 整体卡死，后续所有对象都无人回收
+        guard_scope("flush_destruct_list", [&] {
+            me->set_destructed();
+            me->set_heart_beat(0);  // 停止心跳
+            me->move(NULL);
+            me->clean_up();
+            delete me;
+        });
         it = g_destruct_list.erase(it);
     }
 }
@@ -53,8 +58,8 @@ static void look_for_objects_to_swap()
 
     iterator_room pos;
 
-    LOG_TRACE("reset room %ld>>", g_room_list.size());
-    for (pos = g_room_list.begin(); pos != g_room_list.end(); pos++) {
+    LOG_TRACE("reset room %zu>>", g_room_list.size());
+    for (pos = g_room_list.begin(); pos != g_room_list.end(); ++pos) {
         (pos->second)->reset();
     }
     LOG_TRACE(">>");
@@ -75,17 +80,18 @@ void call_heart_beat()
         g_LuaEngine->check_for_reload();
     }
 
-    CContainer* obj;
     MAP2HEARTBEAT::iterator p, prep;
 
     for (p = g_heart_beat.begin(); p != g_heart_beat.end();) {
         prep = p;
-        p++;
+        ++p;
 
-        obj = prep->second;
+        CContainer* obj = prep->second;
 
         if (obj) {
-            obj->heart_beat();
+            // 单个对象心跳抛异常只跳过它自己：异常若冲出本循环，本轮心跳
+            // 中断，其后所有对象这一拍都不再被驱动
+            guard_scope("heart_beat.item", [&] { obj->heart_beat(); });
         }
         else
             g_heart_beat.erase(prep);

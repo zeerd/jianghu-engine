@@ -14,7 +14,6 @@
 // 从经验表里返回
 CMapping* CRelationshipTracker::query_recruit(const char* id)
 {
-    char msg[255];
     DbResultSet result;
     if (!db_query_recruit(id, result)) {
         return nullptr;
@@ -26,6 +25,7 @@ CMapping* CRelationshipTracker::query_recruit(const char* id)
         int n = result.size();
 
         for (int i = 0; i < n; i++) {
+            char msg[255];
             const DbRow& row = result.rows[i];
 
             recruit_exp.set(snprintf(msg, 255, "%s/name", row[0].c_str()),

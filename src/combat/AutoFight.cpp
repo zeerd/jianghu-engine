@@ -17,7 +17,7 @@
 
 CAutoFight g_auto_fight;
 
-void CAutoFight::auto_fight(CChar* me, CChar* obj, std::string type)
+void CAutoFight::auto_fight(CChar* me, CChar* obj, const std::string& type)
 {
     CALLOUTFUNC func;
 

@@ -45,6 +45,16 @@ TEST(Protocol, ParseMessageBadCmdValueBecomesZero)
     EXPECT_EQ(msg->cmd, 0);
 }
 
+// 命令码与普通字段走同一套数值规则：按 64 位有符号整数解析，超出 int32
+// 的值保留原值而不是回落成 0。
+TEST(Protocol, ParseMessageAccepts64BitCmd)
+{
+    auto msg = protocol::parse_message("&C=5000000000&M=hello&\t");
+    ASSERT_TRUE(msg.has_value());
+    EXPECT_EQ(msg->cmd, int64_t{5000000000});
+    EXPECT_EQ(msg->get("M"), "hello");
+}
+
 TEST(Protocol, ParseMessageKeepsEqualsInsideValue)
 {
     // 值内的 '=' 属正文：首个 '=' 只做分隔，其余原样保留，且不影响后续参数

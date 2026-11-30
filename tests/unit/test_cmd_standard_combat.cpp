@@ -149,9 +149,9 @@ protected:
     CMockItemMgr* mgr   = nullptr;
     MockDatabase* db    = nullptr;
 
-    CChar* me;
-    CChar* target;
-    CContainer* room;
+    CChar* me           = nullptr;
+    CChar* target       = nullptr;
+    CContainer* room    = nullptr;
     CUser* join_player  = nullptr;
     CFightRoom* join_fr = nullptr;
     CChar* join_npc     = nullptr;

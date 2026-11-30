@@ -11,6 +11,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <string>
+#include <vector>
 #include <windows.h>
 #include "CrashLog.h"
 
@@ -94,8 +95,8 @@ TEST_F(CrashLogTest, ReportPathHandlesNullAndZeroCapacity)
 
 TEST_F(CrashLogTest, ModuleCollectionFindsRealImages)
 {
-    CrashModule mods[CRASH_MAX_MODULES];
-    int n = crash_collect_modules(mods, CRASH_MAX_MODULES);
+    std::vector<CrashModule> mods(CRASH_MAX_MODULES);
+    int n = crash_collect_modules(mods.data(), CRASH_MAX_MODULES);
 
     ASSERT_GT(n, 0);
     // 至少要能拿到自己的映像：清单是离线定位的唯一依据

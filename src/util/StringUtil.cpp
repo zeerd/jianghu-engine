@@ -78,7 +78,7 @@ char* get_value(const char* cmd_str, const char* keyword, char* pValue,
     pValue[0] = 0;
 
     snprintf(szKeyWord, 80, "&%s=", keyword);
-    pKey = (char*)strstr(cmd_str, szKeyWord);
+    pKey = const_cast<char*>(strstr(cmd_str, szKeyWord));
 
     if (!pKey) return pValue;
 
@@ -109,7 +109,7 @@ std::string truncated_copy(const char* src, size_t max_len)
 //---------------------------------------------------------
 // 格式化 snprintf（标准函数封装，返回 char*）
 //---------------------------------------------------------
-char* snprintf(char* buf, int len, const char* fmt, ...)
+char* snprintf(char* buf, int len, _Printf_format_string_ const char* fmt, ...)
 {
     va_list ap;
     va_start(ap, fmt);

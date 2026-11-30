@@ -16,13 +16,14 @@ extern MAP2USER g_user_list;  // User List
 
 char* chinese_number(mapping_value_t i, char* msg)
 {
-    static char c_digit[][3] = {"零", "十", "百", "千", "万", "亿", "兆"};
-    static char c_num[][3]
+    static const char c_digit[][3] = {"零", "十", "百", "千", "万", "亿", "兆"};
+    static const char c_num[][3]
         = {"零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"};
     char tmp[255], nex[255];
 
     if (i < 0) {
-        return snprintf(msg, 255, "负%s", chinese_number(-i, tmp));
+        return reinterpret_cast<char*>(
+            snprintf(msg, 255, "负%s", chinese_number(-i, tmp)));
     }
 
     if (i < 11) {
@@ -226,7 +227,7 @@ void message_vision(const char* msg, CContainer* me, CContainer* you, bool self)
 // 向频道内所有玩家发送消息
 // 这个函数很费时
 void message(const char* channel, const char* chat, MAP2USER* ulist,
-             CContainer* me, CContainer* who)
+             const CContainer* me, const CContainer* who)
 {
     char msg[512];
     iterator_user pos;
@@ -242,9 +243,9 @@ void message(const char* channel, const char* chat, MAP2USER* ulist,
 }
 
 void message_vision_room(CContainer* me, const char* room, const char* chatmsg,
-                         CContainer* exclude, CContainer* exclude2)
+                         const CContainer* exclude, const CContainer* exclude2)
 {
-    DTItemList* t;
+    const DTItemList* t;
     iterator_user pos;
     CContainer *obj, *env;
     char msg[512];
@@ -454,10 +455,10 @@ int l_message(lua_State* L)
         CContainer* me = NULL;
         if (lua_isuserdata(L, 2))
             me = dynamic_cast<CContainer*>(get_object(L, 2));
-        const char* channel = luaL_checkstring(L, 3);
-        const char* msg     = luaL_checkstring(L, 4);
-        CContainer* e1      = NULL;
-        CContainer* e2      = NULL;
+        const char* channel  = luaL_checkstring(L, 3);
+        const char* msg      = luaL_checkstring(L, 4);
+        const CContainer* e1 = NULL;
+        const CContainer* e2 = NULL;
         if (lua_isuserdata(L, 5))
             e1 = dynamic_cast<CContainer*>(get_object(L, 5));
         if (lua_isuserdata(L, 6))

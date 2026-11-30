@@ -19,20 +19,21 @@ CMoney::~CMoney() {}
 int CMoney::move(CContainer* me)
 {
     DTItemList search;
-    CContainer *env, *t;
-    amount_t total;
-    const char* id;
+    CContainer* env;
 
     if (!CItem::move(me)) return 0;  // 未移动成功。
 
     if ((env = environment())) {
         if (env->query_attr(IS_ROOM)) return 1;
 
+        amount_t total;
+        const char* id;
+
         copy_list(&search, env->get_item_list());
         id    = querystr("base_name");
         total = query_amount();
         for (auto val : search) {
-            t = val;
+            CContainer* t = val;
             if (t == this) continue;
             if (!t->query_attr(IS_ITEM)) continue;
             if (EQUALSTR(t->querystr("base_name"), id)) {
@@ -86,7 +87,7 @@ int CMoney::player_pay(CChar* me, money_t amount)
 char* CMoney::money_str(money_t amount)
 {
     static char output[255];
-    snprintf(output, 255, "%lld金币", (long long)amount);
+    snprintf(output, 255, MAPPING_VALUE_FMT "金币", amount);
     return output;
 }
 

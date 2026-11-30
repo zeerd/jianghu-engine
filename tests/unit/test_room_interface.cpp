@@ -36,7 +36,7 @@ class RoomInterfaceTest : public ::testing::Test {
 protected:
     std::unique_ptr<ScopedRoom> room;
 
-    StateRecordingUser* viewer;
+    StateRecordingUser* viewer = nullptr;
 
     void SetUp() override
 

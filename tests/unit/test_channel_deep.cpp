@@ -48,7 +48,7 @@ protected:
         g_item_mgr            = &item_mgr;
         item_mgr.load_factory = [](const char*) -> CContainer* {
             CContainer* it = new CContainer();
-            it->set_name("大粽子", "da_zongzi");
+            it->set_name("大粽子", "dazongzi");
             return it;
         };
     }

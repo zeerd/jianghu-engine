@@ -41,10 +41,11 @@ void CContainer::add_encumbrance(amount_t w)
 {
     encumb += w;
     if (encumb < 0) {
-        LOG_ERROR("Object %s(%s) encumbrance underflow. env: %s w: %lld",
-                  name(1), querystr("id"),
-                  (environment() ? environment()->name(1) : "NULL"),
-                  (long long)w);
+        LOG_ERROR(
+            "Object %s(%s) encumbrance underflow. env: %s "
+            "w: " MAPPING_VALUE_FMT,
+            name(1), querystr("id"),
+            (environment() ? environment()->name(1) : "NULL"), w);
     }
 
     if (encumb > max_encumb) over_encumbrance();

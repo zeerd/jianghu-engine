@@ -34,7 +34,7 @@ int CEquip::do_wield()
 
     if (!environment()->query_attr(CChar::IS_CHAR)) return 0;
 
-    owner = (CChar*)environment();
+    owner = static_cast<CChar*>(environment());
     // If already worn, just recognize it.
     if (query("equipped")) return 0;  // 已经装备了
 
@@ -70,7 +70,7 @@ int CEquip::do_wield()
     }
 
     pos = -1;
-    if (pos == -1 && pos1 != -1) {
+    if (pos1 != -1) {
         if (!owner->query_equip(pos1))  // 右手为空，可以装备
             pos = pos1;
     }
@@ -91,12 +91,12 @@ int CEquip::do_wield()
     list         = owner->get_equip_list();
     (*list)[pos] = object_id();
 
-    char key[80];
     m = querymap("apply");
 
     if (m) {
         // 修正数值属性
         CVector v;
+        char key[80];
 
         m->keys(v);
 
@@ -127,7 +127,7 @@ int CEquip::do_un_wield()
     if (!environment()->query_attr(CChar::IS_CHAR)) return 0;
     if (!query("equipped")) return 0;  // 并未装备
 
-    owner = (CChar*)environment();
+    owner = static_cast<CChar*>(environment());
 
     // 去掉角色装备
     list = owner->get_equip_list();
@@ -140,11 +140,11 @@ int CEquip::do_un_wield()
 
     // 去掉修正
     CMapping* m = querymap("apply");
-    char key[80];
 
     if (m) {
         // 修正数值属性
         CVector v;
+        char key[80];
 
         m->keys(v);
 
@@ -188,8 +188,9 @@ int CEquip::do_action(int act, CChar* me)
     // 判断有否主人
     if (!environment()) {
         char tmp[255];
-        snprintf(tmp, 255, "%s执行装备失败。重量：%lld，无环境。\n", name(),
-                 (long long)query_weight());
+        snprintf(tmp, 255,
+                 "%s执行装备失败。重量：" MAPPING_VALUE_FMT "，无环境。\n",
+                 name(), query_weight());
         LOG_ERROR("%s", tmp);
         return 0;
     }

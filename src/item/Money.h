@@ -16,15 +16,15 @@ public:
     static char* money_str(money_t amount);
     static int player_pay(CChar* me, money_t value);
     static int pay_player(CChar* me, money_t value);
-    virtual int32_t query_attr(int attr);
-    virtual int move(CContainer* me);
+    int32_t query_attr(int attr) override;
+    int move(CContainer* me) override;
     CMoney();
-    virtual ~CMoney();
+    ~CMoney() override;
 };
 
 class CMCoin : public CMoney {
 public:
     virtual void create(int flag = 0);
     CMCoin() {}
-    virtual ~CMCoin() {}
+    ~CMCoin() override {}
 };

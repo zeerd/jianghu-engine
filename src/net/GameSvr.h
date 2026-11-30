@@ -48,20 +48,20 @@
 #define RECV_MSG_EXIT    2  // 断开/退出
 
 typedef struct tagOVERLAPPEDEX {
-    OVERLAPPED Overlapped;
-    INT nOvFlag;
-    WSABUF DataBuf;
-    CHAR Buffer[DATA_BUFSIZE * 2];
-    int bufLen = 0;
+    OVERLAPPED Overlapped         = {};
+    INT nOvFlag                   = {};
+    WSABUF DataBuf                = {};
+    CHAR Buffer[DATA_BUFSIZE * 2] = {};
+    int bufLen                    = 0;
 } OVERLAPPEDEX, *LPOVERLAPPEDEX;
 
 typedef struct tagOVERLAPPEDSEND {
-    OVERLAPPED Overlapped;
-    INT nOvFlag;
-    WSABUF DataBuf;
-    int bufLen = 0;
-    class CGateInfo*
-        gate;  // owning connection, used by send completion callback
+    OVERLAPPED Overlapped = {};
+    INT nOvFlag           = {};
+    WSABUF DataBuf        = {};
+    int bufLen            = 0;
+    class CGateInfo* gate
+        = nullptr;  // owning connection, used by send completion callback
 } OVERLAPPEDSEND, *LPOVERLAPPEDSEND;
 
 typedef struct tag_TSENDBUFF {
@@ -87,7 +87,9 @@ typedef struct tag_SENDITEM {
  */
 class CGateInfo {
 public:
-    SOCKET m_sock;
+    // 未 accept 前无有效套接字：以 INVALID_SOCKET 为缺省，关闭/发送路径
+    // 的判空与 close_connection 的收尾赋值同值
+    SOCKET m_sock = INVALID_SOCKET;
 
     long m_do_sending;  // 0/1 atomic send channel (only one outstanding send at
                         // a time)

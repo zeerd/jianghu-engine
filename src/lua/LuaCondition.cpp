@@ -1,4 +1,4 @@
-﻿/** @file LuaCondition.cpp @brief 由 Lua 脚本定义的 Condition 实现 */
+/** @file LuaCondition.cpp @brief 由 Lua 脚本定义的 Condition 实现 */
 
 #include <windows.h>
 
@@ -10,9 +10,8 @@
 #include "Global.h"
 
 CLuaCondition::CLuaCondition(const char* scriptName)
+    : m_script_name(scriptName ? scriptName : ""), m_script_ref(LUA_NOREF)
 {
-    m_script_name = scriptName ? scriptName : "";
-    m_script_ref  = LUA_NOREF;
 }
 
 CLuaCondition::~CLuaCondition() {}

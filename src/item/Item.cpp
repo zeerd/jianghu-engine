@@ -37,7 +37,6 @@ void CItem::check_auto_combine()
 {
     CContainer* env;
     DTItemList search;
-    CContainer* t;
     amount_t total;
     const char* id;
     int index;
@@ -61,7 +60,7 @@ void CItem::check_auto_combine()
     index = static_cast<int>(query("index"));
     total = query_amount();
     for (auto val : search) {
-        t = val;
+        CContainer* t = val;
         if (t == this) continue;
         if (!t->query_attr(IS_ITEM)) continue;
         if (EQUALSTR(t->querystr("base_name"), id)
@@ -173,7 +172,6 @@ int CItem::do_look(CChar* me)
 {
     char msg[255];
     DTItemList* list;
-    CContainer* item;
 
     // 1,先传描述
     say(snprintf(msg, 255, "%s %s", short_desc(), long_desc()), me);
@@ -183,7 +181,7 @@ int CItem::do_look(CChar* me)
         && (DIFFERSTR(querystr("status"), "locked") || is_wizard(me))) {
         add_menu_item("里面有：", "", me);
         for (auto val : *list) {
-            item = val;
+            CContainer* item = val;
             add_menu_item(
                 item->name(),
                 snprintf(msg, 80, "$0get %ld from $1", item->object_id()), me);
@@ -206,9 +204,9 @@ void CItem::init()
                     snprintf(msg, 255,
                              "$HIR%s(%s)因涉嫌复制而被捕入狱，判处监禁一周。",
                              environment()->name(1), environment()->id(1)));
-                LOG_ERROR("%s(%s)拥有复制道具%s%lld个.", environment()->name(1),
-                          environment()->id(1), name(1),
-                          (long long)query_amount());
+                LOG_ERROR("%s(%s)拥有复制道具%s" MAPPING_VALUE_FMT "个.",
+                          environment()->name(1), environment()->id(1), name(1),
+                          query_amount());
             }
 
             set("数目", query_amount());

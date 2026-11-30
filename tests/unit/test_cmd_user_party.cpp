@@ -1,4 +1,4 @@
-﻿// test_cmd_user_party.cpp - Unit tests for CmdUserParty.cpp
+// test_cmd_user_party.cpp - Unit tests for CmdUserParty.cpp
 //
 // Tests party system game state.
 //
@@ -78,9 +78,9 @@ protected:
         return cmd.handlecommand((char*)"pairlist", me, target, arg);
     }
 
-    CChar* me;
-    CChar* other;
-    CContainer* room;
+    CChar* me        = nullptr;
+    CChar* other     = nullptr;
+    CContainer* room = nullptr;
     std::vector<StateRecordingUser*> online_users;
 
     // 注册在线 CUser（find_player/find_online 走 g_user_list）；

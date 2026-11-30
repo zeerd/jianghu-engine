@@ -32,17 +32,12 @@
 CCmdHandle CommandHandle;
 
 CChar::CChar()
+    : m_tick(0), m_tick_cnd(0), m_tick_two(0), m_busy_count(0), m_revive(0)
 {
     // DEFAULT:
-    m_busy_count = 0;
-    m_busy_func  = 0;
-    m_interrupt  = 0;
-    m_revive     = 0;
-
-    m_tick         = 0;
-    m_tick_two     = 0;
+    m_busy_func    = 0;
+    m_interrupt    = 0;
     m_wait_loading = 0;
-    m_tick_cnd     = 0;
 
     set("gender", "男性");
 
@@ -54,9 +49,9 @@ CChar::CChar()
 
 CChar::~CChar() { m_equip_list.clear(); }
 
-int32_t CChar::query_attr(int attr)
+int32_t CChar::query_attr(int attr_id)
 {
-    switch (attr) {
+    switch (attr_id) {
         case IS_CHAR:
             return 1;
 
@@ -71,7 +66,7 @@ int32_t CChar::query_attr(int attr)
             return m_busy_func != NULL;
     }
 
-    return CContainer::query_attr(attr);
+    return CContainer::query_attr(attr_id);
 }
 
 CChar::DTEquipList* CChar::get_equip_list() { return &m_equip_list; }
@@ -91,7 +86,6 @@ void CChar::heart_beat()
 {
     mapping_value_t wimpy_ratio;
     int32_t object_id = m_object_id;
-    if (!this) return;
 
     if (!environment()) return;
     if (is_loading()) {
@@ -194,7 +188,7 @@ void CChar::heart_beat()
         if (g_current_time - offtime > 600  // 离线超过10分钟，将退出游戏。
         ) {
             LOG_INFO("掉线超时退出: %s(id:%s) 掉线%lld秒", name(1), id(1),
-                     (long long)(g_current_time - offtime));
+                     g_current_time - offtime);
             command("quit");
             return;
         }
@@ -258,7 +252,6 @@ int CChar::heal_up()
     mapping_value_t addhp = 0;
     mapping_value_t m_hp, m_hp_eff, m_hp_max;
 
-    m_hp     = query("hp");
     m_hp_eff = query("eff_hp");
     m_hp_max = query("max_hp");
 
@@ -439,7 +432,8 @@ int l_disable_player(lua_State* L)
         return 1;
     }
     const char* msg = luaL_checkstring(L, 2);
-    lua_pushboolean(L, ch->disable_player(msg) != 0);
+    ch->disable_player(msg);
+    lua_pushboolean(L, 1);
     return 1;
 }
 
@@ -456,7 +450,8 @@ int l_enable_player(lua_State* L)
         lua_pushboolean(L, 0);
         return 1;
     }
-    lua_pushboolean(L, ch->enable_player() != 0);
+    ch->enable_player();
+    lua_pushboolean(L, 1);
     return 1;
 }
 

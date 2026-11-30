@@ -37,8 +37,8 @@ protected:
         return bank->do_balance(me);
     }
 
-    CBankOwner* bank;
-    CChar* player;
+    CBankOwner* bank = nullptr;
+    CChar* player    = nullptr;
     CContainer* room = nullptr;
     CMockItemMgr mgr;
     IItemMgr* saved_mgr = nullptr;
@@ -270,7 +270,8 @@ TEST_F(BankOwnerTest, Do_Deposit_Positive_CreditsBalanceAndAnnounces)
 
 TEST_F(BankOwnerTest, Do_Deposit_NearLongMax_GuardRejects)
 {
-    const mapping_value_t near_cap = MAPPING_VALUE_MAX - 5;  // 值域上限逼近值
+    constexpr mapping_value_t near_cap
+        = MAPPING_VALUE_MAX - 5;  // 值域上限逼近值
     player->set("balance", near_cap);
     ASSERT_EQ(1, CMoney::pay_player(player, 20));
 
@@ -318,7 +319,7 @@ TEST_F(BankOwnerTest, Do_Loan_WithExistingDebt_OverflowGuardRejects)
     // 贷额按槽位域上限构造：守卫判的是「欠款 + 贷额 越过 mapping_value_t
     // 上限」， 位宽随平台走（Win32 = 32 位、x64 = 64 位），写死 2147483647 在
     // 64 位域里 根本不越界，会掉进后面的偿还力检查、换一个拒绝理由。
-    const money_t amount = (money_t)(MAPPING_VALUE_MAX - 5);
+    constexpr money_t amount = (money_t)(MAPPING_VALUE_MAX - 5);
     player->set("balance", (long)-10);  // 既有欠款 → hamount<0
     g_notify_fail_msg[0] = '\0';
     EXPECT_EQ(0, bank->do_loan(player, amount))

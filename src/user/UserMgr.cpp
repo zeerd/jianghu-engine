@@ -8,6 +8,7 @@
 #include "User.h"
 #include "Channel.h"
 #include "Room.h"
+#include "../util/ExceptionGuard.h"
 #include "../util/Logger.h"
 
 //---------------------------------------------------------
@@ -39,7 +40,7 @@ void user_release()
     iterator_user p;
     CUser* user;
 
-    for (p = g_user_list.begin(); p != g_user_list.end(); p++) {
+    for (p = g_user_list.begin(); p != g_user_list.end(); ++p) {
         user = p->second;
 
         CRoom* env = load_room("pk");
@@ -54,7 +55,7 @@ void user_release()
         user->clean_up();
     }
 
-    for (p = g_user_list.begin(); p != g_user_list.end(); p++) {
+    for (p = g_user_list.begin(); p != g_user_list.end(); ++p) {
         user = p->second;
         delete user;
     }
@@ -90,13 +91,14 @@ void user_command_loop()
 {
     MAP2USER* list = users();
     iterator_user p;
-    CUser* obj;
 
     for (p = list->begin(); p != list->end();) {
-        obj = p->second;
-        p++;
+        CUser* obj = p->second;
+        ++p;
 
-        obj->handle_command();
+        // 单个玩家指令处理抛异常只跳过他：异常若冲出本循环，其后所有玩家
+        // 这一轮都不再被驱动
+        guard_scope("user_command_loop.item", [&] { obj->handle_command(); });
     }
 }
 

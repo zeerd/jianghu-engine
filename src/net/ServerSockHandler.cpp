@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <thread>
 #include <vector>
 #include "GameSvr.h"
@@ -153,7 +154,8 @@ bool clear_socket(SOCKET& s)
         lingerStruct.l_onoff  = 1;
         lingerStruct.l_linger = 0;
 
-        setsockopt(s, SOL_SOCKET, SO_LINGER, (char*)&lingerStruct,
+        setsockopt(s, SOL_SOCKET, SO_LINGER,
+                   reinterpret_cast<char*>(&lingerStruct),
                    sizeof(lingerStruct));
 
         closesocket(s);
@@ -224,7 +226,7 @@ void handle_accept_completion(LPACCEPTOVERLAPPED lpAcceptOv)
 
     // 使 AcceptSocket 继承监听 socket 的属性
     setsockopt(lpAcceptOv->AcceptSocket, SOL_SOCKET, SO_UPDATE_ACCEPT_CONTEXT,
-               (char*)&g_ssock, sizeof(g_ssock));
+               reinterpret_cast<char*>(&g_ssock), sizeof(g_ssock));
 
     // 创建客户
     CGateInfo* gate_info = new CGateInfo;
@@ -313,13 +315,9 @@ void wait_for_all_worker_threads(DWORD timeoutMs)
         }
 
         // Check for duplicates
-        bool isDuplicate = false;
-        for (HANDLE existing : validHandles) {
-            if (existing == h) {
-                isDuplicate = true;
-                break;
-            }
-        }
+        const bool isDuplicate
+            = std::any_of(validHandles.begin(), validHandles.end(),
+                          [h](HANDLE existing) { return existing == h; });
 
         if (!isDuplicate) {
             validHandles.push_back(h);

@@ -124,13 +124,13 @@ protected:
         return cmd.handlecommand((char*)"update", me, target, arg);
     }
 
-    CChar* me;
-    CChar* other;
-    CContainer* room;
+    CChar* me        = nullptr;
+    CChar* other     = nullptr;
+    CContainer* room = nullptr;
     CMockItemMgr item_mgr;
-    IItemMgr* saved_mgr = nullptr;
-    CharMockDb* db      = nullptr;
-    LogLevel saved_level;
+    IItemMgr* saved_mgr  = nullptr;
+    CharMockDb* db       = nullptr;
+    LogLevel saved_level = LOG_LVL_TRACE;
 
     void SetUp() override
     {

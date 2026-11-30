@@ -17,6 +17,7 @@
 #include "LogMonitor.h"
 #include "MainConfig.h"
 #include "util/CommandLine.h"
+#include "util/ExceptionGuard.h"
 #include "util/IniParser.h"
 #include "resource.h"
 
@@ -185,11 +186,31 @@ static void tray_icon_menu(HWND hWnd)
     }
 }
 
+// 启动主体：从 WinMain 拆出，以便整体套上异常护栏
+static int winmain_impl(HINSTANCE hInstance, LPSTR lpCmdLine, int nCmdShow);
+
 // WinMain entry point
-int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
-                   LPSTR lpCmdLine, int nCmdShow)
+// 护栏兜住启动期：异常若穿出 WinMain，CRT 的 terminate 会跳过崩溃报告
+int WINAPI WinMain(_In_ HINSTANCE hInstance, _In_opt_ HINSTANCE hPrevInstance,
+                   _In_ LPSTR lpCmdLine, _In_ int nCmdShow)
 {
     (void)hPrevInstance;
+
+    int exit_code    = 1;
+    const bool clean = guard_scope("WinMain", [&] {
+        exit_code = winmain_impl(hInstance, lpCmdLine, nCmdShow);
+    });
+    if (!clean) {
+        MessageBox(NULL, "startup failed, see log", "Error",
+                   MB_OK | MB_ICONERROR);
+        WSACleanup();
+        return 1;
+    }
+    return exit_code;
+}
+
+static int winmain_impl(HINSTANCE hInstance, LPSTR lpCmdLine, int nCmdShow)
+{
     (void)nCmdShow;
 
     // --- 检查 --check-lua 模式 ---
@@ -302,8 +323,26 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance,
     return (int)msg.wParam;
 }
 
+// 窗口过程主体（定义见 WndProc 之后）
+static LRESULT wndproc_dispatch(HWND hWnd, UINT message, WPARAM wParam,
+                                LPARAM lParam);
+
 // Window procedure
+// 护栏包住整个消息分发：异常若穿进 user32 的派发栈，行为未定义且绕过
+// 崩溃报告；出错时把消息交回系统，窗口不至于卡死
 LRESULT CALLBACK WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam)
+{
+    LRESULT result   = 0;
+    const bool clean = guard_scope("WndProc", [&] {
+        result = wndproc_dispatch(hWnd, message, wParam, lParam);
+    });
+    if (!clean) return DefWindowProc(hWnd, message, wParam, lParam);
+    return result;
+}
+
+// 窗口过程主体
+static LRESULT wndproc_dispatch(HWND hWnd, UINT message, WPARAM wParam,
+                                LPARAM lParam)
 {
     switch (message) {
         case WM_CREATE: {

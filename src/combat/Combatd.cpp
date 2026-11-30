@@ -61,7 +61,7 @@ void CCombatd::fight(CChar* me, CChar* victim)
     do_attack(me, victim, TYPE_REGULAR);
 
     // 这句话放在Do_Attack下面，防止武器已经被打掉或用光出错。
-    CContainer* weapon = me->query_weapon();
+    const CContainer* weapon = me->query_weapon();
     // 是否能连击
     if (!weapon && prepare_count > 1) {
         me->set_temp("action_flag", 1);

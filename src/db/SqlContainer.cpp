@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @file SqlContainer.cpp
  * @brief 通用容器CRUD + 玩家物品 + 箱子操作  */
 
@@ -11,6 +11,7 @@
 #include "IDatabase.h"
 #include "Sql.h"
 #include "SqlEscape.h"
+#include "ExceptionGuard.h"
 
 // ============================================================
 // 容器/物品/房间/NPC 存储操作 (对应 Container.cpp)
@@ -62,7 +63,7 @@ bool db_save_container(const char* table, const char* obj_id,
         }
         return true;
     } catch (...) {
-        LOG_ERROR("db_save_container: unknown exception");
+        log_current_exception("db_save_container");
         return false;
     }
 }
@@ -92,7 +93,7 @@ DbLoadResult db_load_container(const char* table, const char* obj_id,
         out_data = result.rows[0][0];
         return DbLoadResult::Loaded;
     } catch (...) {
-        LOG_ERROR("db_load_container: unknown exception");
+        log_current_exception("db_load_container");
         return DbLoadResult::Error;
     }
 }
@@ -112,7 +113,7 @@ bool db_delete_container(const char* table, const char* obj_id)
         }
         return true;
     } catch (...) {
-        LOG_ERROR("db_delete_container: unknown exception");
+        log_current_exception("db_delete_container");
         return false;
     }
 }
@@ -160,7 +161,7 @@ bool db_lock_container(const char* table, const char* obj_id, int locked,
         }
         return true;
     } catch (...) {
-        LOG_ERROR("db_lock_container: unknown exception");
+        log_current_exception("db_lock_container");
         return false;
     }
 }

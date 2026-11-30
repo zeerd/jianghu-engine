@@ -65,7 +65,7 @@ public:
         iterator_item p;
         CContainer* item;
 
-        for (p = g_item_list.begin(); p != g_item_list.end(); p++) {
+        for (p = g_item_list.begin(); p != g_item_list.end(); ++p) {
             item = p->second;
             item->set_destructed();
             item->set_heart_beat(0);
@@ -100,9 +100,11 @@ public:
 
         int index = static_cast<int>(g_utils.random(g_vendor_list.size()));
 
-        for (p2 = g_vendor_list.begin(); p2 != g_vendor_list.end(); p2++) {
-            CVendor* npc = p2->second;
-            if (i == index) return npc;
+        for (p2 = g_vendor_list.begin(); p2 != g_vendor_list.end(); ++p2) {
+            if (i == index) {
+                CVendor* npc = p2->second;
+                return npc;
+            }
             i++;
         }
 

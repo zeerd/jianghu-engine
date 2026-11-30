@@ -84,9 +84,9 @@ protected:
                       "__orig_ccp = nil");
     }
 
-    CChar* me;
-    CChar* other;
-    CContainer* room;
+    CChar* me        = nullptr;
+    CChar* other     = nullptr;
+    CContainer* room = nullptr;
 
     void SetUp() override
     {
@@ -552,9 +552,9 @@ TEST_F(CmdStandardMasterTest, Expell_NonUserTarget_Rejected)
 // =====================================================================
 class CmdMasterDeepTest : public ::testing::Test {
 protected:
-    StateRecordingUser* master;  // 师父（录制，接 tell/菜单文案）
-    CChar* student;              // 徒弟（普通角色）
-    CContainer* room;
+    StateRecordingUser* master = nullptr;  // 师父（录制，接 tell/菜单文案）
+    CChar* student             = nullptr;  // 徒弟（普通角色）
+    CContainer* room           = nullptr;
     MockDatabase* db = nullptr;  // expell 等路径会落库（g_db 空引用即崩）
 
     static int Call(CChar* who, const char* name, int32_t target, char* arg)

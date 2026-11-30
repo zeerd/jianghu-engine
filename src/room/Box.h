@@ -20,12 +20,12 @@ public:
     int load_object();
     int save_object();
 
-    virtual int handle_action(char* comm, CChar* me, char* arg);
+    int handle_action(char* comm, CChar* me, char* arg) override;
     int save_local();
-    virtual void download(CChar* me);
-    virtual void on_leave(CContainer* me);
-    virtual void on_enter(CContainer* me);
-    void locked(char* season, count_t duration, CChar* me = NULL);
+    void download(CChar* me) override;
+    void on_leave(CContainer* me) override;
+    void on_enter(CContainer* me) override;
+    void locked(const char* season, count_t duration, CChar* me = NULL);
     count_t un_locked(count_t resume = 0)
     {
         count_t dur = 0;
@@ -52,7 +52,7 @@ public:
     // 往箱子里放东西
     CContainer* add_object(const char* obj_name, int32_t amount = 1);
 
-    virtual int32_t query_attr(int attr)
+    int32_t query_attr(int attr) override
     {
         switch (attr) {
             case CAN_GET:
@@ -75,5 +75,5 @@ public:
         set("no_cast", 1);
     };
 
-    ~CBox();
+    ~CBox() override;
 };

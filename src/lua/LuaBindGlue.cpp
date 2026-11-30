@@ -150,7 +150,7 @@ struct ListIterState {
 // 闭包被 GC 时析构状态（placement new 出来的对象必须显式析构）
 int l_iter_items_gc(lua_State* L)
 {
-    ListIterState* st = (ListIterState*)lua_touserdata(L, 1);
+    ListIterState* st = static_cast<ListIterState*>(lua_touserdata(L, 1));
     if (st) st->~ListIterState();
     return 0;
 }
@@ -163,7 +163,8 @@ int l_iter_items_next(lua_State* L)
 {
     // upvalue index 1 = ListIterState*
 
-    ListIterState* st = (ListIterState*)lua_touserdata(L, lua_upvalueindex(1));
+    ListIterState* st
+        = static_cast<ListIterState*>(lua_touserdata(L, lua_upvalueindex(1)));
 
     if (!st || st->idx >= st->items.size()) {
         lua_pushnil(L);
@@ -186,7 +187,8 @@ int l_iter_items_next(lua_State* L)
 int l_iter_items(lua_State* L)
 
 {
-    DTItemList** ud = (DTItemList**)luaL_checkudata(L, 1, "jianghu_item_list");
+    DTItemList** ud
+        = static_cast<DTItemList**>(luaL_checkudata(L, 1, "jianghu_item_list"));
 
     if (!ud || !*ud) {
         // 列表为空，返回 nil（for-in 不执行循环体）
@@ -200,8 +202,8 @@ int l_iter_items(lua_State* L)
         lua_setfield(L, -2, "__gc");
     }
 
-    ListIterState* st
-        = (ListIterState*)lua_newuserdata(L, sizeof(ListIterState));
+    ListIterState* st = static_cast<ListIterState*>(
+        lua_newuserdata(L, sizeof(ListIterState)));
     new (st) ListIterState();
 
     lua_insert(L, -2);        // 元表挪到状态之上
@@ -500,17 +502,20 @@ int l_base_handle_action(lua_State* L)
     // handle_action（银行/普通 NPC 的脚本里 base_handle_action 同样需要
     // 覆盖到）
     if (CLuaVendor* n = dynamic_cast<CLuaVendor*>(obj)) {
-        lua_pushinteger(L, n->base_handle_action((char*)comm, me, (char*)arg));
+        lua_pushinteger(L, n->base_handle_action(const_cast<char*>(comm), me,
+                                                 const_cast<char*>(arg)));
         return 1;
     }
 
     if (CLuaBankOwner* n = dynamic_cast<CLuaBankOwner*>(obj)) {
-        lua_pushinteger(L, n->base_handle_action((char*)comm, me, (char*)arg));
+        lua_pushinteger(L, n->base_handle_action(const_cast<char*>(comm), me,
+                                                 const_cast<char*>(arg)));
         return 1;
     }
 
     if (CLuaNpc* n = dynamic_cast<CLuaNpc*>(obj)) {
-        lua_pushinteger(L, n->base_handle_action((char*)comm, me, (char*)arg));
+        lua_pushinteger(L, n->base_handle_action(const_cast<char*>(comm), me,
+                                                 const_cast<char*>(arg)));
         return 1;
     }
 
@@ -537,19 +542,19 @@ int l_base_do_talk(lua_State* L)
     const char* ask = luaL_optstring(L, 3, "");
 
     if (CLuaVendor* n = dynamic_cast<CLuaVendor*>(obj)) {
-        lua_pushinteger(L, n->base_do_talk(me, (char*)ask));
+        lua_pushinteger(L, n->base_do_talk(me, const_cast<char*>(ask)));
 
         return 1;
     }
 
     if (CLuaBankOwner* n = dynamic_cast<CLuaBankOwner*>(obj)) {
-        lua_pushinteger(L, n->base_do_talk(me, (char*)ask));
+        lua_pushinteger(L, n->base_do_talk(me, const_cast<char*>(ask)));
 
         return 1;
     }
 
     if (CLuaNpc* n = dynamic_cast<CLuaNpc*>(obj)) {
-        lua_pushinteger(L, n->base_do_talk(me, (char*)ask));
+        lua_pushinteger(L, n->base_do_talk(me, const_cast<char*>(ask)));
 
         return 1;
     }
@@ -621,25 +626,25 @@ int l_base_handle_action4(lua_State* L)
     // 房间系（CRoom/CFBRoom 均有 4 参 handle_action）
 
     if (CLuaRoom* r = dynamic_cast<CLuaRoom*>(obj)) {
-        lua_pushinteger(
-
-            L, r->base_handle_action4((char*)comm, me, (char*)arg, (char*)tar));
+        lua_pushinteger(L, r->base_handle_action4(const_cast<char*>(comm), me,
+                                                  const_cast<char*>(arg),
+                                                  const_cast<char*>(tar)));
 
         return 1;
     }
 
     if (CLuaFBRoom* fr = dynamic_cast<CLuaFBRoom*>(obj)) {
-        lua_pushinteger(L, fr->base_handle_action4((char*)comm, me, (char*)arg,
-
-                                                   (char*)tar));
+        lua_pushinteger(L, fr->base_handle_action4(const_cast<char*>(comm), me,
+                                                   const_cast<char*>(arg),
+                                                   const_cast<char*>(tar)));
 
         return 1;
     }
 
     if (CLuaNpc* n = dynamic_cast<CLuaNpc*>(obj)) {
-        lua_pushinteger(
-
-            L, n->base_handle_action4((char*)comm, me, (char*)arg, (char*)tar));
+        lua_pushinteger(L, n->base_handle_action4(const_cast<char*>(comm), me,
+                                                  const_cast<char*>(arg),
+                                                  const_cast<char*>(tar)));
 
         return 1;
     }

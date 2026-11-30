@@ -15,7 +15,7 @@
 // ====================================================================
 class UserCmdQueueTest : public ::testing::Test {
 protected:
-    CUser* user;
+    CUser* user = nullptr;
 
     void SetUp() override
     {

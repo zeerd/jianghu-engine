@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "ExceptionGuard.h"
 #include "Crypto.h"
 #include "Global.h"
 #include "IDatabase.h"
@@ -126,7 +127,7 @@ bool db_verify_password(const char* id, const char* pass)
         }
         return true;
     } catch (...) {
-        LOG_ERROR("db_verify_password: unknown exception");
+        log_current_exception("db_verify_password");
         return false;
     }
 }
@@ -206,7 +207,7 @@ bool db_authenticate_account(const char* id, const char* passwd)
         }
         return true;
     } catch (...) {
-        LOG_ERROR("db_authenticate_account: unknown exception");
+        log_current_exception("db_authenticate_account");
         return false;
     }
 }
@@ -324,7 +325,7 @@ long db_register_account(const char* name, const char* passwd,
         }
         return next_id;
     } catch (...) {
-        LOG_ERROR("db_register_account: unknown exception");
+        log_current_exception("db_register_account");
         if (err) snprintf(err, errlen, "注册失败，请稍后再试。");
         return 0;
     }
@@ -350,7 +351,7 @@ bool db_change_password(const char* id, const char* new_pass)
         int ret = g_db->execute(sql.c_str());
         return ret == 0;
     } catch (...) {
-        LOG_ERROR("db_change_password: unknown exception");
+        log_current_exception("db_change_password");
         return false;
     }
 }
@@ -381,7 +382,7 @@ bool db_change_verify_password(const char* id, const char* new_pass)
         int ret = g_db->execute(sql.c_str());
         return ret == 0;
     } catch (...) {
-        LOG_ERROR("db_change_verify_password: unknown exception");
+        log_current_exception("db_change_verify_password");
         return false;
     }
 }
@@ -402,7 +403,7 @@ bool db_set_online_flag(const char* id, int online)
         }
         return true;
     } catch (...) {
-        LOG_ERROR("db_set_online_flag: unknown exception");
+        log_current_exception("db_set_online_flag");
         return false;
     }
 }
@@ -429,7 +430,7 @@ int db_query_server(const char* id)
 
         return atoi(result.rows[0][0].c_str());
     } catch (...) {
-        LOG_ERROR("db_query_server: unknown exception");
+        log_current_exception("db_query_server");
         return -1;
     }
 }
@@ -456,7 +457,7 @@ int db_query_freeze(const char* id)
 
         return atoi(result.rows[0][0].c_str());
     } catch (...) {
-        LOG_ERROR("db_query_freeze: unknown exception");
+        log_current_exception("db_query_freeze");
         return 1;
     }
 }
@@ -473,7 +474,7 @@ bool db_set_freeze(const char* id, int freeze)
         int ret = g_db->execute(msg);
         return ret == 0;
     } catch (...) {
-        LOG_ERROR("db_set_freeze: unknown exception");
+        log_current_exception("db_set_freeze");
         return false;
     }
 }
@@ -499,7 +500,7 @@ bool db_query_recruit(const char* master_id, DbResultSet& result)
         }
         return true;
     } catch (...) {
-        LOG_ERROR("db_query_recruit: unknown exception");
+        log_current_exception("db_query_recruit");
         return false;
     }
 }
@@ -525,16 +526,20 @@ bool db_update_recruit(const char* master, const char* id, const char* name,
 
         int n = result.size();
         if (n) {
-            snprintf(msg, sizeof(msg),
-                     "update recruit_exp set re_name='%s', re_exp=%lld, "
-                     "re_apprentice=%d where re_master=%s and re_id=%s",
-                     name, (long long)exp, apprentice, master, id);
+            snprintf(
+                msg, sizeof(msg),
+                "update recruit_exp set re_name='%s', re_exp=" MAPPING_VALUE_FMT
+                ", "
+                "re_apprentice=%d where re_master=%s and re_id=%s",
+                name, exp, apprentice, master, id);
         }
         else {
-            snprintf(msg, sizeof(msg),
-                     "insert into recruit_exp(re_master, re_id, re_name, "
-                     "re_exp, re_apprentice) values(%s, %s, '%s', %lld, %d)",
-                     master, id, name, (long long)exp, apprentice);
+            snprintf(
+                msg, sizeof(msg),
+                "insert into recruit_exp(re_master, re_id, re_name, "
+                "re_exp, re_apprentice) values(%s, %s, '%s', " MAPPING_VALUE_FMT
+                ", %d)",
+                master, id, name, exp, apprentice);
         }
 
         ret_code = g_db->execute(msg);
@@ -544,7 +549,7 @@ bool db_update_recruit(const char* master, const char* id, const char* name,
         }
         return true;
     } catch (...) {
-        LOG_ERROR("db_update_recruit: unknown exception");
+        log_current_exception("db_update_recruit");
         return false;
     }
 }
@@ -575,7 +580,7 @@ bool db_query_relative(const char* me, const char* target, long& out_point,
         out_relative = atoi(result.rows[0][1].c_str());
         return true;
     } catch (...) {
-        LOG_ERROR("db_query_relative: unknown exception");
+        log_current_exception("db_query_relative");
         return false;
     }
 }
@@ -634,7 +639,7 @@ bool db_update_relative(const char* me, const char* target, long pt, int flag)
         }
         return true;
     } catch (...) {
-        LOG_ERROR("db_update_relative: unknown exception");
+        log_current_exception("db_update_relative");
         return false;
     }
 }

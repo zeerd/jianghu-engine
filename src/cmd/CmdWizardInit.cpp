@@ -7,9 +7,9 @@ CCmdWizard::CCmdWizard()
     // m_cmd 与 m_grant 由同一张表生成，杜绝两类漂移：
     //   - 有 handler、无授权条目（缺省 grant 为 0，任何巫师都能执行）。
     struct Entry {
-        const char* name;
+        const char* name = nullptr;
         func handler;
-        int grant;
+        int grant = 0;
     };
     static const Entry entries[] = {
         // ---- 玩家管理 ----

@@ -8,6 +8,8 @@
 #include <lua.hpp>
 
 #include <algorithm>
+#include <cstdio>
+#include <exception>
 #include <sys/stat.h>
 
 #include "Char.h"
@@ -18,6 +20,7 @@
 #include "LuaBindDecls.h"
 #include "LuaBindEnums.h"
 #include "LuaHook.h"
+#include "ExceptionGuard.h"
 
 // 把对象压入栈
 void lua_bind_push_object(lua_State* L, CMainObject* obj)
@@ -27,8 +30,9 @@ void lua_bind_push_object(lua_State* L, CMainObject* obj)
         return;
     }
 
-    LuaObject* ud = (LuaObject*)lua_newuserdata(L, sizeof(LuaObject));
-    ud->obj       = obj;
+    LuaObject* ud
+        = static_cast<LuaObject*>(lua_newuserdata(L, sizeof(LuaObject)));
+    ud->obj = obj;
 
     // 设置 metatable
     luaL_getmetatable(L, "jianghu_object");
@@ -290,6 +294,62 @@ static void lua_bind_run_prelude(lua_State* L)
         LOG_ERROR("[LuaBind] data/prelude.lua missing in all script roots");
 }
 
+//---------------------------------------------------------
+// 绑定函数的异常护栏
+//---------------------------------------------------------
+// C++ 异常不穿越 Lua 的 C 栈帧：Lua 以 C 编译，错误处理走 longjmp，异常若
+// 从绑定函数一路抛出，会绕过 lua_pcall 的调用簿记把 lua_State 留在半途。护栏
+// 在注册处把每个绑定函数包成闭包（upvalue1 是原函数），异常就地转成 Lua
+// error，交回既有的 pcall 失败路径——脚本侧看到的报错与其它脚本错误同形。
+//
+// 表内函数不读 lua_upvalueindex，直接调用安全；带 upvalue 的闭包型绑定
+// （如 iter_items 的迭代器）经此包法会读到包装层的 upvalue，不走这条护栏——
+// 它们的函数体只做指针与 vector 下标运算，没有 C++ 抛出路径。
+// 表项的 func 必须非空（与 luaL_setfuncs 的既有约定一致）。
+static int bind_guard_wrapper(lua_State* L)
+{
+    // upvalue1 = 原函数本身（以 C 闭包压入），lua_tocfunction 取回指针
+    lua_CFunction fn = lua_tocfunction(L, lua_upvalueindex(1));
+    if (!fn) return 0;  // 结构上不可达：注册时压入的必是 C 函数
+
+    // 异常文本先落 POD 缓冲，标记一并记下：必须等 catch 作用域退出、异常
+    // 对象析构完毕，才能调 luaL_error——它走 longjmp，落在 catch 内部会跳过
+    // 异常对象的析构
+    char msg[512];
+    msg[0]      = '\0';
+    bool raised = false;
+
+    try {
+        return fn(L);
+    } catch (...) {
+        snprintf(msg, sizeof(msg), "%s", current_what());
+        raised = true;
+    }
+
+    if (raised) {
+        LOG_ERROR("[LuaBind] C++ exception in bound function: %s", msg);
+        return luaL_error(L, "[C++ exception] %s", msg);
+    }
+    return 0;  // 不可达：fn 正常返回时已在 try 内 return
+}
+
+// luaL_setfuncs 的护栏版：逐项注册为闭包，表结构与原注册完全一致
+static void setfuncs_guarded(lua_State* L, const luaL_Reg* regs)
+{
+    for (const luaL_Reg* r = regs; r->name != nullptr; r++) {
+        lua_pushcfunction(L, r->func);
+        lua_pushcclosure(L, bind_guard_wrapper, 1);
+        lua_setfield(L, -2, r->name);
+    }
+}
+
+// 压入一个带异常护栏的 C 函数：供散装注册点（如 require 的文件加载器）复用
+void lua_bind_push_guarded(lua_State* L, lua_CFunction fn)
+{
+    lua_pushcfunction(L, fn);
+    lua_pushcclosure(L, bind_guard_wrapper, 1);
+}
+
 void lua_bind_init(lua_State* L)
 {
     LOG_DEBUG("Lua Bind Initializing...");
@@ -299,7 +359,7 @@ void lua_bind_init(lua_State* L)
     // metatable.__index = object_methods
     lua_pushvalue(L, -1);
     lua_setfield(L, -2, "__index");
-    luaL_setfuncs(L, object_methods, 0);
+    setfuncs_guarded(L, object_methods);
 
     // 弹出 metatable
     lua_pop(L, 1);
@@ -310,7 +370,7 @@ void lua_bind_init(lua_State* L)
 
     // 注册全局函数到全局环境
     lua_pushglobaltable(L);
-    luaL_setfuncs(L, global_funcs, 0);
+    setfuncs_guarded(L, global_funcs);
     lua_pop(L, 1);
 
     // 注册全局颜色码表 g_Color（对应 g_Color[13]）

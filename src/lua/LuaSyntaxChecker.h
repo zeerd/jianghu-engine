@@ -57,9 +57,9 @@ struct CheckLuaOptions {
 //                    userdata，脚本表字段经 self:foo() 不可达）
 //   5. call_out 目标 延迟函数须是发起脚本返回表的字段（docs/guide/call_out.md
 //                    规则1），否则注册期按名查不到、回调挂不上
-//   6. 钩子冒烟      （默认开，`--no-smoke` 关）真跑 item 的 create/do_use：
-//                    钩子抛错、被脚本自己 pcall 吞掉的错、模块体执行期错，
-//                    一律记为违规
+//   6. 钩子冒烟      （默认开，`--no-smoke` 关）六个类型根下每个脚本的模块体
+//                    都真跑一遍，非库的 item 额外驱动 create/do_use：钩子抛错、
+//                    被脚本自己 pcall 吞掉的错、模块体执行期错，一律记为违规
 //   7. random 语义    引擎全局 random()（已废弃，0 基 [0, n-1]）与 math.random
 //                    （1 基 [1, n]）混用：0 基下标取到 nil、实参含 '/' 抛
 //                    "number has no integer representation"、math.random 单参
@@ -78,6 +78,14 @@ struct CheckLuaOptions {
 //                    "must return a module table"。按路径里的类型目录
 //                    （npc/item/skill/room/condition/data/command）划受检范围，
 //                    根脚本（damage_msg / constants / hooks / prelude）豁免
+//   11. hook 名白名单 脚本定义的 hooks.<name> 必须命中 C++ CLuaHookCall 消费点
+//                    （否则永不调用、静默失效）；裸调用 hooks.<name>( 必须有
+//                    脚本定义（否则运行期 nil 调用）
+//   12. 死移除       remove_call_out("<name>") 的目标全语料无人注册 → 定时器
+//                    从未被取消、回调照跑；检出裸标识符式动态注册即降级为 NOTE
+//   13. 数据键解析   load("<kind>", "<name>") 的 name 必须解析得到实体脚本
+//                    （口径同引擎 script_exists），否则运行期装载落空；name
+//                    非字面量、kind 不在 room/item/npc/skill 之内时不判
 //
 // 返回: 0=全部通过, 1=有失败
 int run_lua_checker(const char* cmdLine);
@@ -87,3 +95,8 @@ int run_lua_checker(const char* cmdLine);
 // 检测必须拿到绑定表才有判断依据，不依赖调用方是否已初始化。不改变引擎生命周期。
 int check_lua_files(lua_State* L, const std::vector<std::string>& files,
                     const CheckLuaOptions* opts = nullptr);
+
+// 根脚本（damage_msg / constants / hooks / prelude）由各自的加载器按路径
+// 装载——prelude 还要拿到 __index 表作 chunk 实参——不走数据键的
+// load_script 契约，按文件名判定。
+bool is_root_script(const std::string& rel_path);

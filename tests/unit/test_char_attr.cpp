@@ -13,8 +13,8 @@
 
 class CharAttrTest : public ::testing::Test {
 protected:
-    CChar* ch;
-    IItemMgr* savedItemMgr;
+    CChar* ch              = nullptr;
+    IItemMgr* savedItemMgr = nullptr;
     CMockItemMgr itemMgr;
     void SetUp() override
     {

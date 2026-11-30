@@ -19,7 +19,7 @@ extern char g_notify_fail_msg[512];
 
 class CharFightTest : public ::testing::Test {
 protected:
-    CChar* ch;
+    CChar* ch = nullptr;
     void SetUp() override
     {
         ensure_lua_env();

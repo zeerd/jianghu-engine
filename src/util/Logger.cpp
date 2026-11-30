@@ -59,8 +59,8 @@ const std::string& logger_get_run_id() { return s_run_id; }
 // logger_new_run_id — 生成 "yyyyMMdd-HHmmss-<进程ID>" 形式的运行标识
 std::string logger_new_run_id()
 {
-    time_t t       = time(NULL);
-    struct tm* now = localtime(&t);
+    time_t t             = time(NULL);
+    const struct tm* now = localtime(&t);
 
     char buf[64];
     snprintf(buf, sizeof(buf), "%04d%02d%02d-%02d%02d%02d-%lu",
@@ -98,41 +98,73 @@ LogLevel logger_level_from_str(const char* str)
 // ----------------------------------------------------------------
 // log_message — 核心日志函数
 // ----------------------------------------------------------------
-// 1. 格式化用户消息到临时缓冲区
-// 2. 拼接 [LEVEL] 前缀和时间戳
-// 3. 写入 <log_path>/M-D[-<runid>].txt
+// 1. 先落 [LEVEL] 前缀与时间戳，再从偏移处追加格式化后的用户消息
+// 2. 写入 <log_path>/M-D[-<runid>].txt
 // ----------------------------------------------------------------
 
-void log_message(LogLevel level, const char* fmt, ...)
+// 单条消息段的字符上限：与行缓冲一起定下换行与截断口径
+constexpr size_t LOG_MSG_CAPACITY = 8191;
+
+// 构造行首前缀 "[LEVEL] (YYYY-MM-DD HH:MM:SS) "，返回其字节数；
+// 前缀放不进缓冲时返回 0，调用方据此放弃这一行
+static int log_line_prefix(char* line, size_t cap, LogLevel level,
+                           const struct tm* now)
+{
+    const char* level_name = (level >= 0 && level <= LOG_LVL_FATAL)
+                                 ? s_level_names[level]
+                                 : "???    ";
+    int n = snprintf(line, cap, "[%s] (%04d-%02d-%02d %02d:%02d:%02d) ",
+                     level_name, now->tm_year + 1900, now->tm_mon + 1,
+                     now->tm_mday, now->tm_hour, now->tm_min, now->tm_sec);
+    if (n <= 0 || static_cast<size_t>(n) >= cap) return 0;
+    return n;
+}
+
+// 从 prefix_len 处追加格式化后的用户消息并补换行：消息段上限为换行与结尾
+// NUL 留位，消息超长时按上限截断，换行仍落在缓冲内
+static void log_append_message(char* line, size_t cap, int prefix_len,
+                               _Printf_format_string_ const char* fmt,
+                               va_list ap)
+{
+    size_t room = cap - static_cast<size_t>(prefix_len);
+    if (room < 2) return;
+    size_t msg_cap = room - 1;
+    if (msg_cap > LOG_MSG_CAPACITY) msg_cap = LOG_MSG_CAPACITY;
+
+    int msg_len = vsnprintf(line + prefix_len, msg_cap + 1, fmt, ap);
+    if (msg_len < 0) msg_len = 0;
+
+    size_t written = (static_cast<size_t>(msg_len) > msg_cap)
+                         ? msg_cap
+                         : static_cast<size_t>(msg_len);
+    size_t end     = static_cast<size_t>(prefix_len) + written;
+    if (end + 1 >= cap) return;  // 换行放不下：vsnprintf 已在缓冲尾留 NUL
+    line[end]     = '\n';
+    line[end + 1] = '\0';
+}
+
+void log_message(LogLevel level, _Printf_format_string_ const char* fmt, ...)
 {
     // 级别过滤（INFO 及以下的宏直接调用此函数，需在此兜底）
     if (level < s_current_level) return;
 
-    // ---- 1. 格式化用户消息 ----
-    char msg_buf[8192];
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(msg_buf, sizeof(msg_buf), fmt, ap);
-    va_end(ap);
-
-    // ---- 2. 构造完整日志行 ----
+    // ---- 1. 构造完整日志行 ----
     //  目标格式：[LEVEL ] (YYYY-MM-DD HH:MM:SS) <message>\n
-    //  粗略估算：6 + 2 + 24 + 2 + 8192 + 1 ≈ 8227，使用 8384 缓冲区
+    //  前缀与消息共用一个缓冲、依次写入，不为消息另开第二块缓冲
     char line[8384];
 
     // 获取当前时间
-    time_t t       = time(NULL);
-    struct tm* now = localtime(&t);
+    time_t t             = time(NULL);
+    const struct tm* now = localtime(&t);
 
-    // 拼接
-    int n = snprintf(
-        line, sizeof(line), "[%s] (%04d-%02d-%02d %02d:%02d:%02d) %s\n",
-        (level >= 0 && level <= LOG_LVL_FATAL) ? s_level_names[level]
-                                               : "???    ",
-        now->tm_year + 1900, now->tm_mon + 1, now->tm_mday, now->tm_hour,
-        now->tm_min, now->tm_sec, msg_buf);
+    int prefix_len = log_line_prefix(line, sizeof(line), level, now);
+    if (prefix_len <= 0) return;
 
-    if (n <= 0) return;
+    // ---- 2. 从偏移处追加用户消息 ----
+    va_list ap;
+    va_start(ap, fmt);
+    log_append_message(line, sizeof(line), prefix_len, fmt, ap);
+    va_end(ap);
 
     // ---- 3. 写入日志文件 ----
     // 文件名：<log_path>/M-D[-<runid>].txt
@@ -184,12 +216,19 @@ int l_log(lua_State* L)
 
     int n = lua_gettop(L);
     if (n > 2) {
-        // string.format(fmt, ...)
+        // string.format(fmt, ...)：走 pcall 而非 call——格式参数不匹配时
+        // lua_call 会 longjmp 直接跳到外层 pcall，把中间的 C++ 帧一并跨过；
+        // 格式化失败必须留在本层记错并正常返回，日志调用不打断脚本
         lua_getglobal(L, "string");
         lua_getfield(L, -1, "format");
         lua_pushvalue(L, 2);
         for (int i = 3; i <= n; i++) lua_pushvalue(L, i);
-        lua_call(L, n - 1, 1);
+        if (lua_pcall(L, n - 1, 1, 0) != LUA_OK) {
+            const char* err = lua_tostring(L, -1);
+            LOG_ERROR("log: string.format failed: %s", err ? err : "?");
+            lua_pop(L, 2);  // 错误消息 + string 表
+            return 0;
+        }
         const char* fmt = lua_tostring(L, -1);
         log_message((LogLevel)level, "%s", fmt ? fmt : "");
         lua_pop(L, 2);

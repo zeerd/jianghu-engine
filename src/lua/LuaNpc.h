@@ -37,7 +37,7 @@ struct npc_has_handle_action4<
 template <typename T>
 class CLuaNpcT : public T {
 public:
-    CLuaNpcT(const char* scriptName);
+    explicit CLuaNpcT(const char* scriptName);
     virtual ~CLuaNpcT();
 
     // 重写 create()：调用 Lua 脚本的 create 函数

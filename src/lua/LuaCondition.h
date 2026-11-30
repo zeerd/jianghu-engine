@@ -14,7 +14,7 @@
  */
 class CLuaCondition : public CCondition {
 public:
-    CLuaCondition(const char* scriptName);
+    explicit CLuaCondition(const char* scriptName);
     virtual ~CLuaCondition();
 
     // 重写 init：首次挂载时调用 Lua 脚本的 init 函数（若存在）；

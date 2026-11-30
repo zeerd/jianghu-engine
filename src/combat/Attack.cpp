@@ -272,15 +272,14 @@ void CAttack::resolve_dodge(AttackContext& ctx)
 // ====================================================================
 void CAttack::resolve_parry(AttackContext& ctx)
 {
-    std::string parry_skill = ctx.parry_skill;
+    std::string parry_skill;
 
     // Calculate PP based on whether victim has weapon
     if (ctx.victim->query_weapon()) {
         ctx.pp = CCombatCalc::skill_power(ctx.victim, "parry",
                                           SKILL_USAGE_DEFENSE);
         if (!ctx.weapon) ctx.pp *= 2;
-        parry_skill     = ctx.victim->query_skill_mapped("parry");
-        ctx.parry_skill = parry_skill;
+        parry_skill = ctx.victim->query_skill_mapped("parry");
     }
     else {
         if (ctx.weapon)
@@ -288,8 +287,7 @@ void CAttack::resolve_parry(AttackContext& ctx)
         else
             ctx.pp = CCombatCalc::skill_power(ctx.victim, "unarmed",
                                               SKILL_USAGE_DEFENSE);
-        parry_skill     = ctx.victim->query_skill_mapped("unarmed");
-        ctx.parry_skill = parry_skill;
+        parry_skill = ctx.victim->query_skill_mapped("unarmed");
     }
 
     if (!parry_skill[0]) parry_skill = "parry";
@@ -538,11 +536,12 @@ void CAttack::dispatch_message(AttackContext& ctx)
     if (ctx.flag == CCombatd::TYPE_REGULAR) {
         char msg[512];
         snprintf(msg, 512,
-                 "&C=%d&A=%d&V=%d&S=%d&m=%lld&D=%lld&ap=%lld&T=%s&M=%s&",
+                 "&C=%d&A=%d&V=%d&S=%d&m=" MAPPING_VALUE_FMT
+                 "&D=" MAPPING_VALUE_FMT "&ap=" MAPPING_VALUE_FMT "&T=%s&M=%s&",
                  COMMON_ATTACK, ctx.me->object_id(), ctx.victim->object_id(),
-                 hp, (long long)ctx.me->query("mp"), (long long)ctx.damage,
-                 (long long)ctx.me->query_temp("fight/ap"),
-                 ctx.attack_type.c_str(), ctx.result.c_str());
+                 hp, ctx.me->query("mp"), ctx.damage,
+                 ctx.me->query_temp("fight/ap"), ctx.attack_type.c_str(),
+                 ctx.result.c_str());
 
         CContainer* env = ctx.me->environment();
         MAP2USER ulist;
@@ -572,11 +571,12 @@ void CAttack::dispatch_message(AttackContext& ctx)
     // Tell experience gains
     char msg[512];
     if (ctx.add_exp_me)
-        tell_object(ctx.me, snprintf(msg, 512, "(exp + %lld)",
-                                     (long long)ctx.add_exp_me));
+        tell_object(ctx.me, snprintf(msg, 512, "(exp + " MAPPING_VALUE_FMT ")",
+                                     ctx.add_exp_me));
     if (ctx.add_exp_victim)
-        tell_object(ctx.victim, snprintf(msg, 512, "(exp + %lld)",
-                                         (long long)ctx.add_exp_victim));
+        tell_object(ctx.victim,
+                    snprintf(msg, 512, "(exp + " MAPPING_VALUE_FMT ")",
+                             ctx.add_exp_victim));
 }
 
 // ====================================================================
@@ -637,7 +637,7 @@ string CAttack::damge_to_string(damage_t damage, bool real)
 
     char d[256] = "$d";
     if (real) {
-        snprintf(d, 255, "%lld", (long long)damage);
+        snprintf(d, 255, MAPPING_VALUE_FMT, damage);
     }
 
     if (damage > 10000) {

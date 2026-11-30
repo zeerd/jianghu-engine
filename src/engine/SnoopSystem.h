@@ -36,10 +36,10 @@ public:
     void snoop(CChar* me, CChar* victim = nullptr);
 
     /** @brief 返回 me 当前监听的 victim；无则返回 nullptr。 */
-    CChar* query_snooping(CChar* me);
+    CChar* query_snooping(const CChar* me);
 
     /** @brief 将 victim 收到的 msg 转发给监听者。 */
-    void do_snooping(CChar* victim, char* msg);
+    void do_snooping(CChar* victim, const char* msg);
 
     /** @brief 从链表中移除 me（不论 me 是监听者还是被监听者）。 */
     void remove_snoop(CChar* me);

@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @file User.cpp
  * @brief implementation of the CUser class. */
 
@@ -54,7 +54,6 @@ void CUser::set_connection_handle(CConnectionHandleManager::Handle handle)
 void CUser::send_command(const char* msg, int wait)
 {
     static char mem[1024];
-    static char tmp[512], na[40];
     int comm;
 
     if (!has_client()) return;
@@ -65,6 +64,7 @@ void CUser::send_command(const char* msg, int wait)
 
     if (query_temp("client/snoop"))  // 被监听状态
     {
+        static char tmp[512], na[40];
         // 在发送前检查，是NOTIFY类型的截获
         if (comm == NOTIFY || comm == COMMON_ATTACK) {
             g_channel.do_snooping(this, get_value(msg, "M", mem, 512));
@@ -247,13 +247,12 @@ void CUser::location_object(CContainer* obj)
     if (!(obj->environment())->query_attr(IS_ROOM)) return;
 
     snprintf(msg, 512,
-             "&C=%lld&T=%lld&bx=%lld&by=%lld&ex=%lld&ey=%lld&ac=%lld&",
-             (long long)LOCATION, (long long)obj->object_id(),
-             (long long)obj->query_temp("map/bx"),
-             (long long)obj->query_temp("map/by"),
-             (long long)obj->query_temp("map/ex"),
-             (long long)obj->query_temp("map/ey"),
-             (long long)obj->query_temp("map/ac"));
+             "&C=%d&T=%d&bx=" MAPPING_VALUE_FMT "&by=" MAPPING_VALUE_FMT
+             "&ex=" MAPPING_VALUE_FMT "&ey=" MAPPING_VALUE_FMT
+             "&ac=" MAPPING_VALUE_FMT "&",
+             LOCATION, obj->object_id(), obj->query_temp("map/bx"),
+             obj->query_temp("map/by"), obj->query_temp("map/ex"),
+             obj->query_temp("map/ey"), obj->query_temp("map/ac"));
 
     send_command(msg, SEND_WAIT_BUFFERED);
 }
@@ -298,7 +297,6 @@ void CUser::send_user_online(int begin, int end, int type)
 
     MAP2USER* userlist = users();
     iterator_user p;
-    CUser* obj;
     int i = 0, count = static_cast<int>(userlist->size());
 
     if (!count) return;
@@ -312,7 +310,7 @@ void CUser::send_user_online(int begin, int end, int type)
         p--;
         if (p == userlist->begin()) at_end = 1;
 
-        obj = p->second;
+        CUser* obj = p->second;
 
         if (obj->query_temp("net_dead")) continue;
         if (type == USERONLINE_PARTY
@@ -433,15 +431,15 @@ int CUser::handle_command()
     return 1;
 }
 
-int CUser::set_online_flag(int online)
+int CUser::set_online_flag(int server_id)
 {
     // 设置在线标记,防止LOGIN失败的DESTRUCT覆盖连接信息
-    if (!online) {
+    if (!server_id) {
         if (!query_temp("online")) return 0;
         delete_temp("online");
     }
 
-    return db_set_online_flag(id(1), online) ? 1 : 0;
+    return db_set_online_flag(id(1), server_id) ? 1 : 0;
 }
 
 // 返回user所在的服务器

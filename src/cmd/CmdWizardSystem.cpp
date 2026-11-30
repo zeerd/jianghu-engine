@@ -8,44 +8,49 @@
 int CCmdWizard::full(CChar* me, int32_t target, char* arg)
 {
     char msg[255];
-    CChar* who;
+    CChar* target_char;
 
-    if (!(who = get_room_char(me, target)) && !(who = find_player(target)))
+    if (!(target_char = get_room_char(me, target))
+        && !(target_char = find_player(target)))
         return 0;
 
-    who->set("hp", who->query("max_hp"));
-    who->set("eff_hp", who->query("max_hp"));
-    who->set("mp", who->query("max_mp"));
-    who->set("eff_mp", who->query("max_mp"));
-    snprintf(msg, 255, "只见%s浑身金光乍现，散发无穷活力！", who->name());
+    target_char->set("hp", target_char->query("max_hp"));
+    target_char->set("eff_hp", target_char->query("max_hp"));
+    target_char->set("mp", target_char->query("max_mp"));
+    target_char->set("eff_mp", target_char->query("max_mp"));
+    snprintf(msg, 255, "只见%s浑身金光乍现，散发无穷活力！",
+             target_char->name());
 
-    who->flush_my_info();
-    message_vision_room(who, "chat", msg);
+    target_char->flush_my_info();
+    message_vision_room(target_char, "chat", msg);
     return 1;
 }
 
 int CCmdWizard::summon(CChar* me, int32_t target, char* arg)
 {
     char msg[255];
-    CChar* who;
+    CChar* target_char;
 
-    if (!(who = find_player(target))) return notify_fail("你想抓谁过来？");
+    if (!(target_char = find_player(target)))
+        return notify_fail("你想抓谁过来？");
 
     // 判断权限
-    if (who->query_grant() >= me->query_grant())
+    if (target_char->query_grant() >= me->query_grant())
         return notify_fail("你的等级不够抓对方过来。");
 
-    message_vision("$HIB突然一道闪电掠过，$N的身影在烟雾中消失了。", who);
-    who->move(me->environment());
-    tell_object(who, snprintf(msg, 255,
-                              "你一阵头晕目眩，再睁眼时发现是%s把你弄过来的。",
-                              me->name()));
+    message_vision("$HIB突然一道闪电掠过，$N的身影在烟雾中消失了。",
+                   target_char);
+    target_char->move(me->environment());
+    tell_object(
+        target_char,
+        snprintf(msg, 255, "你一阵头晕目眩，再睁眼时发现是%s把你弄过来的。",
+                 me->name()));
 
     tell_room(
         me->environment(),
         snprintf(msg, 255, "$HIG一朵莲花冉冉盛开，你看到%s从莲心上跳了下来。",
-                 who->name()),
-        who);
+                 target_char->name()),
+        target_char);
     return 1;
 }
 
@@ -53,16 +58,17 @@ int CCmdWizard::summon(CChar* me, int32_t target, char* arg)
 int CCmdWizard::goto_cmd(CChar* me, int32_t target, char* arg)
 {
     char msg[255];
-    CChar* who;
+    CChar* target_char;
     CContainer* env;
 
     if (arg[0]) {
         if (!(env = load_room(arg))) return notify_fail("你想去哪？");
     }
     else {
-        if (!(who = find_player(target))) return notify_fail("你想去哪里？");
+        if (!(target_char = find_player(target)))
+            return notify_fail("你想去哪里？");
 
-        env = who->environment();
+        env = target_char->environment();
     }
 
     if (!env) return notify_fail("你去不了外太空！");
@@ -238,8 +244,8 @@ int CCmdWizard::skill_param(CChar* me, int32_t target, char* arg)
     }
 
     if (strcmp(arg0, "query") == 0) {
-        snprintf(arg0, 255, "技能%s参数：%s=%lld", arg, arg1,
-                 (long long)sk->query(arg1));
+        snprintf(arg0, 255, "技能%s参数：%s=" MAPPING_VALUE_FMT, arg, arg1,
+                 sk->query(arg1));
         tell_object(me, arg0);
         return 1;
     }
@@ -256,13 +262,13 @@ int CCmdWizard::skill_param(CChar* me, int32_t target, char* arg)
 int CCmdWizard::call(CChar* me, int32_t target, char* arg)
 {
     char arg1[255], arg2[255];
-    CContainer* who;
+    CContainer* target_obj;
 
     if (!target)
-        who = me->environment();
-    else if (!(who = get_room_object(me, target))
-             && !(who = get_self_object(me, target))
-             && !(who = find_player(target)))
+        target_obj = me->environment();
+    else if (!(target_obj = get_room_object(me, target))
+             && !(target_obj = get_self_object(me, target))
+             && !(target_obj = find_player(target)))
         return notify_fail("请选中目标。");
 
     analyse_string(arg, arg1, 255);
@@ -275,20 +281,20 @@ int CCmdWizard::call(CChar* me, int32_t target, char* arg)
 
         if (strcmp(arg, "set") == 0
             && (arg2[0] == '-' || (arg2[0] >= '0' && arg2[0] <= '9')))
-            who->set(arg1, atol(arg2));
+            target_obj->set(arg1, atol(arg2));
         else {
             if (strcmp(arg1, "name") == 0)
-                who->set_name(arg2);
+                target_obj->set_name(arg2);
             else if (strcmp(arg1, "id") == 0)
-                who->set_name(NULL, arg2);
+                target_obj->set_name(NULL, arg2);
             else
-                who->set(arg1, arg2);
+                target_obj->set(arg1, arg2);
         }
 
-        who->update_me();
+        target_obj->update_me();
 
         tell_object(me, snprintf(arg, 255, "%s设定%s的%s为%s。", me->name(1),
-                                 who->name(1), arg1, arg2));
+                                 target_obj->name(1), arg1, arg2));
         g_channel.do_channel(&g_channel, 0, "sys", arg);
         LOG_INFO("%s", arg);
         return 1;
@@ -298,24 +304,25 @@ int CCmdWizard::call(CChar* me, int32_t target, char* arg)
         if (strcmp(arg1, "grant") == 0) return notify_fail("请使用promote。");
         if (strcmp(arg1, "点数") == 0)
             return notify_fail("请使用增值服务支票。");
-        if (strcmp(arg1, "family") == 0 && is_user(who))
-            static_cast<CChar*>(who)->release_master();
+        if (strcmp(arg1, "family") == 0 && is_user(target_obj))
+            static_cast<CChar*>(target_obj)->release_master();
 
-        who->del(arg1);
-        who->update_me();
+        target_obj->del(arg1);
+        target_obj->update_me();
         tell_object(me, snprintf(arg, 255, "删除%s。", arg1));
 
         return 1;
     }
 
     if (strcmp(arg, "query") == 0) {
-        snprintf(arg, 255, "%s=%lld", arg1, (long long)who->query(arg1));
+        snprintf(arg, 255, "%s=" MAPPING_VALUE_FMT, arg1,
+                 target_obj->query(arg1));
         tell_object(me, arg);
         return 1;
     }
 
     if (strcmp(arg, "querystr") == 0) {
-        snprintf(arg, 255, "%s=%s", arg1, who->querystr(arg1));
+        snprintf(arg, 255, "%s=%s", arg1, target_obj->querystr(arg1));
         tell_object(me, arg);
         return 1;
     }
@@ -323,31 +330,31 @@ int CCmdWizard::call(CChar* me, int32_t target, char* arg)
     // 临时数据库
     if (strcmp(arg, "set_temp") == 0) {
         if (arg2[0] == '-' || (arg2[0] >= '0' && arg2[0] <= '9'))
-            who->set_temp(arg1, atol(arg2));
+            target_obj->set_temp(arg1, atol(arg2));
         else
-            who->set_temp(arg1, arg2);
+            target_obj->set_temp(arg1, arg2);
 
         tell_object(me, snprintf(arg, 255, "设定临时%s为%s。", arg1, arg2));
         return 1;
     }
 
     if (strcmp(arg, "delete_temp") == 0) {
-        who->delete_temp(arg1);
-        who->update_me();
+        target_obj->delete_temp(arg1);
+        target_obj->update_me();
         tell_object(me, snprintf(arg, 255, "删除临时%s。", arg1));
 
         return 1;
     }
 
     if (strcmp(arg, "query_temp") == 0) {
-        snprintf(arg, 255, "临时%s=%lld", arg1,
-                 (long long)who->query_temp(arg1));
+        snprintf(arg, 255, "临时%s=" MAPPING_VALUE_FMT, arg1,
+                 target_obj->query_temp(arg1));
         tell_object(me, arg);
         return 1;
     }
 
     if (strcmp(arg, "querystr_temp") == 0) {
-        snprintf(arg, 255, "临时%s=%s", arg1, who->querystr_temp(arg1));
+        snprintf(arg, 255, "临时%s=%s", arg1, target_obj->querystr_temp(arg1));
         tell_object(me, arg);
         return 1;
     }
@@ -358,17 +365,20 @@ int CCmdWizard::call(CChar* me, int32_t target, char* arg)
 
 int CCmdWizard::set_skill(CChar* me, int32_t target, char* arg)
 {
-    CChar* who;
-    char level[40], msg[255];
+    CChar* target_char;
+    char level[40];
 
-    if (!(who = get_room_char(me, target)) && !(who = find_player(target)))
+    if (!(target_char = get_room_char(me, target))
+        && !(target_char = find_player(target)))
         return notify_fail("没有这个人。");
 
     analyse_string(arg, level, 40);
-    if (who->set_skill(arg, atol(level))) {
+    if (target_char->set_skill(arg, atol(level))) {
+        char msg[255];
         me->flush_my_skill(me);
-        tell_object(me, snprintf(msg, 255, "%s设置%s的技能%s为%d级。",
-                                 me->name(1), who->name(1), arg, atol(level)));
+        tell_object(me,
+                    snprintf(msg, 255, "%s设置%s的技能%s为%ld级。", me->name(1),
+                             target_char->name(1), arg, atol(level)));
         g_channel.do_channel(&g_channel, 0, "sys", msg);
         LOG_INFO("%s", msg);
         return 1;
@@ -380,21 +390,24 @@ int CCmdWizard::set_skill(CChar* me, int32_t target, char* arg)
 // 恢复技能经验1/3
 int CCmdWizard::restore_exp(CChar* me, int32_t target, char* arg)
 {
-    CChar* who;
+    CChar* target_char;
 
-    if (!(who = find_player(target))) return notify_fail("没有这个人。");
+    if (!(target_char = find_player(target)))
+        return notify_fail("没有这个人。");
 
-    mapping_value_t exp = who->query("sk_exp");
-    exp_t combat_exp    = who->attr("combat_exp");
+    mapping_value_t exp = target_char->query("sk_exp");
+    exp_t combat_exp    = target_char->attr("combat_exp");
 
     if (exp * 3 < combat_exp)
-        return notify_fail("此人经验%lld，技能经验%lld，不能恢复。",
-                           (long long)combat_exp, (long long)exp);
+        return notify_fail("此人经验" MAPPING_VALUE_FMT
+                           "，技能经验" MAPPING_VALUE_FMT,
+                           "，不能恢复。", combat_exp, exp);
 
-    LOG_INFO("恢复%s(%s)的技能经验：%lld -> %lld", who->name(1),
-             who->querystr("id"), (long long)exp, (long long)(exp * 2 / 3));
-    who->set("sk_exp", exp * 2 / 3);
-    who->flush_my_info();
+    LOG_INFO(
+        "恢复%s(%s)的技能经验：" MAPPING_VALUE_FMT " -> " MAPPING_VALUE_FMT,
+        target_char->name(1), target_char->querystr("id"), exp, exp * 2 / 3);
+    target_char->set("sk_exp", exp * 2 / 3);
+    target_char->flush_my_info();
     tell_object(me, "OK!");
     return 1;
 }
@@ -402,24 +415,25 @@ int CCmdWizard::restore_exp(CChar* me, int32_t target, char* arg)
 // 清掉某人所有技能。
 int CCmdWizard::clear_skill(CChar* me, int32_t target, char* arg)
 {
-    CChar* who;
+    CChar* target_char;
 
-    if (!(who = find_player(target))) return notify_fail("没有这个人。");
+    if (!(target_char = find_player(target)))
+        return notify_fail("没有这个人。");
 
-    CMapping* skills = who->query_skills();
+    CMapping* skills = target_char->query_skills();
     skills->clear();
 
-    skills = who->query_skill_prepare();
+    skills = target_char->query_skill_prepare();
     skills->clear();
 
-    skills = who->query_skill_map();
+    skills = target_char->query_skill_map();
     skills->clear();
 
-    skills = who->query_learned();
+    skills = target_char->query_learned();
     skills->clear();
 
-    who->del("sk_exp");
-    who->send_state(false);
+    target_char->del("sk_exp");
+    target_char->send_state(false);
 
     tell_object(me, "OK!");
     return 1;
@@ -456,8 +470,8 @@ int CCmdWizard::recruit_exp(CChar* me, int32_t target, char* arg)
     }
 
     if (strcmp(arg, "query") == 0) {
-        snprintf(arg, 255, "玩家%s徒弟：%s=%lld", arg1, arg2,
-                 (long long)ptr->query(arg2));
+        snprintf(arg, 255, "玩家%s徒弟：%s=" MAPPING_VALUE_FMT, arg1, arg2,
+                 ptr->query(arg2));
         tell_object(me, arg);
         return 1;
     }
@@ -475,11 +489,13 @@ int CCmdWizard::recruit_exp(CChar* me, int32_t target, char* arg)
 int CCmdWizard::reboot(CChar* me, int32_t target, char* arg)
 {
     g_channel.do_channel(me, NULL, "news", "世界已经毁灭……请各位好自为之……");
-    me->call_out(do_reboot, 1);
+    // do_reboot 只读 ob，其 const 契约无法经 CALLOUTFUNC（引擎回调表，
+    // 其余 handler 依约改写 me）表达，注册边界处做一次函数指针适配。
+    me->call_out(reinterpret_cast<CALLOUTFUNC>(&do_reboot), 1);
     return 1;
 }
 
-void CCmdWizard::do_reboot(CContainer* ob, int32_t param1, int32_t param2)
+void CCmdWizard::do_reboot(const CContainer* ob, int32_t param1, int32_t param2)
 {
     g_reboot = true;
 }
@@ -488,23 +504,29 @@ void CCmdWizard::do_reboot(CContainer* ob, int32_t param1, int32_t param2)
 int CCmdWizard::reward_exp(CChar* me, int32_t target, char* arg)
 {
     char msg[255];
-    CChar* who;
+    CChar* target_char;
 
-    if (!(who = find_player(target))) return notify_fail("没有这个人。");
+    if (!(target_char = find_player(target)))
+        return notify_fail("没有这个人。");
 
-    level_t level = static_cast<level_t>(who->query("level"));
+    level_t level = static_cast<level_t>(target_char->query("level"));
     exp_t exp     = CChar::level2_exp(level + 1) - CChar::level2_exp(level);
 
-    who->add("combat_exp", exp);
-    who->flush_my_info();
-    who->save();
+    target_char->add("combat_exp", exp);
+    target_char->flush_my_info();
+    target_char->save();
 
-    tell_object(who, snprintf(msg, 255, "$HIY你被系统奖励一级经验了！+%lld EXP",
-                              (long long)exp));
-    tell_object(me,
-                snprintf(msg, 255, "%s(%s)被%s(%s)奖励了一级经验。(+%lld EXP)",
-                         who->name(1), who->id(1), me->name(1), me->id(1),
-                         (long long)exp));
+    tell_object(
+        target_char,
+        snprintf(msg, 255,
+                 "$HIY你被系统奖励一级经验了！+" MAPPING_VALUE_FMT " EXP",
+                 exp));
+    tell_object(
+        me,
+        snprintf(msg, 255,
+                 "%s(%s)被%s(%s)奖励了一级经验。(+" MAPPING_VALUE_FMT " EXP)",
+                 target_char->name(1), target_char->id(1), me->name(1),
+                 me->id(1), exp));
 
     LOG_INFO("%s", msg);
     return 1;
@@ -514,29 +536,36 @@ int CCmdWizard::reward_exp(CChar* me, int32_t target, char* arg)
 int CCmdWizard::sub_exp(CChar* me, int32_t target, char* arg)
 {
     char msg[255];
-    CChar* who;
-    if (!(who = find_player(target))) return notify_fail("没有这个人。");
+    CChar* target_char;
+    if (!(target_char = find_player(target)))
+        return notify_fail("没有这个人。");
 
-    level_t level = static_cast<level_t>(who->query("level"));
+    level_t level = static_cast<level_t>(target_char->query("level"));
     exp_t exp     = CChar::level2_exp(level) - CChar::level2_exp(level - 1);
 
-    who->add("combat_exp", -exp);
-    who->add("level", -1);
+    target_char->add("combat_exp", -exp);
+    target_char->add("level", -1);
 
-    who->flush_my_info();
-    who->save();
+    target_char->flush_my_info();
+    target_char->save();
 
-    tell_object(who,
-                snprintf(msg, 255, "$HIY你被系统罚掉一级经验了！-%d EXP", exp));
     tell_object(
-        me, snprintf(msg, 255, "%s(%s)被%s(%s)扣掉了一级经验。(-%d EXP)",
-                     who->name(1), who->id(1), me->name(1), me->id(1), exp));
+        target_char,
+        snprintf(msg, 255,
+                 "$HIY你被系统罚掉一级经验了！-" MAPPING_VALUE_FMT " EXP",
+                 exp));
+    tell_object(
+        me,
+        snprintf(msg, 255,
+                 "%s(%s)被%s(%s)扣掉了一级经验。(-" MAPPING_VALUE_FMT " EXP)",
+                 target_char->name(1), target_char->id(1), me->name(1),
+                 me->id(1), exp));
 
     LOG_INFO("%s", msg);
     return 1;
 }
 
-int CCmdWizard::print_mapping(CChar* me, int32_t target, char* arg)
+int CCmdWizard::print_mapping(const CChar* me, int32_t target, const char* arg)
 {
     printf_all_mappings();
     return 1;
@@ -545,17 +574,18 @@ int CCmdWizard::print_mapping(CChar* me, int32_t target, char* arg)
 // 强制刷新
 int CCmdWizard::update(CChar* me, int32_t target, char* arg)
 {
-    CContainer* who;
+    CContainer* target_obj;
 
     if (!target)
-        who = me->environment();
-    else if (!(who = get_room_object(me, target))
-             && !(who = get_self_object(me, target)))
+        target_obj = me->environment();
+    else if (!(target_obj = get_room_object(me, target))
+             && !(target_obj = get_self_object(me, target)))
         return notify_fail("请选中目标。");
 
-    who->load();
+    target_obj->load();
 
-    if (who->query_attr(CChar::IS_ROOM)) static_cast<CRoom*>(who)->reset();
+    if (target_obj->query_attr(CChar::IS_ROOM))
+        static_cast<CRoom*>(target_obj)->reset();
 
     tell_object(me, "OK.");
 
@@ -608,9 +638,9 @@ int CCmdWizard::reload_lua(CChar* me, int32_t target, char* arg)
 }
 
 // 强制存盘
-int CCmdWizard::save(CChar* me, int32_t target, char* arg)
+int CCmdWizard::save(CChar* me, int32_t target, const char* arg)
 {
-    CContainer* who;
+    CContainer* target_obj;
 
     if (strcmp(arg, "all") == 0) {
         MAP2USER* list = users();
@@ -625,12 +655,12 @@ int CCmdWizard::save(CChar* me, int32_t target, char* arg)
     }
 
     if (!target)
-        who = me->environment();
-    else if (!(who = get_room_object(me, target))
-             && !(who = get_self_object(me, target))
-             && !(who = find_player(target)))
+        target_obj = me->environment();
+    else if (!(target_obj = get_room_object(me, target))
+             && !(target_obj = get_self_object(me, target))
+             && !(target_obj = find_player(target)))
         return notify_fail("请选中目标。");
-    who->save();
+    target_obj->save();
     tell_object(me, "OK.");
     return 1;
 }

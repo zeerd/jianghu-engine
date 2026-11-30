@@ -18,7 +18,6 @@ class CMainObject {
 public:
     const char* id(int flag = 0)
     {
-        if (!this) return NULL;
         const char* mid = _T.querystr("apply/id");
         if (flag || !mid[0]) {
             return querystr("id");
@@ -29,7 +28,6 @@ public:
 
     const char* name(int flag = 0)
     {
-        if (!this) return NULL;
         const char* mname = _T.querystr("apply/name");
         if (flag || !mname[0]) {
             return querystr("name");
@@ -38,20 +36,19 @@ public:
         return mname;
     }
 
-    void set_name(const char* name, const char* id = 0)
+    void set_name(const char* new_name, const char* new_id = 0)
     {
-        if (!this) return;
         // 先存旧值：querystr 指向映射内部，写入后会失效
         const std::string old_name = querystr("name");
         const std::string old_id   = querystr("id");
 
-        if (name) {
-            _M.set("name", name);
+        if (new_name) {
+            _M.set("name", new_name);
         }
 
-        if (id) {
+        if (new_id) {
             // strncpy(m_szID, id, 40)[39] = 0;
-            _M.set("id", id);
+            _M.set("id", new_id);
         }
         else if (_M.undefinedp("id")) {
             _M.set("id", _M.querystr("base_name"));
@@ -66,145 +63,68 @@ public:
     // 玩家（协议没有「改名」消息，见 CContainer::on_name_changed）。
     virtual void on_name_changed() {}
 
-    void set(const char* key, mapping_value_t value)
-    {
-        if (!this) return;
-        _M.set(key, value);
-    }
+    void set(const char* key, mapping_value_t value) { _M.set(key, value); }
 
     template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
     void set(const char* key, T value)
     {
-        if (!this) return;
         _M.set(key, static_cast<mapping_value_t>(value));
     }
 
-    void set(const char* key, const char* value)
-    {
-        if (!this) return;
-        _M.set(key, value);
-    }
+    void set(const char* key, const char* value) { _M.set(key, value); }
 
-    void set(const char* key, CMapping& value)
-    {
-        if (!this) return;
-        _M.set(key, value);
-    }
+    void set(const char* key, CMapping& value) { _M.set(key, value); }
 
-    void set(const char* key, CVector& value)
-    {
-        if (!this) return;
-        _M.set(key, value);
-    }
+    void set(const char* key, const CVector& value) { _M.set(key, value); }
 
-    mapping_value_t query(const char* key)
-    {
-        if (!this) return 0;
-        return _M.query(key);
-    }
+    mapping_value_t query(const char* key) { return _M.query(key); }
 
-    const char* querystr(const char* key)
-    {
-        if (!this) return NULL;
-        return _M.querystr(key);
-    }
+    const char* querystr(const char* key) { return _M.querystr(key); }
 
-    CMapping* querymap(const char* key)
-    {
-        if (!this) return NULL;
-        return _M.querymap(key);
-    }
+    CMapping* querymap(const char* key) { return _M.querymap(key); }
 
-    CVector* queryvec(const char* key)
-    {
-        if (!this) return NULL;
-        return _M.queryvec(key);
-    }
+    CVector* queryvec(const char* key) { return _M.queryvec(key); }
 
     mapping_value_t add(const char* key, mapping_value_t value)
     {
-        if (!this) return 0;
         return _M.add(key, value);
     }
 
-    void del(const char* key)
-    {
-        if (!this) return;
-        _M.del(key);
-    }
+    void del(const char* key) { _M.del(key); }
 
-    void clear()
-    {
-        if (!this) return;
-        _M.clear();
-    }
+    void clear() { _M.clear(); }
 
-    void set_temp(const char* key, const char* value)
-    {
-        if (!this) return;
-        _T.set(key, value);
-    }
+    void set_temp(const char* key, const char* value) { _T.set(key, value); }
 
     template <typename T, typename = std::enable_if_t<std::is_integral_v<T>>>
     void set_temp(const char* key, T value)
     {
-        if (!this) return;
         _T.set(key, static_cast<mapping_value_t>(value));
     }
 
     void set_temp(const char* key, mapping_value_t value)
     {
-        if (!this) return;
         _T.set(key, value);
     }
 
-    void set_temp(const char* key, CMapping& value)
-    {
-        if (!this) return;
-        _T.set(key, value);
-    }
+    void set_temp(const char* key, CMapping& value) { _T.set(key, value); }
 
-    void set_temp(const char* key, CVector& value)
-    {
-        if (!this) return;
-        _T.set(key, value);
-    }
+    void set_temp(const char* key, const CVector& value) { _T.set(key, value); }
 
-    const char* querystr_temp(const char* key)
-    {
-        if (!this) return NULL;
-        return _T.querystr(key);
-    }
+    const char* querystr_temp(const char* key) { return _T.querystr(key); }
 
-    mapping_value_t query_temp(const char* key)
-    {
-        if (!this) return 0;
-        return _T.query(key);
-    }
+    mapping_value_t query_temp(const char* key) { return _T.query(key); }
 
-    CMapping* querymap_temp(const char* key)
-    {
-        if (!this) return NULL;
-        return _T.querymap(key);
-    }
+    CMapping* querymap_temp(const char* key) { return _T.querymap(key); }
 
-    CVector* queryvec_temp(const char* key)
-    {
-        if (!this) return NULL;
-        return _T.queryvec(key);
-    }
+    CVector* queryvec_temp(const char* key) { return _T.queryvec(key); }
 
     mapping_value_t add_temp(const char* key, mapping_value_t value)
     {
-        if (!this) return 0;
         return _T.add(key, value);
     }
 
-    void delete_temp(const char* key)
-    {
-        if (!this) return;
-        _T.del(key);
-    }
+    void delete_temp(const char* key) { _T.del(key); }
 
     virtual int32_t query_attr(int attr) { return 0; }
 

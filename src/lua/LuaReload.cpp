@@ -1,4 +1,4 @@
-﻿/** @file LuaReload.cpp @brief Lua 实例热重载注册表的非模板实现 NPC/Item/Room
+/** @file LuaReload.cpp @brief Lua 实例热重载注册表的非模板实现 NPC/Item/Room
  * 的实例注册表和 NotifyReload 函数集中在此文件编译， 避免 .inl 中的 inline
  * 定义在未被 include 的编译单元中产生链接错误。 */
 
@@ -6,6 +6,7 @@
 
 #include "LuaInstanceRegistry.h"
 
+#include <algorithm>
 #include <vector>
 
 //---------------------------------------------------------
@@ -24,15 +25,13 @@ void CLuaNpcInstanceRegistry::register_entry(void* p, const char* name,
     instances().push_back({p, name ? name : "", fn});
 }
 
-void CLuaNpcInstanceRegistry::unregister(void* p)
+void CLuaNpcInstanceRegistry::unregister(const void* p)
 {
     std::vector<CLuaNpcInstanceEntry>& v = instances();
-    for (auto it = v.begin(); it != v.end(); ++it) {
-        if (it->ptr == p) {
-            v.erase(it);
-            return;
-        }
-    }
+    auto it                              = std::find_if(
+        v.begin(), v.end(),
+        [p](const CLuaNpcInstanceEntry& e) { return e.ptr == p; });
+    if (it != v.end()) v.erase(it);
 }
 
 void lua_npc_notify_reload(const char* scriptName)
@@ -62,15 +61,13 @@ void CLuaItemInstanceRegistry::register_entry(void* p, const char* name,
     instances().push_back({p, name ? name : "", fn});
 }
 
-void CLuaItemInstanceRegistry::unregister(void* p)
+void CLuaItemInstanceRegistry::unregister(const void* p)
 {
     std::vector<CLuaItemInstanceEntry>& v = instances();
-    for (auto it = v.begin(); it != v.end(); ++it) {
-        if (it->ptr == p) {
-            v.erase(it);
-            return;
-        }
-    }
+    auto it                               = std::find_if(
+        v.begin(), v.end(),
+        [p](const CLuaItemInstanceEntry& e) { return e.ptr == p; });
+    if (it != v.end()) v.erase(it);
 }
 
 void lua_item_notify_reload(const char* scriptName)
@@ -100,15 +97,13 @@ void CLuaRoomInstanceRegistry::register_entry(void* p, const char* name,
     instances().push_back({p, name ? name : "", fn});
 }
 
-void CLuaRoomInstanceRegistry::unregister(void* p)
+void CLuaRoomInstanceRegistry::unregister(const void* p)
 {
     std::vector<CLuaRoomInstanceEntry>& v = instances();
-    for (auto it = v.begin(); it != v.end(); ++it) {
-        if (it->ptr == p) {
-            v.erase(it);
-            return;
-        }
-    }
+    auto it                               = std::find_if(
+        v.begin(), v.end(),
+        [p](const CLuaRoomInstanceEntry& e) { return e.ptr == p; });
+    if (it != v.end()) v.erase(it);
 }
 
 void lua_room_notify_reload(const char* scriptName)

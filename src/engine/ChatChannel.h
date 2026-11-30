@@ -81,13 +81,14 @@ private:
     /** @brief 过滤接收该频道消息的用户列表（内部）。
      *  分组频道判定经 hooks.channel_group 下放脚本；
      *  返回 0 表示发言者未入组（已 notify_fail）。 */
-    int filter_list(CMapping* ch, CChar* me, const char* verb, MAP2USER& list);
+    static int filter_list(CMapping* ch, CChar* me, const char* verb,
+                           MAP2USER& list);
 
     /** @brief 频道权限检查（内部）。 */
-    int filter_listener(CUser* ppl, CMapping* ch);
+    static int filter_listener(CUser* ppl, CMapping* ch);
 
     /** @brief 分组成员判定：同 key 同值（巫师恒通过）（内部）。 */
-    int group_listener(CUser* ppl, const char* value, const char* key);
+    static int group_listener(CUser* ppl, const char* value, const char* key);
 
     /** @brief 注册引擎基础频道（机制频道，硬编码为引擎默认）。 */
     void register_base_channels();

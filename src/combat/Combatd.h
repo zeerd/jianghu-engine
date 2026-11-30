@@ -17,16 +17,16 @@ class CChar;
 class CCombatd {
 public:
     // Attack dispatch (delegates to CAttack)
-    void do_attack(CChar* me, CChar* victim, int flag);
-    void do_attack_weapon(CChar* me, CChar* victim, CContainer* weapon,
-                          int flag);
-    void do_attack_unarmed(CChar* me, CChar* victim, const char* skill,
-                           int flag);
-    void do_attack_special(CChar* me, CChar* victim, CContainer* weap,
-                           const char* skill, int flag);
+    static void do_attack(CChar* me, CChar* victim, int flag);
+    static void do_attack_weapon(CChar* me, CChar* victim, CContainer* weapon,
+                                 int flag);
+    static void do_attack_unarmed(CChar* me, CChar* victim, const char* skill,
+                                  int flag);
+    static void do_attack_special(CChar* me, CChar* victim, CContainer* weap,
+                                  const char* skill, int flag);
 
     // Main fight loop (one combat turn)
-    void fight(CChar* me, CChar* victim);
+    static void fight(CChar* me, CChar* victim);
 
     // Backward-compatible aliases for TYPE_* enum (use CombatType::* directly)
     enum {

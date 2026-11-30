@@ -45,7 +45,6 @@ int CCmdStandard::go_door(CChar* me, int32_t target, char* arg)
 {
     CContainer* env = me->environment();  //, *obj;
     CDoor* door;
-    char msg[255];
 
     if (!valid_move(me)) return 0;
 
@@ -59,9 +58,11 @@ int CCmdStandard::go_door(CChar* me, int32_t target, char* arg)
         return 0;
 
     if (door->enter_door(me)) {
+        char msg[255];
         me->delete_temp("pending");
         if (me->query_temp("party/follow")) {
-            CChar* who = (CChar*)find_online(me->querystr_temp("party/master"));
+            CChar* who = static_cast<CChar*>(
+                find_online(me->querystr_temp("party/master")));
             if (who
                 && who->query_temp(snprintf(msg, 255, "party/friend_%s",
                                             me->querystr("id")))) {
@@ -76,12 +77,11 @@ int CCmdStandard::go_door(CChar* me, int32_t target, char* arg)
 
         // 旧环境内的物件跟随
         DTItemList search;
-        CContainer* obj;
 
         copy_list(&search, env->get_item_list());
 
         for (auto val : search) {
-            obj = val;
+            CContainer* obj = val;
             if (!is_living(obj)) continue;
             if (obj == me) continue;
             if (obj->environment() != env) continue;  // 已经移动
@@ -340,7 +340,6 @@ int CCmdStandard::exercising(CChar* me)
 {
     mapping_value_t exercise_cost = me->query_temp("exercise_cost");
     hp_t neili_gain               = 1 + me->query_skill("force") / 5;
-    CContainer* where             = me->environment();
 
     if (exercise_cost < neili_gain) neili_gain = exercise_cost;
     if (exercise_cost < 1) {
@@ -390,7 +389,7 @@ int CCmdStandard::exercising(CChar* me)
     return 0;
 }
 
-int CCmdStandard::halt_exercise(CChar* me, CChar* who, char* how)
+int CCmdStandard::halt_exercise(CChar* me, CChar* who, const char* how)
 {
     if (me->query("mp") > me->query("max_mp") * 2)
         me->set("mp", me->query("max_mp") * 2);

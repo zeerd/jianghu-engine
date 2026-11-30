@@ -73,8 +73,8 @@ int CCmdUser::set_param(CChar* me, int32_t target, char* arg)
             for (i = 0; i < v.count(); i++) {
                 CMapping::svalue_t* sv = env->find_string_in_mapping(v[i]);
                 if (sv->type == T_NUMBER)
-                    tell_object(
-                        me, snprintf(msg, 80, "%s = %d", v[i], sv->u.number));
+                    tell_object(me, snprintf(msg, 80, "%s = " MAPPING_VALUE_FMT,
+                                             v[i], sv->u.number));
                 else if (sv->type == T_STRING)
                     tell_object(me, snprintf(msg, 80, "%s = %s", v[i],
                                              sv->u.string.get()));
@@ -111,7 +111,7 @@ int CCmdUser::set_param(CChar* me, int32_t target, char* arg)
     return 1;
 }
 
-int CCmdUser::unset(CChar* me, int32_t target, char* arg)
+int CCmdUser::unset(CChar* me, int32_t target, const char* arg)
 {
     char key[80];
     if (!strlen(arg)) return 0;
@@ -266,12 +266,12 @@ int CCmdUser::upgrade(CChar* me, int32_t target, char* arg)
 int CCmdUser::tune(CChar* me, int32_t target, char* arg)
 {
     CVector* v;
-    char msg[80];
 
     v = me->queryvec("channels");
 
     if (arg) {
         if (v && v->find(arg) != v->end()) {
+            char msg[80];
             tell_object(me, snprintf(msg, 80, "关闭%s频道。", arg));
             v->remove(arg);
             return 1;
@@ -285,10 +285,10 @@ int CCmdUser::tune(CChar* me, int32_t target, char* arg)
 int CCmdUser::refuse_tell(CChar* me, int32_t target, char* arg)
 {
     char key[80];
-    CUser* player;
 
     if (target) {
         char msg[80];
+        CUser* player;
         if (!(player = find_player(target)))
             return notify_fail("目前找不到这个人。");
 
@@ -308,11 +308,9 @@ int CCmdUser::refuse_tell(CChar* me, int32_t target, char* arg)
 // 收听
 int CCmdUser::listen(CChar* me, int32_t target, char* arg)
 {
-    char key[80];
-    CUser* player;
-
     if (target) {
-        char msg[80];
+        char key[80], msg[80];
+        CUser* player;
         if (!(player = find_player(target)))
             return notify_fail("目前找不到这个人。");
 

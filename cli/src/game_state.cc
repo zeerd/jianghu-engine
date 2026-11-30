@@ -233,11 +233,10 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
                 player_attr_.max_gin      = msg.get_int("max_gin");
                 player_attr_.tp           = msg.get_int("tp");
                 player_attr_.shen         = msg.get_int("shen");
-                player_attr_.shen_type
-                    = static_cast<int>(msg.get_int("shen_type"));
-                player_attr_.combat_exp = static_cast<int>(msg.get_int("d"));
-                player_attr_.pks        = static_cast<int>(msg.get_int("m"));
-                player_attr_.mks        = static_cast<int>(msg.get_int("n"));
+                player_attr_.shen_type    = msg.get_int("shen_type");
+                player_attr_.combat_exp   = msg.get_int("d");
+                player_attr_.pks          = msg.get_int("m");
+                player_attr_.mks          = msg.get_int("n");
             }
             break;
         }

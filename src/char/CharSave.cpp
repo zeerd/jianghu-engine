@@ -50,12 +50,13 @@ int CChar::save_to_server()
 
             strncpy(master, querystr("family/master_id"), 40);
             master[39] = 0;
-            char key[80];
 
             CMapping* ptr = g_channel.query_recruit(master);
-            if (ptr)
+            if (ptr) {
+                char key[80];
                 addexp
                     += ptr->query(snprintf(key, 80, "%s/exp", querystr("id")));
+            }
 
             g_channel.update_recruit(master, id(1), name(1), addexp, 1);
 
@@ -74,7 +75,7 @@ int CChar::save_to_server()
 
     char logintime[80], savetime[80];
     time_t current = query("login/time");
-    struct tm* newtime;
+    const struct tm* newtime;
     newtime = localtime(&current);
 
     sprintf(logintime, "%d/%02d/%02d %02d:%02d:%02d", 1900 + newtime->tm_year,
@@ -167,22 +168,21 @@ int CChar::save()
 }
 
 // 获得存盘数据
-int CChar::get_save_data(CMapping* save)
+int CChar::get_save_data(CMapping* savedata)
 {
-    save->set("dbase", _M);
-    save->set("skills", skills);
-    save->set("learned", learned);
-    save->set("skill_map", skill_map);
-    save->set("skill_prepare", skill_prepare);
+    savedata->set("dbase", _M);
+    savedata->set("skills", skills);
+    savedata->set("learned", learned);
+    savedata->set("skill_map", skill_map);
+    savedata->set("skill_prepare", skill_prepare);
 
     if (is_user(this)) {
         CMapping auto_load;
-        CContainer* obj;
         char msg[80];
         int i = 0;
 
         for (auto val : m_item_list) {
-            obj = val;
+            CContainer* obj = val;
             // 非可自动装载物件不予存盘
             auto_load.set(
                 snprintf(msg, 80, "%s,%d:%d,%s", obj->querystr("base_name"),
@@ -193,27 +193,27 @@ int CChar::get_save_data(CMapping* save)
             obj->save();
         }
 
-        save->set("auto_load", auto_load);
+        savedata->set("auto_load", auto_load);
     }
 
     return 1;
 }
 
 // 恢复存盘数据
-int CChar::restore_data(CMapping* save)
+int CChar::restore_data(CMapping* savedata)
 {
-    _M.copy_mapping(save->querymap("dbase"));
+    _M.copy_mapping(savedata->querymap("dbase"));
 
-    skills.copy_mapping(save->querymap("skills"));
-    learned.copy_mapping(save->querymap("learned"));
-    skill_map.copy_mapping(save->querymap("skill_map"));
-    skill_prepare.copy_mapping(save->querymap("skill_prepare"));
+    skills.copy_mapping(savedata->querymap("skills"));
+    learned.copy_mapping(savedata->querymap("learned"));
+    skill_map.copy_mapping(savedata->querymap("skill_map"));
+    skill_prepare.copy_mapping(savedata->querymap("skill_prepare"));
 
     CContainer* obj;
     CVector v;
     CMapping auto_load;
 
-    auto_load.copy_mapping(save->querymap("auto_load"));
+    auto_load.copy_mapping(savedata->querymap("auto_load"));
     auto_load.keys(v);
 
     set("infinity", 1);
@@ -264,7 +264,6 @@ int CChar::load_from_server()
     snprintf(szQuery, 512, "select cc_savedata from jianghudb where cc_id=%s",
              querystr("id"));
     // 使用新的数据库接口
-    std::string savedata_str;
     if (g_db->query(szQuery, result) != 0) {
         LOG_ERROR("query db fail! : %s", g_db->error());
         return false;
@@ -285,17 +284,17 @@ int CChar::load_from_server()
 
     savedata.load_buffer(row[0].c_str());
 
-    if (!restore_data(&savedata)) return 0;
+    restore_data(&savedata);
     return 1;
 }
 
 int CChar::load()
 {
     if (!is_user(this)) {
-        CMapping save;
-        if (!CContainer::load_impl(&save)) return 0;
+        CMapping savedata;
+        if (!CContainer::load_impl(&savedata)) return 0;
 
-        return restore_data(&save);
+        return restore_data(&savedata);
     }
     else {
         return load_from_server();

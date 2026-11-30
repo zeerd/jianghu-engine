@@ -4,7 +4,9 @@
 
 #include "LuaEngine.h"
 
+#include <algorithm>
 #include <io.h>
+#include <iterator>
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,6 +14,7 @@
 #include <DbgHelp.h>
 #pragma comment(lib, "dbghelp.lib")
 #include <lua.hpp>
+#include "ExceptionGuard.h"
 
 #include "Encoding.h"
 #include "Container.h"
@@ -253,7 +256,7 @@ bool CLuaEngine::init(const char* scriptRoot, const char* defaultScriptRoot)
           "    return '\\tno file ' .. modname\n"
           "end\n";
     // 注册 C 端的 GBK 文件加载函数（供 Lua searcher 回调）
-    lua_pushcfunction(m_state, gbk_file_loader);
+    lua_bind_push_guarded(m_state, gbk_file_loader);
     lua_setglobal(m_state, "_gbk_require_loader");
     if (luaL_dostring(m_state, gbkSearcherLua) != LUA_OK) {
         LOG_ERROR("Failed to install GBK searcher: %s",
@@ -454,14 +457,13 @@ void CLuaEngine::scan_script_tree()
         scan_dir((m_script_root + "/condition").c_str(), LUA_SCRIPT_CONDITION,
                  false);
         scan_dir((m_script_root + "/data").c_str(), LUA_SCRIPT_DATA, false);
-        int userNew      = (int)m_script_map.size() - beforeUser;
-        int userOverride = beforeUser - (int)m_script_map.size() + userNew;
+        int userNew = (int)m_script_map.size() - beforeUser;
         LOG_DEBUG(
             "User script tree scanned: %d new, %d total."
             " (user scripts override default scripts with same name)",
             userNew, (int)m_script_map.size());
     } catch (...) {
-        LOG_ERROR("Failed to scan dir.");
+        log_current_exception("scan_script_tree");
     }
 
     LOG_TRACE("Scan Script Tree Finished!");
@@ -524,7 +526,7 @@ void CLuaEngine::load_room_index()
     std::string roomDir    = get_script_dir(LUA_SCRIPT_ROOM);  // "room"
     std::string roomPrefix = roomDir + "/";                    // "room/"
     std::map<std::string, std::string>::iterator it;
-    for (it = m_script_map.begin(); it != m_script_map.end(); it++) {
+    for (it = m_script_map.begin(); it != m_script_map.end(); ++it) {
         // 仅处理 room 目录下的脚本（复合 key 以 "room/" 开头）
         const std::string& compositeKey = it->first;
         if (compositeKey.compare(0, roomPrefix.size(), roomPrefix) != 0)
@@ -892,7 +894,7 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
         LOG_ERROR(
             "Lua reload loadfile failed [%s] (keep old version, ref=%d, "
             "mtime=%lld, hash=%lu, in_tree=%s): cannot read file",
-            bareName, (int)script.ref, (long long)script.mtime,
+            bareName, (int)script.ref, script.mtime,
             (unsigned long)script.contentHash,
             m_script_map.count(compositeKey) ? "YES" : "NO");
         dump_caller_info(bareName);
@@ -914,7 +916,7 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
         LOG_ERROR(
             "Lua reload loadfile failed [%s] (keep old version, ref=%d, "
             "mtime=%lld, hash=%lu, in_tree=%s): %s",
-            bareName, (int)script.ref, (long long)script.mtime,
+            bareName, (int)script.ref, script.mtime,
             (unsigned long)script.contentHash,
             m_script_map.count(compositeKey) ? "YES" : "NO",
             err ? err : "unknown");
@@ -986,7 +988,7 @@ bool CLuaEngine::reload_script_by_name(const char* bareName)
 
     bool any_reloaded = false;
     std::map<std::string, LuaScript>::iterator it;
-    for (it = m_scripts.begin(); it != m_scripts.end(); it++) {
+    for (it = m_scripts.begin(); it != m_scripts.end(); ++it) {
         const char* key   = it->first.c_str();
         const char* slash = strchr(key, '/');
         const char* name  = slash ? slash + 1 : key;
@@ -1022,7 +1024,7 @@ int CLuaEngine::reload_all_scripts(bool force)
     // 遍历所有已加载脚本并重载；默认目录脚本是生产基线，非 force 跳过
     int failed = 0;
     std::map<std::string, LuaScript>::iterator it;
-    for (it = m_scripts.begin(); it != m_scripts.end(); it++) {
+    for (it = m_scripts.begin(); it != m_scripts.end(); ++it) {
         if (!force && it->second.fromDefault) continue;
         bool ok = false;
         reload_script(it->first.c_str(), &ok);
@@ -1081,7 +1083,7 @@ int CLuaEngine::check_for_reload()
 
     int reloaded = 0;
     std::map<std::string, LuaScript>::iterator it;
-    for (it = m_scripts.begin(); it != m_scripts.end(); it++) {
+    for (it = m_scripts.begin(); it != m_scripts.end(); ++it) {
         LuaScript& script = it->second;
 
         // 默认目录的脚本不参与自动热重载
@@ -1260,12 +1262,9 @@ const char* CLuaEngine::get_script_error(const char* name, LuaScriptType type)
 // 获取有错误的脚本数量
 int CLuaEngine::get_error_count()
 {
-    int count = 0;
-    std::map<std::string, LuaScript>::iterator it;
-    for (it = m_scripts.begin(); it != m_scripts.end(); it++) {
-        if (it->second.hasError) count++;
-    }
-    return count;
+    return static_cast<int>(
+        std::count_if(m_scripts.begin(), m_scripts.end(),
+                      [](const auto& entry) { return entry.second.hasError; }));
 }
 
 //---------------------------------------------------------
@@ -1403,9 +1402,8 @@ bool CLuaEngine::get_city_list(std::vector<std::string>& out)
     std::map<std::string, int> areaMap;
     if (get_data_map("city_data", "area_to_city", areaMap)) {
         out.clear();
-        for (const auto& kv : areaMap) {
-            out.push_back(kv.first);
-        }
+        std::transform(areaMap.begin(), areaMap.end(), std::back_inserter(out),
+                       [](const auto& kv) { return kv.first; });
         return true;
     }
     LOG_ERROR("GetCityList: Failed to load city data from city_data.lua");
@@ -1820,7 +1818,7 @@ int CLuaEngine::remove_callout_by_func_name(CContainer* ob,
     int removed                                = 0;
     std::map<int32_t, LuaCallout>::iterator it = m_callouts.begin();
     while (it != m_callouts.end()) {
-        LuaCallout& lc = it->second;
+        const LuaCallout& lc = it->second;
         // call_out 按对象挂载：只匹配发起者自己的、函数名一致的条目
         if (lc.owner_id == owner_id && lc.funcName == funcName) {
             // 正在执行的条目由 execute_callout 执行完自行按 key 清理，

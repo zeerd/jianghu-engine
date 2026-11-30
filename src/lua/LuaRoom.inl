@@ -1,4 +1,4 @@
-﻿// LuaRoom.inl : 由 Lua 脚本定义的地图/房间模板实现
+// LuaRoom.inl : 由 Lua 脚本定义的地图/房间模板实现
 // 注意：此文件被 LuaRoom.h 包含（模板类），不作为独立编译单元
 //
 //---------------------------------------------------------
@@ -20,9 +20,8 @@ static void c_lua_room_t_reload_bridge(void* p)
 
 template <typename T>
 CLuaRoomT<T>::CLuaRoomT(const char* scriptName)
+    : m_script_name(scriptName ? scriptName : ""), m_script_ref(LUA_NOREF)
 {
-    m_script_name = scriptName ? scriptName : "";
-    m_script_ref  = LUA_NOREF;
     CLuaRoomInstanceRegistry::register_entry(this, m_script_name.c_str(),
                                              c_lua_room_t_reload_bridge<T>);
 }
@@ -156,7 +155,7 @@ template <typename T>
 int CLuaRoomT<T>::reload_script()
 {
     // 刷新脚本引用（支持热重载：CheckForReload 已更新 m_scripts 中的 ref）
-    LuaScript* script
+    const LuaScript* script
         = g_LuaEngine->get_script(m_script_name.c_str(), LUA_SCRIPT_ROOM);
     if (script && script->ref != LUA_NOREF)
         m_script_ref = script->ref;

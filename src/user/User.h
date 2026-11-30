@@ -20,7 +20,7 @@
  */
 class CUser : public CChar {
 public:
-    int set_online_flag(int online);
+    int set_online_flag(int server_id);
 
     int query_server();
     int handle_command();

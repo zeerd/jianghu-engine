@@ -48,7 +48,7 @@ TEST(DiceCommand, NotInCppWizardTable)
 class CmdWizardDiceTest : public ::testing::Test {
 protected:
     CContainer room;
-    StateRecordingUser* wiz;
+    StateRecordingUser* wiz = nullptr;
     DiceHarness harness;
 
     void SetUp() override

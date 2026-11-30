@@ -22,9 +22,9 @@ public:
 
 class CharLookTest : public ::testing::Test {
 protected:
-    CChar* ob;  // 被观察者
-    CUser* me;  // 观察者
-    CContainer* room;
+    CChar* ob        = nullptr;  // 被观察者
+    CUser* me        = nullptr;  // 观察者
+    CContainer* room = nullptr;
     void SetUp() override
     {
         ensure_lua_env();

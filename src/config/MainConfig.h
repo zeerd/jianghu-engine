@@ -47,6 +47,19 @@ using mapping_value_t = int32_t;
 #define MAPPING_VALUE_ZERO mapping_value_t(0l)
 #endif
 
+// 槽位值的 printf 转换符：与 mapping_value_t 同宽同源，平台一换就一起换。
+// 调用点拼接本宏、不对值做强转——32/64 位的宽度问题只在本文件回答一次，
+// 槽位族别名（exp_t/money_t/amount_t 等）与槽位同源，共用本宏。
+// 各分支与该平台 int64_t 的底层 C 类型严格对应（Win64=long long、
+// LP64=long、32 位=int），转换符与实参类型逐位匹配。
+#if defined(_WIN64)
+#define MAPPING_VALUE_FMT "%lld"
+#elif defined(__LP64__)
+#define MAPPING_VALUE_FMT "%ld"
+#else
+#define MAPPING_VALUE_FMT "%d"
+#endif
+
 // 槽位值域上限：防溢出守卫（余额、经验封顶）以它为界。由 mapping_value_t
 // 推导、与别名同源，平台一换就一起换——守卫与槽位不会再各宽各的。
 // 括号包住 max 是为了避开 Windows 头里的 max 宏。

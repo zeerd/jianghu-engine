@@ -21,9 +21,8 @@ static void c_lua_npc_t_reload_bridge(void* p)
 
 template <typename T>
 CLuaNpcT<T>::CLuaNpcT(const char* scriptName)
+    : m_script_name(scriptName ? scriptName : ""), m_script_ref(LUA_NOREF)
 {
-    m_script_name = scriptName ? scriptName : "";
-    m_script_ref  = LUA_NOREF;
     CLuaNpcInstanceRegistry::register_entry(this, m_script_name.c_str(),
                                             c_lua_npc_t_reload_bridge<T>);
 }
@@ -45,7 +44,7 @@ template <typename T>
 void CLuaNpcT<T>::reload_script()
 {
     // 刷新脚本引用
-    LuaScript* script
+    const LuaScript* script
         = g_LuaEngine->get_script(m_script_name.c_str(), LUA_SCRIPT_NPC);
     if (!script || script->ref == LUA_NOREF) return;
     m_script_ref = script->ref;
@@ -161,7 +160,7 @@ int CLuaNpcT<T>::do_lua_inquiry(CChar* me, char* ask)
         // 未命中：列出所有询问菜单
         std::map<std::string, LuaInquiry_t>::iterator p;
         for (p = m_list_lua_inquiry.begin(); p != m_list_lua_inquiry.end();
-             p++) {
+             ++p) {
             const LuaInquiry_t& inq = p->second;
             if (!inq.topic.empty()) {
                 add_menu_item(inq.topic.c_str(), p->first.c_str(), me);
@@ -177,7 +176,7 @@ int CLuaNpcT<T>::do_lua_inquiry(CChar* me, char* ask)
         return 1;
     }
 
-    LuaInquiry_t& inq = m_list_lua_inquiry[ask];
+    const LuaInquiry_t& inq = m_list_lua_inquiry[ask];
     if (!inq.isFunc) {
         // 预置回答
         say(inq.answer.c_str(), me);

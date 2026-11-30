@@ -94,7 +94,7 @@ static void generate_level_exp_approx(exp_t* out, int count)
         else {
             // 指数拟合（对数线性最小二乘）: exp ≈ e^(0.304593 * lv - 31.61993)
             double v = exp(0.304593 * lv - 31.61993);
-            const double exp_max
+            constexpr double exp_max
                 = static_cast<double>((std::numeric_limits<exp_t>::max)());
             if (v >= exp_max) v = exp_max;
             out[i] = static_cast<exp_t>(v);
@@ -237,8 +237,8 @@ void CChar::remove_betrayer(CChar* me)
 
     me->flush_my_skill(me);
 
-    LOG_INFO("%s判师，消除判师记录，全部技能降%lld级！", me->name(1),
-             (long long)lv);
+    LOG_INFO("%s判师，消除判师记录，全部技能降" MAPPING_VALUE_FMT "级！",
+             me->name(1), lv);
 }
 
 //---------------------------------------------------------

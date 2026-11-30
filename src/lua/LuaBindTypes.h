@@ -12,7 +12,8 @@ struct LuaObject {
 
 static inline CMainObject* get_object(lua_State* L, int idx)
 {
-    LuaObject* ud = (LuaObject*)luaL_checkudata(L, idx, "jianghu_object");
+    const LuaObject* ud = static_cast<const LuaObject*>(
+        luaL_checkudata(L, idx, "jianghu_object"));
     if (!ud) return NULL;
     return ud->obj;
 }

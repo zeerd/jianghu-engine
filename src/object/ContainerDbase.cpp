@@ -1,4 +1,4 @@
-﻿/**
+/**
  * @file ContainerDbase.cpp
  * @brief CContainer/CMainObject: dbase & temp-mapping
  * binds (methods inline in CObject.h).  */
@@ -161,18 +161,14 @@ static int dbase_defined(lua_State* L, CMainObject* obj)
         return 1;
     }
     CMapping* m = con->query_entire_dbase();
-    if (!m) {
-        lua_pushboolean(L, 0);
-        return 1;
-    }
     lua_pushboolean(L, !m->undefinedp(key));
     return 1;
 }
 
 static int dbase_map(lua_State* L, CMainObject* obj)
 {
-    const char* key = luaL_checkstring(L, 3);
-    CMapping* m     = obj->querymap(key);
+    const char* key   = luaL_checkstring(L, 3);
+    const CMapping* m = obj->querymap(key);
     lua_pushboolean(L, m != nullptr);
     return 1;
 }
@@ -301,8 +297,8 @@ int l_dbase(lua_State* L)
 
 static int dbase_temp_map(lua_State* L, CMainObject* obj)
 {
-    const char* key = luaL_checkstring(L, 3);
-    CMapping* m     = obj->querymap_temp(key);
+    const char* key   = luaL_checkstring(L, 3);
+    const CMapping* m = obj->querymap_temp(key);
     // 与 dbase("map") 同形：只答存在性，不把 CMapping* 指针泄给脚本
     lua_pushboolean(L, m != nullptr);
     return 1;

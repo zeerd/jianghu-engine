@@ -12,7 +12,7 @@ extern bool g_reboot;
 //---------------------------------------------------------
 // Construction/Destruction
 //---------------------------------------------------------
-void CBox::locked(char* reason, count_t duration, CChar* me)
+void CBox::locked(const char* reason, count_t duration, CChar* me)
 {
     set("status", "locked");
 
@@ -77,7 +77,7 @@ int CBox::handle_action(char* comm, CChar* me, char* arg)
         }
 
         // 检查me身上是否有钥匙
-        DTItemList* t = me->get_item_list();
+        const DTItemList* t = me->get_item_list();
 
         for (auto key : *t) {
             if (EQUALSTR(key->querystr("base_name"), "key")) {
@@ -107,7 +107,7 @@ void CBox::on_enter(CContainer* me)
     m_update++;
 
     // 通知同一环境内玩家，增加了物件。
-    DTItemList* t;
+    const DTItemList* t;
 
     if (!m_environment) {
         LOG_ERROR("当%s移入%s时，发现箱子没有环境！", me->name(), name());
@@ -132,7 +132,7 @@ void CBox::on_leave(CContainer* me)
     if (!m_environment) return;  // 当Destruct时,是没有环境的。
 
     // 通知同一环境内玩家，增加了物件。
-    DTItemList* t;
+    const DTItemList* t;
 
     t = environment()->get_item_list();
     for (auto obj : *t) {
@@ -151,11 +151,11 @@ int CBox::save_local()
     if (m_environment->query("saveobjects")
         && !g_reboot)  // 当重起时,销毁物件移出不算.
         save_object();
-    DTItemList* t;
+    const DTItemList* t;
 
     t = environment()->get_item_list();
     for (auto obj : *t) {
-        if (obj->query_attr(IS_USER)) download((CChar*)obj);
+        if (obj->query_attr(IS_USER)) download(static_cast<CChar*>(obj));
     }
     return 1;
 }
@@ -312,6 +312,6 @@ int l_locked(lua_State* L)
         CMainObject* meObj = get_object(L, 4);
         if (meObj) me = dynamic_cast<CChar*>(meObj);
     }
-    box->locked((char*)season, duration, me);
+    box->locked(season, duration, me);
     return 0;
 }

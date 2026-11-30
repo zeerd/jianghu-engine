@@ -57,9 +57,11 @@ int CCmdStandard::apprentice(CChar* me, int32_t target, char* arg)
         who->delete_temp("pending/recruit");
 
         tell_object(who, "恭喜你新收了一名弟子！");
-        tell_object(me, snprintf(msg, 255, "恭喜您成为%s的第%lld代弟子。",
-                                 me->querystr("family/family_name"),
-                                 (long long)me->query("family/generation")));
+        tell_object(
+            me,
+            snprintf(msg, 255, "恭喜您成为%s的第" MAPPING_VALUE_FMT "代弟子。",
+                     me->querystr("family/family_name"),
+                     me->query("family/generation")));
         return 1;
     }
 
@@ -147,9 +149,11 @@ int CCmdStandard::recruit(CChar* me, int32_t target, char* arg)
         who->delete_temp("pending/apprentice");
 
         tell_object(me, "恭喜你新收了一名弟子！");
-        tell_object(who, snprintf(msg, 255, "恭喜您成为%s的第%lld代弟子。",
-                                  who->querystr("family/family_name"),
-                                  (long long)who->query("family/generation")));
+        tell_object(
+            who,
+            snprintf(msg, 255, "恭喜您成为%s的第" MAPPING_VALUE_FMT "代弟子。",
+                     who->querystr("family/family_name"),
+                     who->query("family/generation")));
         return 1;
     }
 
@@ -164,7 +168,6 @@ int CCmdStandard::recruit(CChar* me, int32_t target, char* arg)
 
 int CCmdStandard::expell(CChar* me, int32_t target, char* arg)
 {
-    char msg[255];
     CChar* who;
 
     if (!(who = get_room_char(me, target))) return 0;
@@ -180,6 +183,7 @@ int CCmdStandard::expell(CChar* me, int32_t target, char* arg)
     if (me->query("family/privs") == -1
         && EQUALSTR(me->querystr("family/family_name"),
                     who->querystr("family/family_name"))) {
+        char msg[255];
         message_vision(
             snprintf(msg, 255,
                      "$N对着$n说道：从今天起，你再也不是我%s的弟子了，你走吧！",
@@ -237,7 +241,8 @@ int CCmdStandard::teach(CChar* me, int32_t target, char* arg)
 
     if (!me->querymap("couple")) return notify_fail("你还没有伴侣呢！");
 
-    who = (CChar*)(me->environment())->present(me->querystr("couple/id"));
+    who = static_cast<CChar*>(
+        (me->environment())->present(me->querystr("couple/id")));
 
     if (who == NULL)
         return notify_fail("你的%s不在这里。", me->querystr("couple/gender"));
@@ -255,7 +260,6 @@ int CCmdStandard::teach(CChar* me, int32_t target, char* arg)
     if (!strlen(arg))  // 无参数，显示可以教的技能
     {
         CMapping* skills;
-        CSkill* sk;
         char skill_name[80], cmd[80];
 
         skills = me->query_skills();
@@ -269,10 +273,10 @@ int CCmdStandard::teach(CChar* me, int32_t target, char* arg)
         for (int i = 0; i < v.count(); i++) {
             count_t need_points = who->skill_need_points(v[i]);
 
-            sk = load_skill(v[i]);
+            CSkill* sk = load_skill(v[i]);
 
-            sprintf(skill_name, "%-20s %lld", sk->name(1),
-                    (long long)(need_points / pt + 1));
+            sprintf(skill_name, "%-20s " MAPPING_VALUE_FMT, sk->name(1),
+                    need_points / pt + 1);
             who->add_menu_item(skill_name,
                                snprintf(cmd, 80, "$0teach $1 %s", v[i]), me);
         }
@@ -325,11 +329,13 @@ int CCmdStandard::teach(CChar* me, int32_t target, char* arg)
 
     // 计算玩家的经验够不够
     if (who->query_valid_exp() < need_exp)
-        return notify_fail("学习%s还需%lld点经验，%s需要再历练历练。",
-                           sk->name(1), (long long)need_exp, who->name());
+        return notify_fail("学习%s还需" MAPPING_VALUE_FMT
+                           "点经验，%s需要再历练历练。",
+                           sk->name(1), need_exp, who->name());
     if (me->query_valid_exp() < need_exp)
-        return notify_fail("教会%s还需%lld点经验，你需要再历练历练。",
-                           sk->name(1), (long long)need_exp);
+        return notify_fail("教会%s还需" MAPPING_VALUE_FMT
+                           "点经验，你需要再历练历练。",
+                           sk->name(1), need_exp);
 
     char msg[255];
 
@@ -494,8 +500,10 @@ int CCmdStandard::learn(CChar* me, int32_t target, char* arg)
 
     // 计算玩家的经验够不够
     if (me->query_valid_exp() < need_exp) {
-        who->say(snprintf(msg, 255, "学习%s还需%lld点经验，你再去历练历练吧。",
-                          sk->name(1), (long long)need_exp),
+        who->say(snprintf(msg, 255,
+                          "学习%s还需" MAPPING_VALUE_FMT
+                          "点经验，你再去历练历练吧。",
+                          sk->name(1), need_exp),
                  me);
         who->send_menu(me);
         return 1;
@@ -561,7 +569,7 @@ int CCmdStandard::abandon(CChar* me, int32_t target, char* arg)
     return 1;
 }
 
-int CCmdStandard::enforce(CChar* me, int32_t target, char* arg)
+int CCmdStandard::enforce(CChar* me, int32_t target, const char* arg)
 {
     int pts;
 
@@ -670,8 +678,8 @@ int CCmdStandard::enable(CChar* me, int32_t target, char* arg)
 
     // 判断是否用于组合
     if (strlen(me->query_skill_prepared(base_skill.c_str()))) {
-        CMapping* prepare = me->query_skill_prepare();
-        prepare->clear();
+        CMapping* prepare_map = me->query_skill_prepare();
+        prepare_map->clear();
         tell_object(me, "你改用另一种空手技能，空手技能必须重新激发。");
     }
 

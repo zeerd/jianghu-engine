@@ -31,7 +31,7 @@ void message_channel(const char* channel, const char* msg, CChar* me,
 void message_vision(const char* msg, CContainer* me, CContainer* you = NULL,
                     bool self = false);
 void message(const char* channel, const char* chat, MAP2USER* ulist,
-             CContainer* me = NULL, CContainer* who = NULL);
+             const CContainer* me = NULL, const CContainer* who = NULL);
 void message_vision_room(CContainer* me, const char* room, const char* chatmsg,
-                         CContainer* exclude  = NULL,
-                         CContainer* exclude2 = NULL);
+                         const CContainer* exclude  = NULL,
+                         const CContainer* exclude2 = NULL);

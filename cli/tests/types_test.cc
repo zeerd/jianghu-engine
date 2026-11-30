@@ -30,6 +30,19 @@ TEST(GameMessage, GetIntParsesAndFallsBack)
     EXPECT_EQ(m.get_int("missing", 7), 7);
 }
 
+// 协议数值字段一律 64 位：整条 int64 值域都要能原样取回，越界才回落默认值。
+TEST(GameMessage, GetIntParsesFullInt64Range)
+{
+    GameMessage m;
+    m.params["big"]  = "5000000000";
+    m.params["min"]  = "-9223372036854775808";
+    m.params["over"] = "9223372036854775808";
+    m.params["neg"]  = "-1234567890123";
+    EXPECT_EQ(m.get_int("big"), 5000000000);
+    EXPECT_EQ(m.get_int("neg"), -1234567890123);
+    EXPECT_EQ(m.get_int("over"), 0);
+}
+
 TEST(GameMessage, HasChecksPresence)
 {
     GameMessage m;

@@ -114,9 +114,9 @@ private:
     // 签名 TTL 判定并登记（仅监控线程/单测直接调用的串行上下文）
     bool should_trigger(uint64_t signature, int64_t now_ms);
     // 上下文落盘，返回文件路径；失败返回空串
-    std::string write_context_file(const std::string& snapshot);
+    static std::string write_context_file(const std::string& snapshot);
     // plan 落盘，返回文件路径；失败返回空串
-    std::string save_plan(const std::string& plan, int level);
+    static std::string save_plan(const std::string& plan, int level);
     // 直推模式（无 opencode）：把快照正文推飞书，推送结果记 INFO
     void push_snapshot(const std::string& snapshot,
                        const std::string& trigger_line, int level);

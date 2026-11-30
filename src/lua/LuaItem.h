@@ -40,7 +40,7 @@ struct has_owner_is_killed : std::true_type {};
 template <typename T>
 class CLuaItemT : public T {
 public:
-    CLuaItemT(const char* scriptName);
+    explicit CLuaItemT(const char* scriptName);
     virtual ~CLuaItemT();
 
     // 重写 create()：调用 Lua 脚本的 create 函数
@@ -125,7 +125,7 @@ private:
     {
         T::owner_is_killed(killer);
     }
-    void call_base_owner_is_killed(std::false_type, CChar* killer)
+    static void call_base_owner_is_killed(std::false_type, CChar* killer)
     { /* 基类无此方法，忽略 */ }
 
     // 基类 Do_Action 回退：调用 T 的直接基类实现（对 CEquip 系为

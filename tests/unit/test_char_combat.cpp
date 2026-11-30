@@ -12,8 +12,8 @@ extern char g_notify_fail_msg[512];
 
 class CharCombatTest : public ::testing::Test {
 protected:
-    CChar* ch;
-    CChar* foe;
+    CChar* ch  = nullptr;
+    CChar* foe = nullptr;
     void SetUp() override
     {
         ch = new CChar();
@@ -270,7 +270,7 @@ int ProbeBusyDrop(CChar*)
     ++g_busy_calls;
     return 0;
 }
-int ProbeIntrClear(CChar*, CChar*, char* how)
+int ProbeIntrClear(CChar*, CChar*, const char* how)
 {
     strncpy(g_intr_how, how, sizeof(g_intr_how) - 1);
     return 1;
@@ -436,7 +436,7 @@ TEST_F(CharCombatTest, Interrupt_HookReturningTrueClearsBusy)
     b->start_busy(&ProbeBusyKeep, &ProbeIntrClear);
     EXPECT_TRUE(b->is_busy());
 
-    b->interrupt_me(foe, (char*)"被击退");
+    b->interrupt_me(foe, "被击退");
     EXPECT_FALSE(b->is_busy()) << "中断钩子放行 → 忙碌全清(241-244)";
     EXPECT_STREQ("被击退", g_intr_how) << "中断原因原样传递";
 
@@ -497,7 +497,7 @@ TEST_F(BusyStatePushTest, InterruptBusyPushesStateToOwner)
     actor.start_busy(&ProbeBusyKeep, &ProbeIntrClear);
     actor.clear();  // 隔离出「中断放行」的效果
 
-    actor.interrupt_me(foe_char, (char*)"被击退");
+    actor.interrupt_me(foe_char, "被击退");
 
     EXPECT_FALSE(actor.is_busy());
     EXPECT_GT(actor.sent, 0) << "中断同样是翻转，必须推一次 STATE";

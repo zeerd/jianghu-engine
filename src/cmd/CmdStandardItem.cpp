@@ -5,7 +5,7 @@
 
 int CCmdStandard::get(CChar* me, int32_t target, char* arg)
 {
-    char cmd[255], szEnv[40], szNum[40];
+    char cmd[255];
     CContainer *who, *env, *obj = NULL;
     amount_t num = 0;
     int ap       = 30;
@@ -15,6 +15,7 @@ int CCmdStandard::get(CChar* me, int32_t target, char* arg)
 
     env = me->environment();
     if (strlen(arg)) {
+        char szEnv[40], szNum[40];
         analyse_string(arg, szEnv, 40);
         analyse_string(szEnv, szNum, 40);
         if (atol(szEnv)) env = env->present(atol(szEnv));
@@ -68,7 +69,7 @@ int CCmdStandard::get(CChar* me, int32_t target, char* arg)
         num = who->query_amount();
     }
 
-    snprintf(cmd, 255, "%s拾起数量%lld的%s。", me->name(), (long long)num,
+    snprintf(cmd, 255, "%s拾起数量" MAPPING_VALUE_FMT "的%s。", me->name(), num,
              obj->name());
 
     if (obj->move(me))
@@ -99,14 +100,13 @@ int CCmdStandard::use(CChar* me, int32_t target, char* arg)
     if ((env->query("no_use") || env->query("no_all")) && is_user(me))
         return notify_fail("这里禁止使用道具。");
 
-    char szTarget[40];
-
     if (me->is_busy()) return notify_fail("你上一个动作还没有完成！");
 
     int ap = 50;
     if (!(who = get_self_object(me, target))) return 0;
 
     if (strlen(arg)) {
+        char szTarget[40];
         analyse_string(arg, szTarget, 40);
         if (!(obj = get_room_object(me, atol(szTarget)))
             && !(obj = get_self_object(me, atol(szTarget))))
@@ -176,7 +176,7 @@ int CCmdStandard::wield(CChar* me, int32_t target, char* arg)
     return 0;
 }
 
-int CCmdStandard::un_wield(CChar* me, int32_t target, char* arg)
+int CCmdStandard::un_wield(CChar* me, int32_t target, const char* arg)
 {
     int ap = 25;
     CContainer* who;
@@ -191,11 +191,10 @@ int CCmdStandard::un_wield(CChar* me, int32_t target, char* arg)
     if (strcmp(arg, "all") == 0)  // 无参数表示全部卸下
     {
         DTItemList search;
-        CContainer* obj;
 
         copy_list(&search, me->get_item_list());
         for (auto val : search) {
-            obj = val;
+            CContainer* obj = val;
             if (check_ap(ap, me)
                 && dynamic_cast<IActionHandler*>(obj)->do_action(
                     CChar::DO_UNWIELD)) {
@@ -236,13 +235,12 @@ int CCmdStandard::un_wield(CChar* me, int32_t target, char* arg)
 int CCmdStandard::do_drop(CChar* me, CContainer* obj, CContainer* env,
                           mapping_value_t x, mapping_value_t y)
 {
-    char msg[255];
-
     // 定位
     set_live_point(obj, x, y);
 
     amount_t amount = obj->query_amount();
     if (obj->move(env)) {
+        char msg[255];
         if (obj->is_character()) {
             message_vision(
                 snprintf(msg, 255, "$N将$n从背上放了下来，躺在%s里。",
@@ -250,9 +248,11 @@ int CCmdStandard::do_drop(CChar* me, CContainer* obj, CContainer* env,
                 me, obj);
         }
         else {
-            message_vision(snprintf(msg, 255, "$N向%s里丢下数量%lld的$n。",
-                                    env->name(), (long long)amount),
-                           me, obj);
+            message_vision(
+                snprintf(msg, 255,
+                         "$N向%s里丢下数量" MAPPING_VALUE_FMT "的$n。",
+                         env->name(), amount),
+                me, obj);
             if (!obj->query("value")) {
                 tell_object(
                     me, "因为这样东西并不值钱，所以人们并不会注意到它的存在。");
@@ -267,7 +267,6 @@ int CCmdStandard::do_drop(CChar* me, CContainer* obj, CContainer* env,
 int CCmdStandard::drop(CChar* me, int32_t target, char* arg)
 {
     CContainer *env, *who;
-    char szTo[80], szY[80], szEnv[40], szNum[20];
     int ap            = 30;
     amount_t num      = 0;
     mapping_value_t x = 0, y = 0;
@@ -281,6 +280,7 @@ int CCmdStandard::drop(CChar* me, int32_t target, char* arg)
         return notify_fail("这里禁止丢弃物品。");
 
     if (strlen(arg)) {
+        char szTo[80], szY[80], szEnv[40], szNum[20];
         analyse_string(arg, szY, 80);
         analyse_string(szY, szTo, 80);
         analyse_string(szTo, szEnv, 40);
@@ -351,8 +351,8 @@ int CCmdStandard::do_give(CChar* me, CContainer* obj, CChar* who)
         return notify_fail("对方好象不愿意收下你的东西。");
 
     int32_t objid = obj->object_id();
-    snprintf(cmd, 255, "$N给$n数量%lld的%s。", (long long)obj->query_amount(),
-             obj->name());
+    snprintf(cmd, 255, "$N给$n数量" MAPPING_VALUE_FMT "的%s。",
+             obj->query_amount(), obj->name());
 
     if (who->query_attr(CChar::IS_NPC)) {
         if (!static_cast<CNpc*>(who)->accept_object(me, obj)) {
@@ -378,14 +378,14 @@ int CCmdStandard::do_give(CChar* me, CContainer* obj, CChar* who)
 
 int CCmdStandard::give(CChar* me, int32_t target, char* arg)
 {
-    CContainer *env, *who;
+    CContainer* who;
     CChar* Target;
     char szTarget[40], szNum[20];
     int ap          = 30;
     amount_t num    = 0;
     CContainer* obj = 0;
 
-    if (!(env = me->environment())) return 0;
+    if (!me->environment()) return 0;
     if (!strlen(arg)) return 0;
 
     analyse_string(arg, szTarget, 40);

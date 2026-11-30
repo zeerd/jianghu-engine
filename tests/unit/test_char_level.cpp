@@ -11,7 +11,7 @@
 
 class CharLevelTest : public ::testing::Test {
 protected:
-    CChar* ch;
+    CChar* ch = nullptr;
     void SetUp() override
     {
         ch = new CChar();

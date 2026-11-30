@@ -107,9 +107,12 @@ bool CWinHttpTransport::post_json(const std::string& url,
         return false;
     }
 
-    std::wstring host(uc.lpszHostName, uc.dwHostNameLength);
-    std::wstring path(uc.lpszUrlPath, uc.dwUrlPathLength);
-    if (uc.dwExtraInfoLength > 0) {
+    // 指针为空表示该段缺失：留空串，正常 URL 各段都解析出来时与原行为一致
+    std::wstring host;
+    if (uc.lpszHostName) host.assign(uc.lpszHostName, uc.dwHostNameLength);
+    std::wstring path;
+    if (uc.lpszUrlPath) path.assign(uc.lpszUrlPath, uc.dwUrlPathLength);
+    if (uc.lpszExtraInfo && uc.dwExtraInfoLength > 0) {
         path.append(uc.lpszExtraInfo, uc.dwExtraInfoLength);
     }
 

@@ -1,4 +1,4 @@
-﻿// test_cmd_user_social.cpp - Unit tests for CmdUserSocial.cpp
+// test_cmd_user_social.cpp - Unit tests for CmdUserSocial.cpp
 //
 // Tests social/game state underlying the command handlers.
 //
@@ -78,10 +78,10 @@ protected:
         CCmdUser::nullify_vote(ob, vote_id, 0);
     }
 
-    CChar* me;
-    CChar* other;  // 与 me 对话/交互的玩家（非 NPC）
-    CNpc* npc;
-    CContainer* room;
+    CChar* me        = nullptr;
+    CChar* other     = nullptr;  // 与 me 对话/交互的玩家（非 NPC）
+    CNpc* npc        = nullptr;
+    CContainer* room = nullptr;
     MockDatabase* db = nullptr;
     std::vector<StateRecordingUser*> online_users;
 
@@ -830,6 +830,18 @@ TEST_F(CmdUserSocialTest, Mv_SetsMapTempsAndSkipsSelf)
     EXPECT_EQ(me->query_temp("map/ac"), 1);
 }
 
+TEST_F(CmdUserSocialTest, Mv_IncompleteArgsIsNoOp)
+{
+    // 参数不全的坐标包按空操作处理：不落定位、不广播，返回值仍是「已处理」
+    char arg[] = "10 20";
+    ASSERT_EQ(CallMv(me, 0, arg), 1);
+    EXPECT_EQ(me->query_temp("map/bx"), 0);
+    EXPECT_EQ(me->query_temp("map/by"), 0);
+    EXPECT_EQ(me->query_temp("map/ex"), 0);
+    EXPECT_EQ(me->query_temp("map/ey"), 0);
+    EXPECT_EQ(me->query_temp("map/ac"), 0);
+}
+
 TEST_F(CmdUserSocialTest, Loc_NonUserReturnsZero)
 {
     char arg[] = "1 2";
@@ -846,6 +858,20 @@ TEST_F(CmdUserSocialTest, Loc_UserSetsLivePointAndClearsLoading)
     ASSERT_EQ(CallLoc(u, 0, arg), 1);
     EXPECT_EQ(u->query_temp("map/bx"), 7);
     EXPECT_EQ(u->query_temp("map/by"), 8);
+    EXPECT_EQ(u->query_temp("client/loading"), 0);
+}
+
+TEST_F(CmdUserSocialTest, Loc_IncompleteArgsLocatesAtOrigin)
+{
+    // 参数不全按原点定位：加载收尾（on_enter / 清 loading）仍走完
+    StateRecordingUser* u = MakeOnline("loc_short", "缺参定位人");
+    u->set_temp("client/loading", (long)1);
+    u->clear();
+
+    char arg[] = "7";
+    ASSERT_EQ(CallLoc(u, 0, arg), 1);
+    EXPECT_EQ(u->query_temp("map/bx"), 0);
+    EXPECT_EQ(u->query_temp("map/by"), 0);
     EXPECT_EQ(u->query_temp("client/loading"), 0);
 }
 

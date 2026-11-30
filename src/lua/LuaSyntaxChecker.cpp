@@ -13,7 +13,8 @@
  *                   "attempt to call a nil value (global 'get_db_type')"。
  *  4. 未绑定方法    self:set_verbs(...) / self:Ready_PK() —— 对象元表里只有
  *                   set_beast_verbs / ready_pk，名字或大小写不符即取到 nil。
- *                   同型：Pay_Player 对 pay_player。
+ *                   同型：Pay_Player 对 pay_player。点调用 x.method( 与冒号
+ *                   调用 x:method( 同口径，只认接收者是不是链首。
  *                   接收者为 self 时口径更严：self 恒为引擎压入的对象
  *                   userdata，能取到的只有 jianghu_object 元表的键，脚本表
  *                   字段（function npc.foo）经 self:foo() 不可达——「某个
@@ -24,10 +25,10 @@
  *                   挂不上。规则见 docs/guide/call_out.md（规则1：写成
  *                   模块名.名字）。
  *  6. 钩子冒烟      （默认开）静态只能证明"名字存在"，这道把引擎本来就会
- *                   做的调用真跑一遍：item 的 create / do_use。钩子抛出的
- *                   错误（引擎侧 pcall 吞掉只写日志）、被脚本自己的 pcall
- *                   吞掉的错误、模块体执行期错误，一律记为违规。实现见
- *                   LuaSmokeCheck.cpp。
+ *                   做的调用真跑一遍：六个类型根下每个脚本的模块体，以及
+ *                   item 的 create / do_use。钩子抛出的错误（引擎侧 pcall
+ *                   吞掉只写日志）、被脚本自己的 pcall 吞掉的错误、模块体
+ *                   执行期错误，一律记为违规。实现见 LuaSmokeCheck.cpp。
  *
  *  7. random 语义    全局 random()（已废弃，0 基 [0, n-1]，见 Random.cpp）与
  *                   math.random（1 基 [1, n]）混用：t[random(i)] 取到 nil、
@@ -51,6 +52,20 @@
  *                   "must return a module table"（数据集 pub_monster 缺 return
  *                   一例；command/addcard 等 5 例返回 function）。块栈只判
  *                   「在不在 function 体内」，函数体内的 return 不算。
+ *  11. hook 名白名单 脚本定义的 hooks.<name> 必须是某个 CLuaHookCall("<name>")
+ *                   的消费点，否则引擎永不调用、静默失效；脚本裸调用
+ *                   hooks.<name>( 而全语料无人定义，运行期 nil 调用。白名单
+ *                   手抄，由 HookWhitelist/ReconcileWithSource 与 src/ 对账。
+ *  12. 死移除       remove_call_out("<name>") 的目标全语料无人注册 = 定时器
+ *                   从未被取消过，回调照跑（拼错 / 注册改名）。注册名集合取
+ *                   字面量 call_out；检出裸标识符式动态注册即整道降级为 NOTE，
+ *                   因为那时名字可能就存在变量里、集合会缺项。按名注册只有
+ *                   Lua 绑定 -> register_callout 一条路（还要求目标是脚本表里
+ *                   已有的函数），CContainer::call_out(CALLOUTFUNC,…) 存的是
+ *                   函数指针、没有名字，所以扫 Lua 语料即全集。
+ *  13. 数据键解析   load("<kind>", "<name>") 的 name 解析不到实体脚本 = 运行期
+ *                   装载落空。口径直接问引擎的 script_exists（内部即
+ *                   m_script_map + 房间中文名映射），不在校验侧复刻路径规则。
  *
  *  第 3、4 道必须拿到"引擎到底绑了什么"才有判断依据，故本文件自持调用
  *  lua_bind_init()（幂等），不依赖调用方是否已初始化——历史上 check-lua 只跑
@@ -72,11 +87,11 @@
  *      函数返回的 float 不判；'//' 与 math.floor(...)/math.modf(...) 内的 '/'
  *      视为整型。防线8 的局部变量追踪是文件平面的：同名局部、跨函数同名按
  *      宁可漏的口径跳过（与盲区2 同源的取舍）。
- *   6. 防线9 只跟踪字面量 require 直接绑定的局部：别名转发（local a = m）、
- *      经字段保存的 require、m.sub.fn() 的 fn、require "lit".field 无括号
- *      直链都追不到接收者，不判；模块导出面静态不可判（动态键 / 元表 /
- *      分支返回）时整模块不报——其中"整个模块没返回表"这一形态已由防线10
- *      在受检范围内兜住。
+ *   6. 防线9 只跟踪字面量 require 直接绑定的局部：经字段保存的 require、
+ *      m.sub.fn() 的 fn、以及 `m.sub` 这类非链首接收者追不到，不判；模块
+ *      导出面静态不可判（动态键 / 元表 / 分支返回）时整模块不报——其中
+ *      "整个模块没返回表"这一形态已由防线10 在受检范围内兜住。
+ *      别名转发（local a = m）已收进绑定集：那里 a 就是同一张表。
  *   7. 防线10 只认静态可判的形状：顶层 return 出的是调用、括号包裹或其它
  *      表达式时无法确定类型，放行；顶层 return 藏在 if/else 分支里、而某些
  *      分支不返回时，控制流可达性不在本道。
@@ -154,6 +169,10 @@ static void collect_lua_files(const std::string& dir,
         FindClose(hFind);
     }
 }
+
+// LuaObjects.cpp：create_item 的 C++ 类型名单（声明放匿名命名空间之外，
+// 否则会在这里新声明一个内部链接的同名函数，把全局那个遮蔽掉）
+bool is_cpp_item_type(const std::string& item_name);
 
 namespace {
 
@@ -468,6 +487,29 @@ struct FileScan {
     // 局部变量的作用域从声明语句**之后**才开始，区间内的 X 解析成全局
     // （运行期为 nil）——候选收集据此不放行。
     std::map<std::string, std::vector<std::pair<size_t, size_t>>> init_scope;
+
+    // locals 是「本文件出现过这个局部名」的平铺集合，分不出它属于哪个块：
+    // 内层声明会泄漏到全文件，把外层乃至别的函数里的全局读一起放走。判定
+    // 一个读是不是局部，要看声明处的作用域有没有覆盖到这个读。
+    // 每项 = {名字词元下标, 作用域锚点词元下标}：名字词元用于识别「这是一次
+    // 声明而非读」，锚点用于取作用域终点——`local function f` 的 f 紧跟在
+    // function 之后，按名字词元取会算进 f 自己的函数体，f 在体外就失联了。
+    std::map<std::string, std::vector<std::pair<size_t, size_t>>> local_decls;
+    // 每个词元处最内层作用域容器的终点；锚点词元上的那一项即该局部可见到哪
+    std::vector<size_t> scope_end;
+
+    bool is_local(const std::string& name, size_t k) const
+    {
+        auto it = local_decls.find(name);
+        if (it == local_decls.end()) return false;
+        for (const std::pair<size_t, size_t>& decl : it->second) {
+            const size_t d = decl.first;   // 名字词元：d > k 是声明之前的读
+            const size_t a = decl.second;  // 锚点：作用域从这里算
+            if (d > k || a >= scope_end.size()) continue;
+            if (k <= scope_end[a]) return true;
+        }
+        return false;
+    }
 };
 
 // 词元 k 是否落在 `local name = { ... }` 自己的构造器里
@@ -475,9 +517,10 @@ bool inside_own_init(const FileScan& fs, const std::string& name, size_t k)
 {
     auto it = fs.init_scope.find(name);
     if (it == fs.init_scope.end()) return false;
-    for (const auto& range : it->second)
-        if (range.first < k && k < range.second) return true;
-    return false;
+    return std::any_of(it->second.begin(), it->second.end(),
+                       [k](const std::pair<size_t, size_t>& range) {
+                           return range.first < k && k < range.second;
+                       });
 }
 
 void analyze_scope(const std::vector<LexTok>& toks, FileScan& fs)
@@ -492,59 +535,86 @@ void analyze_scope(const std::vector<LexTok>& toks, FileScan& fs)
     // 跨文件读者被误报成未绑定全局；反之不区分字段又会把 `{ a = 1 }` 的 a
     // 当全局放行，两者都不行，所以按块栈取"最内层容器"来判。
     std::vector<char> blocks;
+    // 与 blocks 同步的开块词元下标：闭块时记下它到哪个词元为止，局部名的
+    // 可见范围就是它声明处那个容器的终点。n 作「没有容器」的哨兵。
+    std::vector<size_t> open_idx;
+    std::vector<size_t> inner_open(n, n);
+    std::map<size_t, size_t> close_at;
     std::vector<bool> is_field(n, false);
     bool pending_do = false;  // for / while 头部自带的 do 不单独入栈
+
+    auto is_scope   = [](char c) { return c == 'f' || c == 'b' || c == 'r'; };
+    auto push_block = [&blocks, &open_idx, is_scope](char c, size_t at) {
+        blocks.push_back(c);
+        // 只有块关键字开作用域：`(` `{` 是容器不是作用域，形参的可见期是
+        // 整个函数体而不是参数表。
+        if (is_scope(c)) open_idx.push_back(at);
+    };
+    // record=false 只用于 repeat：until 的条件仍看得见循环体里的局部，而条件
+    // 的终点静态定不下来，不闭块（可见到文件尾）只会漏判、不会误报。
+    auto pop_block
+        = [&blocks, &open_idx, &close_at, is_scope](size_t at, bool record) {
+              if (blocks.empty()) return;
+              const char c = blocks.back();
+              blocks.pop_back();
+              if (!is_scope(c)) return;
+              if (record) close_at[open_idx.back()] = at;
+              open_idx.pop_back();
+          };
+
     for (size_t k = 0; k < n; ++k) {
+        inner_open[k]   = open_idx.empty() ? n : open_idx.back();
         const LexTok& t = toks[k];
         if (t.kind == LT_KW) {
             if (t.text == "function") {
-                blocks.push_back('f');
+                push_block('f', k);
             }
             else if (t.text == "if") {
-                blocks.push_back('b');
+                push_block('b', k);
             }
             else if (t.text == "for" || t.text == "while") {
-                blocks.push_back('b');
+                push_block('b', k);
                 pending_do = true;
             }
             else if (t.text == "do") {
                 if (pending_do)
                     pending_do = false;
                 else
-                    blocks.push_back('b');
+                    push_block('b', k);
             }
             else if (t.text == "repeat") {
-                blocks.push_back('r');
+                push_block('r', k);
             }
             else if (t.text == "until") {
-                if (!blocks.empty() && blocks.back() == 'r') blocks.pop_back();
+                if (!blocks.empty() && blocks.back() == 'r')
+                    pop_block(k, false);
             }
             else if (t.text == "end") {
                 if (!blocks.empty()
                     && (blocks.back() == 'f' || blocks.back() == 'b'))
-                    blocks.pop_back();
+                    pop_block(k, true);
             }
             continue;
         }
         if (t.kind != LT_OP) continue;
         if (t.text == "{") {
-            blocks.push_back('{');
+            push_block('{', k);
         }
         else if (t.text == "(") {
-            blocks.push_back('(');
+            push_block('(', k);
         }
         else if (t.text == "[") {
-            blocks.push_back('[');
+            push_block('[', k);
         }
         else if (t.text == ")") {
-            if (!blocks.empty() && blocks.back() == '(') blocks.pop_back();
+            if (!blocks.empty() && blocks.back() == '(') pop_block(k, true);
         }
         else if (t.text == "]") {
-            if (!blocks.empty() && blocks.back() == '[') blocks.pop_back();
+            if (!blocks.empty() && blocks.back() == '[') pop_block(k, true);
         }
         else if (t.text == "}") {
-            while (!blocks.empty() && blocks.back() != '{') blocks.pop_back();
-            if (!blocks.empty()) blocks.pop_back();
+            while (!blocks.empty() && blocks.back() != '{') pop_block(k, true);
+            if (!blocks.empty()) pop_block(k, true);
         }
         else if (t.text == "=" && k > 0 && toks[k - 1].kind == LT_NAME) {
             // 从栈顶往下找最近的 { 或 function：先碰到 '{' 才是表字段
@@ -558,6 +628,18 @@ void analyze_scope(const std::vector<LexTok>& toks, FileScan& fs)
         }
     }
 
+    // 每个词元的可见范围终点：声明处的容器闭在哪，局部就活到哪
+    fs.scope_end.resize(n);
+    for (size_t k = 0; k < n; ++k) {
+        const size_t o = inner_open[k];
+        if (o >= n) {
+            fs.scope_end[k] = n;
+            continue;
+        }
+        std::map<size_t, size_t>::const_iterator it = close_at.find(o);
+        fs.scope_end[k] = (it == close_at.end()) ? n : it->second;
+    }
+
     for (size_t k = 0; k < n; ++k) {
         const LexTok& t = toks[k];
         if (t.kind != LT_KW) continue;
@@ -566,13 +648,16 @@ void analyze_scope(const std::vector<LexTok>& toks, FileScan& fs)
             size_t m = k + 1;
             // local function NAME
             if (m < n && toks[m].kind == LT_KW && toks[m].text == "function") {
-                if (m + 1 < n && toks[m + 1].kind == LT_NAME)
+                if (m + 1 < n && toks[m + 1].kind == LT_NAME) {
                     fs.locals.insert(toks[m + 1].text);
+                    fs.local_decls[toks[m + 1].text].push_back({m + 1, k});
+                }
                 continue;
             }
             // local a, b, c [= ...]
             while (m < n && toks[m].kind == LT_NAME) {
                 fs.locals.insert(toks[m].text);
+                fs.local_decls[toks[m].text].push_back({m, k});
                 ++m;
                 if (m < n && toks[m].kind == LT_OP && toks[m].text == ",") {
                     ++m;
@@ -621,7 +706,7 @@ void analyze_scope(const std::vector<LexTok>& toks, FileScan& fs)
                 }
             }
             if (path.size() == 1) {
-                if (fs.locals.count(path[0]) == 0) fs.defs.insert(path[0]);
+                if (!fs.is_local(path[0], k + 1)) fs.defs.insert(path[0]);
             }
             else if (path.size() > 1) {
                 fs.methods.insert(path.back());
@@ -639,6 +724,7 @@ void analyze_scope(const std::vector<LexTok>& toks, FileScan& fs)
                     }
                     else if (pd == 1 && toks[m].kind == LT_NAME) {
                         fs.locals.insert(toks[m].text);
+                        fs.local_decls[toks[m].text].push_back({m, m});
                     }
                     ++m;
                 }
@@ -658,7 +744,10 @@ void analyze_scope(const std::vector<LexTok>& toks, FileScan& fs)
                 if (h.kind == LT_OP && h.text == "=") break;
                 if (h.kind == LT_KW && (h.text == "in" || h.text == "do"))
                     break;
-                if (h.kind == LT_NAME) fs.locals.insert(h.text);
+                if (h.kind == LT_NAME) {
+                    fs.locals.insert(h.text);
+                    fs.local_decls[h.text].push_back({m, m});
+                }
                 ++m;
             }
             continue;
@@ -706,7 +795,7 @@ void analyze_scope(const std::vector<LexTok>& toks, FileScan& fs)
             continue;
         }
 
-        if (fs.locals.count(t.text)) continue;
+        if (fs.is_local(t.text, k)) continue;
 
         // 语句级赋值即建立全局：x = 1、x = function(...) 都算
         // （damage_msg.lua 用 damage_msg = function 定义全局函数，
@@ -902,11 +991,13 @@ size_t match_brace(const std::vector<LexTok>& toks, size_t open)
     return toks.size();
 }
 
-// 实参区间 (open, close) 内是否出现 float 除法 '/'。math.floor(...) 与
-// math.modf(...) 的实参除外：floor 取整、modf 取整数部分，结果都恒有整数
-// 表示；'//' 是另一个 token，本函数不认它。
-bool has_float_division(const std::vector<LexTok>& toks, size_t open,
-                        size_t close)
+// 实参区间 (open, close) 内会产生「可能没有整数表示的 float」的写法：
+//   '/'  浮点除法（math.floor / math.modf 的实参除外——取整后恒有整数表示）
+//   '^'  幂运算在 Lua 里产出 float
+//   字面量浮点且小数部分非零（2.0 有整数表示，2.5 没有）
+// '//' 是另一个 token，本函数不认它。
+bool has_non_integer_expr(const std::vector<LexTok>& toks, size_t open,
+                          size_t close)
 {
     size_t floor_close = 0;
     for (size_t j = open + 1; j < close; ++j) {
@@ -920,7 +1011,15 @@ bool has_float_division(const std::vector<LexTok>& toks, size_t open,
             floor_close = match_paren(toks, j + 1);
             continue;
         }
-        if (t.kind == LT_OP && t.text == "/") return true;
+        if (t.kind == LT_OP && (t.text == "/" || t.text == "^")) return true;
+        if (t.kind == LT_NUM) {
+            const size_t dot = t.text.find('.');
+            if (dot != std::string::npos) {
+                for (size_t d = dot + 1; d < t.text.size(); ++d) {
+                    if (t.text[d] >= '1' && t.text[d] <= '9') return true;
+                }
+            }
+        }
     }
     return false;
 }
@@ -932,8 +1031,9 @@ bool under_textbook_root(const std::string& path)
 {
     std::string s = "\\" + path;
     std::replace(s.begin(), s.end(), '/', '\\');
-    for (char& c : s)
-        if (c >= 'A' && c <= 'Z') c = (char)(c - 'A' + 'a');
+    std::transform(s.begin(), s.end(), s.begin(), [](char c) {
+        return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c;
+    });
     return s.find("\\lua-default\\") != std::string::npos
            || s.find("\\lua-sample\\") != std::string::npos;
 }
@@ -1066,13 +1166,11 @@ void detect_random_index(
         // 这里读的是另一个局部（数据集 mfnpc_1 就是 for 循环变量 i 撞了同名
         // 局部）—— 不判，宁可漏、不可误报。
         if (k < it->second.tok) continue;
-        bool cross_function = false;
-        for (size_t j = it->second.tok + 1; j < k; ++j) {
-            if (toks[j].kind == LT_KW && toks[j].text == "function") {
-                cross_function = true;
-                break;
-            }
-        }
+        const bool cross_function = std::any_of(
+            toks.begin() + it->second.tok + 1, toks.begin() + k,
+            [](const LexTok& tok) {
+                return tok.kind == LT_KW && tok.text == "function";
+            });
         if (cross_function) continue;
         Violation v;
         v.line = toks[k + 1].line;
@@ -1095,16 +1193,17 @@ void detect_random_float_arg(const std::vector<LexTok>& toks,
         if (kind == RAND_NONE) continue;
         const size_t open  = k + 1;
         const size_t close = match_paren(toks, open);
-        if (close == toks.size() || !has_float_division(toks, open, close))
+        if (close == toks.size() || !has_non_integer_expr(toks, open, close))
             continue;
         Violation v;
         v.line = toks[k].line;
         v.key  = "R:" + rel + ":intarg";
         v.detail = std::string(kind == RAND_MATH ? "math.random" : "random")
-                   + " takes an integer argument, but '/' in the argument"
+                   + " takes an integer argument, but the argument contains"
+                     " '/', '^' or a non-zero fractional literal, any of which"
                      " yields a float that may have no integer representation"
                      " (runtime: number has no integer representation). Use"
-                     " '//' or wrap it in math.floor(...)";
+                     " '//', integer literals, or wrap it in math.floor(...)";
         out.push_back(v);
     }
 }
@@ -1230,7 +1329,7 @@ void detect_random_misuse(const std::vector<LexTok>& toks,
 // 的 %d/%i/%o/%u/%x 转换符按整型实参同判。
 //
 // 只判实参里的 '/'：'//' 是另一个 token；math.floor(...) 与 math.modf(...)
-// 的结果恒有整数表示，其内部的 '/' 由 has_float_division 一并放行。字面量
+// 的结果恒有整数表示，其内部的 '/' 由 has_non_integer_expr 一并放行。字面量
 // 浮点、'^'、函数返回的 float 不判。
 //
 // 间接形态（先存局部、再传给绑定）按 token 顺序追踪：赋值语句的右侧扫完才
@@ -1457,7 +1556,7 @@ void detect_integer_arg_float(const std::vector<LexTok>& toks,
         e.pos       = rhs_end;
         e.kind      = 0;
         e.name      = toks[name_idx].text;
-        e.float_rhs = has_float_division(toks, eq, rhs_end);
+        e.float_rhs = has_non_integer_expr(toks, eq, rhs_end);
         e.decl_tok  = name_idx;
         e.decl_line = toks[name_idx].line;
         events.push_back(e);
@@ -1536,7 +1635,7 @@ void detect_integer_arg_float(const std::vector<LexTok>& toks,
             const size_t ae = args[arg_idx].second;
             if (ab >= ae) continue;
 
-            if (has_float_division(toks, ab - 1, ae)) {
+            if (has_non_integer_expr(toks, ab - 1, ae)) {
                 Violation v;
                 v.line = toks[k].line;
                 v.key  = "I:" + rel + ":" + call_name;
@@ -1550,13 +1649,9 @@ void detect_integer_arg_float(const std::vector<LexTok>& toks,
                 out.push_back(v);
                 continue;
             }
-            bool has_name = false;
-            for (size_t t = ab; t < ae; ++t) {
-                if (toks[t].kind == LT_NAME) {
-                    has_name = true;
-                    break;
-                }
-            }
+            const bool has_name = std::any_of(
+                toks.begin() + ab, toks.begin() + ae,
+                [](const LexTok& tok) { return tok.kind == LT_NAME; });
             if (!has_name) continue;
             IntegerArgEvent e;
             e.pos       = k;
@@ -1635,7 +1730,7 @@ struct CalloutCand {
 void detect_callout_sites(const std::vector<LexTok>& toks,
                           const std::string& rel_path, size_t file_idx,
                           const FileScan& fs, std::vector<Violation>& out,
-                          std::vector<CalloutCand>& cross)
+                          std::vector<CalloutCand>& cross, int& dynamic_count)
 {
     for (size_t k = 0; k + 2 < toks.size(); ++k) {
         const LexTok& t = toks[k];
@@ -1646,7 +1741,10 @@ void detect_callout_sites(const std::vector<LexTok>& toks,
             continue;  // 不是对象方法调用（裸 call_out 归防线3）
         if (toks[k + 1].kind != LT_OP || toks[k + 1].text != "(") continue;
         const LexTok& arg = toks[k + 2];
-        if (arg.kind != LT_STR) continue;  // 非字面量：静态不可判（盲区4）
+        if (arg.kind != LT_STR) {
+            ++dynamic_count;  // 目标在变量里：静态不可判，出声不判失败
+            continue;
+        }
 
         const std::string& name = arg.text;
         if (fs.methods.count(name)) continue;  // 规则1：表里有，通过
@@ -1715,19 +1813,27 @@ void collect_stdlib_methods(lua_State* L, std::set<std::string>& out)
 // io 文件句柄的方法（f:seek / f:setvbuf，连同 read/write/close…）挂在 FILE
 // 元表上，不在 io 表里——只收 io 表的键会把 f:seek() 误报成未绑定方法。
 // 取一个句柄读它的元表即可；NUL 是 Windows 空设备，不落盘。
-void collect_file_methods(lua_State* L, std::set<std::string>& out)
+// 返回 false = 白名单没拿到（helper 缺失或句柄打不开）。此时 m_static 里少了
+// FILE 元表的键，f:read() 这类调用会被判成「未绑定方法」——误报还查不出
+// 原因，所以调用方必须把它当失败报出来，不许静默降级。
+bool collect_file_methods(lua_State* L, std::set<std::string>& out)
 {
     lua_getglobal(L, "_check_file_methods");
     if (!lua_isfunction(L, -1)) {
         lua_pop(L, 1);
-        return;
+        return false;
     }
     if (lua_pcall(L, 0, 1, 0) != LUA_OK) {
-        lua_pop(L, 1);  // 打不开句柄：按已收集的白名单算，不中断校验
-        return;
+        lua_pop(L, 1);
+        return false;
     }
-    if (lua_istable(L, -1)) collect_table_keys(L, -1, out);
+    bool ok = false;
+    if (lua_istable(L, -1)) {
+        collect_table_keys(L, -1, out);
+        ok = true;
+    }
     lua_pop(L, 1);
+    return ok;
 }
 
 // ======================== require 闭包 ========================
@@ -2050,39 +2156,91 @@ const ModuleSurface& resolve_module_surface(
 }
 
 // 调用点绑定：`local NAME = require("lit")` 与 `local NAME = require "lit"`
+// 标识符后面若跟的是这些词元，那个标识符就不是整个表达式：字段访问、调用、
+// 索引、拼接与二元运算都还在往下接。别名与绑定收集靠它区分「裸名」与
+// 「取值」——local a = m.f() 里 a 拿到的是调用结果，不是 m 那张表。
+bool continues_expression(const LexTok& t)
+{
+    if (t.kind == LT_STR) return true;  // 紧跟字符串 = 无括号调用
+    if (t.kind == LT_KW) return t.text == "and" || t.text == "or";
+    if (t.kind != LT_OP) return false;
+    static const char* const kCont[]
+        = {".", ":", "(",  "[",  "..", "+", "-",  "*", "/",
+           "%", "^", "==", "~=", "<",  ">", "<=", ">="};
+    return std::any_of(std::begin(kCont), std::end(kCont),
+                       [&t](const char* s) { return t.text == s; });
+}
+
+// 词元 idx 是否可作为「表达式到此为止」的收尾（越界同样算收尾）
+bool expression_ends_at(const std::vector<LexTok>& toks, size_t idx)
+{
+    return idx >= toks.size() || !continues_expression(toks[idx]);
+}
+
 void collect_module_bindings(const std::vector<LexTok>& toks,
                              std::vector<ModuleBinding>& out)
 {
+    // 局部名 -> 模块名。按词元顺序走一遍，别名（local B = A）在源绑定之后
+    // 处理，天然只认「源已声明」的形态——否则那是个全局读，与模块无关。
+    std::map<std::string, std::string> by_name;
     for (size_t k = 0; k + 3 < toks.size(); ++k) {
         if (toks[k].kind != LT_KW || toks[k].text != "local") continue;
         if (toks[k + 1].kind != LT_NAME) continue;
         if (toks[k + 2].kind != LT_OP || toks[k + 2].text != "=") continue;
-        if (toks[k + 3].kind != LT_NAME || toks[k + 3].text != "require")
-            continue;
+        const std::string& lhs = toks[k + 1].text;
+        const LexTok& rhs      = toks[k + 3];
+
         std::string mod;
-        if (k + 4 < toks.size() && toks[k + 4].kind == LT_STR) {
-            mod = toks[k + 4].text;  // require "lit"：无括号写法
+        if (rhs.kind == LT_NAME && rhs.text == "require") {
+            if (k + 4 < toks.size() && toks[k + 4].kind == LT_STR) {
+                // require "lit"：无括号写法；其后接 .field 即取的是字段
+                if (expression_ends_at(toks, k + 5)) mod = toks[k + 4].text;
+            }
+            else if (k + 6 < toks.size() && toks[k + 4].kind == LT_OP
+                     && toks[k + 4].text == "(" && toks[k + 5].kind == LT_STR
+                     && toks[k + 6].kind == LT_OP && toks[k + 6].text == ")") {
+                // require("lit")：其后接 .field 即取的是字段，不是模块表
+                if (expression_ends_at(toks, k + 7)) mod = toks[k + 5].text;
+            }
+            else {
+                continue;  // 模块名非字面量：防线2 记 NOTE，本道不判
+            }
+            if (mod.empty()) continue;
         }
-        else if (k + 6 < toks.size() && toks[k + 4].kind == LT_OP
-                 && toks[k + 4].text == "(" && toks[k + 5].kind == LT_STR
-                 && toks[k + 6].kind == LT_OP && toks[k + 6].text == ")") {
-            mod = toks[k + 5].text;
+        else if (rhs.kind == LT_NAME) {
+            // 别名转发：local B = A（A 已是模块绑定）→ B 绑同一模块，链式
+            // local c = b 也在这趟顺序里逐级收敛。源未声明、或 A 后面还接着
+            // 表达式（local a = m.f()）时都不算别名。
+            if (!expression_ends_at(toks, k + 4)) continue;
+            std::map<std::string, std::string>::const_iterator it
+                = by_name.find(rhs.text);
+            if (it == by_name.end()) continue;
+            mod = it->second;
         }
         else {
-            continue;  // 模块名非字面量：防线2 记 NOTE，本道不判
+            continue;
         }
-        out.push_back({toks[k + 1].text, mod, k + 1});
+        by_name[lhs] = mod;
+        out.push_back({lhs, mod, k + 1});
     }
 }
 
-// 局部只在「链首字段访问」里出现才跟踪：重新赋值、当值传递、别名转发、
-// 形参同名遮蔽都追不到绑定，继续跟踪只会误报。
+// 局部只在「链首字段访问」里出现才跟踪：重新赋值、当值传递、形参同名遮蔽都
+// 追不到绑定，继续跟踪只会误报。例外是**别名转发**（local B = A）：那里 A 以
+// 源的身份被读，绑定语义一点没变（B 仍指同一模块），放行；A 自己的链首用法
+// 在别处照常判，B 也作为绑定进入 collect_module_bindings。
 bool binding_is_trackable(const std::vector<LexTok>& toks,
                           const ModuleBinding& b)
 {
     for (size_t k = 0; k < toks.size(); ++k) {
         if (toks[k].kind != LT_NAME || toks[k].text != b.name) continue;
         if (k == b.decl) continue;
+        // local <new> = <b>：别名声明位，不是链首但也不是别的用法。
+        // 必须是裸名收尾——local a = b.f() 里 b 是链首，走下面的常规判定。
+        if (k >= 3 && toks[k - 1].kind == LT_OP && toks[k - 1].text == "="
+            && toks[k - 2].kind == LT_NAME && toks[k - 3].kind == LT_KW
+            && toks[k - 3].text == "local" && expression_ends_at(toks, k + 1))
+            continue;
         if (k + 1 >= toks.size() || toks[k + 1].kind != LT_OP
             || (toks[k + 1].text != "." && toks[k + 1].text != ":"))
             return false;
@@ -2139,13 +2297,16 @@ void collect_module_field_uses(const std::vector<LexTok>& toks,
 void detect_module_field_calls(const std::vector<LexTok>& toks,
                                const std::string& rel_path, lua_State* L,
                                std::map<std::string, ModuleSurface>& surfaces,
-                               std::vector<Violation>& out)
+                               std::vector<Violation>& out,
+                               int& surface_unknown)
 {
     std::vector<ModuleBinding> bindings;
     collect_module_bindings(toks, bindings);
     std::vector<ModuleBinding> tracked;
-    for (const ModuleBinding& b : bindings)
-        if (binding_is_trackable(toks, b)) tracked.push_back(b);
+    std::copy_if(bindings.begin(), bindings.end(), std::back_inserter(tracked),
+                 [&toks](const ModuleBinding& b) {
+                     return binding_is_trackable(toks, b);
+                 });
 
     std::vector<ModuleFieldUse> uses;
     collect_module_field_uses(toks, tracked, uses);
@@ -2167,7 +2328,11 @@ void detect_module_field_calls(const std::vector<LexTok>& toks,
         if (reads.count(it->first)) continue;  // 被探测过 → 可选字段
         const ModuleSurface& s
             = resolve_module_surface(L, it->first.first, surfaces);
-        if (!s.known || s.exports.count(it->first.second)) continue;
+        if (!s.known) {
+            ++surface_unknown;  // 导出面判不了 → 整个字段没对账，必须出声
+            continue;
+        }
+        if (s.exports.count(it->first.second)) continue;
         Violation v;
         v.line = it->second;
         v.key  = "F:" + rel_path + ":" + key_escape(it->first.first) + ":"
@@ -2212,27 +2377,11 @@ bool has_script_contract(const std::string& rel_path)
         size_t end = rel_path.find('/', start);
         if (end == std::string::npos) end = rel_path.size();
         const std::string comp = rel_path.substr(start, end - start);
-        for (const char* d : kScriptDirs) {
-            if (comp == d) return true;
-        }
+        const bool is_script_dir
+            = std::any_of(std::begin(kScriptDirs), std::end(kScriptDirs),
+                          [&comp](const char* d) { return comp == d; });
+        if (is_script_dir) return true;
         start = end + 1;
-    }
-    return false;
-}
-
-bool is_root_script(const std::string& rel_path)
-{
-    static const char* kRootScripts[] = {
-        "damage_msg.lua",  // GameInit.cpp：load_root_script
-        "constants.lua",   // LuaHook.cpp：hook_run_script
-        "hooks.lua",       // LuaHook.cpp：hook_run_script
-        "prelude.lua",     // LuaBind.cpp：prelude_run_script
-    };
-    const size_t slash = rel_path.find_last_of('/');
-    const std::string base
-        = (slash == std::string::npos) ? rel_path : rel_path.substr(slash + 1);
-    for (const char* name : kRootScripts) {
-        if (base == name) return true;
     }
     return false;
 }
@@ -2297,13 +2446,9 @@ void detect_missing_table_return(const std::vector<LexTok>& toks,
             if (!stack.empty()) stack.pop_back();
         }
         else if (t.text == "return") {
-            bool inside_function = false;
-            for (size_t i = 0; i < stack.size(); ++i) {
-                if (stack[i]) {
-                    inside_function = true;
-                    break;
-                }
-            }
+            const bool inside_function
+                = std::any_of(stack.begin(), stack.end(),
+                              [](bool in_function) { return in_function; });
             if (inside_function) continue;  // 函数自己的返回值，与本道无关
 
             found_top_return = true;
@@ -2332,6 +2477,230 @@ void detect_missing_table_return(const std::vector<LexTok>& toks,
     out.push_back(v);
 }
 
+// ======================== 防线 11：hook 名白名单 ========================
+//
+// C++ 只以 CLuaHookCall("<name>") 字面量消费 hooks 表，缺席即合法
+// （LuaHook.h：不报错、回落默认逻辑）。由此有两个方向的静默故障：
+//   W 脚本定义了消费点清单之外的 hook —— 引擎永远不会调它，没有任何日志，
+//     整段实现等于没写；
+//   K 脚本裸调用 hooks.<name>(...) 而全语料无人定义 —— 运行期
+//     "attempt to call a nil value (field '<name>')"。
+// 白名单是手抄的，必然漂移：tests/unit/test_lua_checker.cpp 的
+// HookWhitelist/ReconcileWithSource 从 src/ 反查全部 CLuaHookCall 字面量，
+// 与本表双向对账。
+const char* const kHookWhitelist[] = {
+    "attack_ratios",     "calculate_damage", "can_prepare_combine",
+    "channel_group",     "char_rule",        "combat_rule",
+    "do_channel",        "do_look",          "fight",
+    "kill_bonus",        "object_create",    "post_buy",
+    "pre_accept_object", "pre_buy",          "pre_talk",
+    "rank_rule",         "receive",          "resolve_parry",
+    "set_effect",        "setup_human",
+};
+
+bool hook_name_whitelisted(const std::string& name)
+{
+    return std::any_of(std::begin(kHookWhitelist), std::end(kHookWhitelist),
+                       [&name](const char* h) { return name == h; });
+}
+
+struct HookCallCand {
+    size_t file_idx = 0;
+    int line        = 0;
+    std::string name;
+};
+
+// 收集脚本对全局 hooks 表的站点：
+//   定义   function hooks.<name>(...)   /   hooks.<name> = <expr>
+//   裸调用 hooks.<name>(...)
+// 形如 `a.hooks.x` 的字段访问、以及局部变量恰好叫 hooks 的情况都不算。
+void collect_hook_sites(const std::vector<LexTok>& toks,
+                        std::map<std::string, int>& defs,
+                        std::map<std::string, int>& calls)
+{
+    const size_t n = toks.size();
+    for (size_t k = 0; k + 2 < n; ++k) {
+        if (toks[k].kind != LT_NAME || toks[k].text != "hooks") continue;
+        if (k > 0 && toks[k - 1].kind == LT_OP
+            && (toks[k - 1].text == "." || toks[k - 1].text == ":"))
+            continue;  // 别的表的 hooks 字段
+        if (k > 0 && toks[k - 1].kind == LT_NAME) continue;  // 局部遮蔽
+        if (toks[k + 1].kind != LT_OP || toks[k + 1].text != "."
+            || toks[k + 2].kind != LT_NAME)
+            continue;
+        const std::string& field = toks[k + 2].text;
+        const size_t after       = k + 3;
+
+        // 定义：function hooks.x( —— function 紧挨在 hooks 之前
+        if (k > 0 && toks[k - 1].kind == LT_KW
+            && toks[k - 1].text == "function") {
+            if (!defs.count(field)) defs[field] = toks[k].line;
+            continue;
+        }
+        // 定义：hooks.x = ...
+        if (after < n && toks[after].kind == LT_OP && toks[after].text == "=") {
+            if (!defs.count(field)) defs[field] = toks[k].line;
+            continue;
+        }
+        // 裸调用：hooks.x(
+        if (after < n && toks[after].kind == LT_OP && toks[after].text == "(") {
+            if (!calls.count(field)) calls[field] = toks[k].line;
+        }
+    }
+}
+
+// 定义侧当场判（白名单是静态的），调用侧入候选、pass2 用全量定义消解。
+void detect_hook_names(const std::vector<LexTok>& toks,
+                       const std::string& rel_path, size_t file_idx,
+                       std::map<std::string, int>& all_hook_defs,
+                       std::vector<Violation>& out,
+                       std::vector<HookCallCand>& call_cands)
+{
+    std::map<std::string, int> defs;
+    std::map<std::string, int> calls;
+    collect_hook_sites(toks, defs, calls);
+
+    for (const auto& d : defs) {
+        all_hook_defs.insert(d);  // 同名取首个行号
+        if (hook_name_whitelisted(d.first)) continue;
+        Violation v;
+        v.line = d.second;
+        v.key  = "W:" + rel_path + ":" + key_escape(d.first);
+        v.detail = "script defines hook '" + d.first
+                   + "' but no C++ site issues CLuaHookCall(\"" + d.first
+                   + "\"); the engine never invokes it, so this definition "
+                     "silently never runs";
+        out.push_back(v);
+    }
+    std::transform(calls.begin(), calls.end(), std::back_inserter(call_cands),
+                   [file_idx](const auto& c) {
+                       return HookCallCand{file_idx, c.second, c.first};
+                   });
+}
+
+// ======================== 防线 12：remove_call_out 死移除
+// ========================
+//
+// remove_call_out("<name>") 只能取消**按名字注册**的定时器（l_call_out 收到
+// 函数时走 ID 路径，与名字无关）。目标名全语料无人注册 = 这一行永远取消不到
+// 任何东西：多半是拼错或注册已改名，定时器照跑，回调在不该发生的时候发生
+// （护符到期、中毒解除这类回调尤其致命）。
+//
+// 名字集合 = 全语料字面量 call_out / call_out_combat 的第 1 个实参。
+// 非字面量里，字段链（M.fn）是模块函数——函数引用式注册，按名移除本就管不着；
+// **裸标识符**才可能是「变量里存着名字」，那会让集合缺项，检出即整道降级为 NOTE
+// （不误判成死移除）。remove_call_out 自己的非字面量实参静态不可判，跳过——
+// 与防线5 的盲区4 同源。
+
+struct RemoveCalloutCand {
+    size_t file_idx = 0;
+    int line        = 0;
+    std::string name;
+};
+
+// 收集字面量注册名；同时报告「裸标识符式」动态注册（本道的降级条件）
+void collect_callout_names(const std::vector<LexTok>& toks,
+                           std::set<std::string>& names, bool& bare_dynamic)
+{
+    for (size_t k = 0; k + 2 < toks.size(); ++k) {
+        const LexTok& t = toks[k];
+        if (t.kind != LT_NAME) continue;
+        if (t.text != "call_out" && t.text != "call_out_combat") continue;
+        if (k == 0 || toks[k - 1].kind != LT_OP
+            || (toks[k - 1].text != ":" && toks[k - 1].text != "."))
+            continue;
+        if (toks[k + 1].kind != LT_OP || toks[k + 1].text != "(") continue;
+        const LexTok& arg = toks[k + 2];
+        if (arg.kind == LT_STR) {
+            names.insert(arg.text);
+            continue;
+        }
+        if (arg.kind == LT_NAME) {
+            const bool field_chain
+                = k + 3 < toks.size() && toks[k + 3].kind == LT_OP
+                  && (toks[k + 3].text == "." || toks[k + 3].text == ":");
+            if (!field_chain) bare_dynamic = true;
+        }
+    }
+}
+
+void detect_remove_callout(const std::vector<LexTok>& toks, size_t file_idx,
+                           std::vector<RemoveCalloutCand>& out)
+{
+    for (size_t k = 0; k + 2 < toks.size(); ++k) {
+        const LexTok& t = toks[k];
+        if (t.kind != LT_NAME || t.text != "remove_call_out") continue;
+        if (k == 0 || toks[k - 1].kind != LT_OP
+            || (toks[k - 1].text != ":" && toks[k - 1].text != "."))
+            continue;
+        if (toks[k + 1].kind != LT_OP || toks[k + 1].text != "(") continue;
+        const LexTok& arg = toks[k + 2];
+        if (arg.kind != LT_STR) continue;  // 变量存名字：静态不可判
+        out.push_back({file_idx, t.line, arg.text});
+    }
+}
+
+// ======================== 防线13：数据键解析 ========================
+
+// load("<kind>", "<name>") 的 name 必须能被引擎解析到实体脚本，否则运行期
+// 装载落空、拿到 nil / 空对象。解析口径直接问引擎——script_exists 内部就是
+// load_script 的那套 m_script_map + 房间中文名映射；在这里复刻一遍路径规则
+// 只会和它漂移。
+void detect_load_key(const std::vector<LexTok>& toks,
+                     const std::string& rel_path, const FileScan& fs,
+                     std::vector<Violation>& out, int& dynamic_count)
+{
+    if (!g_LuaEngine) return;
+    for (size_t k = 0; k + 5 < toks.size(); ++k) {
+        if (toks[k].kind != LT_NAME || toks[k].text != "load") continue;
+        if (k > 0 && toks[k - 1].kind == LT_OP
+            && (toks[k - 1].text == "." || toks[k - 1].text == ":"))
+            continue;                          // 别的表的 load 字段
+        if (fs.is_local("load", k)) continue;  // 局部遮蔽，不是引擎那个 load
+        if (toks[k + 1].kind != LT_OP || toks[k + 1].text != "(") continue;
+        if (toks[k + 2].kind != LT_STR || toks[k + 3].kind != LT_OP
+            || toks[k + 3].text != ",")
+            continue;  // 不是 load("<kind>", …) 这个形态
+        if (toks[k + 4].kind != LT_STR) {
+            ++dynamic_count;  // name 来自变量：静态不可判，出声不判失败
+            continue;
+        }
+        if (toks[k + 5].kind != LT_OP
+            || (toks[k + 5].text != ")" && toks[k + 5].text != ","))
+            continue;
+
+        const std::string& kind = toks[k + 2].text;
+        const std::string& name = toks[k + 4].text;
+        LuaScriptType type      = LUA_SCRIPT_NPC;
+        if (kind == "room")
+            type = LUA_SCRIPT_ROOM;
+        else if (kind == "item")
+            type = LUA_SCRIPT_ITEM;
+        else if (kind == "npc")
+            type = LUA_SCRIPT_NPC;
+        else if (kind == "skill")
+            type = LUA_SCRIPT_SKILL;
+        else
+            continue;  // fb 走 ItemMgr 的副本工厂，不经 load_script
+
+        // item 有两条不经脚本的构造路径：C++ 特殊类型（coin / fight_room …），
+        // 以及"返回空"惯用法（create 分支里 return load("item", "")）。
+        if (kind == "item" && (name.empty() || is_cpp_item_type(name)))
+            continue;
+
+        if (g_LuaEngine->script_exists(name.c_str(), type)) continue;
+
+        Violation v;
+        v.line = toks[k].line;
+        v.key  = "L:" + kind + ":" + name;
+        v.detail = "load(\"" + kind + "\", \"" + name
+                   + "\") resolves to no script under the engine's script "
+                     "roots; the engine then falls back to a bare object and "
+                     "logs a load failure at runtime";
+        out.push_back(v);
+    }
+}
+
 // ======================== 每文件结果 ========================
 
 struct FileOutcome {
@@ -2341,6 +2710,11 @@ struct FileOutcome {
     std::string require_err;  // 非空 = 闭包解析失败
     int dynamic_count    = 0;
     int callout_contract = 0;  // 防线5：目标在别的脚本表里（NOTE，不判失败）
+    // 静态不可判的形态一律出声，不许静默跳过：看不见的漏检和没有漏检在报告
+    // 上长得一模一样，后者才叫底线。
+    int dynamic_callout  = 0;  // 防线5：call_out 目标不是字面量
+    int dynamic_load_key = 0;  // 防线13：load 的 name 不是字面量
+    int surface_unknown  = 0;  // 防线9：模块导出面静态不可判，整模块没对账
     std::vector<Violation> violations;  // 新增（未被基线豁免）
     int baselined = 0;
 };
@@ -2364,6 +2738,15 @@ bool violation_less(const Violation& a, const Violation& b)
     return a.line < b.line;
 }
 
+// 词元 k 是链首：前面没有 . : ] —— 它本身是个变量，不是别人的字段。
+// 接收者必须是链首才有身份可言，m.sub.fn() 的 sub属于 m，认不得。
+bool receiver_is_chain_head(const std::vector<LexTok>& toks, size_t k)
+{
+    if (k == 0 || toks[k - 1].kind != LT_OP) return true;
+    const std::string& t = toks[k - 1].text;
+    return t != "." && t != ":" && t != "]";
+}
+
 // 基线：key -> 剩余额度
 typedef std::map<std::string, int> Budget;
 
@@ -2384,6 +2767,46 @@ bool load_baseline(const char* path, Budget& out)
 }
 
 }  // namespace
+
+// 根脚本按**文件名**判定（声明见 LuaSyntaxChecker.h）：它们由各自的加载器
+// 按路径装载，不走数据键契约。两种路径分隔符都认——冒烟拿到的是调用方
+// 原样传入的路径，数据集那侧就是反斜杠。
+bool is_root_script(const std::string& rel_path)
+{
+    static const char* kRootScripts[] = {
+        "damage_msg.lua",  // GameInit.cpp：load_root_script
+        "constants.lua",   // LuaHook.cpp：hook_run_script
+        "hooks.lua",       // LuaHook.cpp：hook_run_script
+        "prelude.lua",     // LuaBind.cpp：prelude_run_script
+    };
+    const size_t slash = rel_path.find_last_of("/\\");
+    const std::string base
+        = (slash == std::string::npos) ? rel_path : rel_path.substr(slash + 1);
+    return std::any_of(std::begin(kRootScripts), std::end(kRootScripts),
+                       [&base](const char* name) { return base == name; });
+}
+
+// 静态不可判的形态逐条出声：看不见的漏检与"没有漏检"在报告上长得一模一样，
+// 后者才配叫底线。
+static void print_blind_spot_notes(const std::string& file,
+                                   const FileOutcome& o)
+{
+    if (o.dynamic_callout > 0)
+        printf(
+            "NOTE: %s: %d call_out target(s) taken from a variable - not "
+            "statically checked\n",
+            file.c_str(), o.dynamic_callout);
+    if (o.dynamic_load_key > 0)
+        printf(
+            "NOTE: %s: %d load() name(s) taken from a variable - not "
+            "statically checked\n",
+            file.c_str(), o.dynamic_load_key);
+    if (o.surface_unknown > 0)
+        printf(
+            "NOTE: %s: %d module field call(s) skipped - the module's export "
+            "surface is not statically determinable\n",
+            file.c_str(), o.surface_unknown);
+}
 
 // ======================== 校验入口 ========================
 
@@ -2422,7 +2845,16 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
     collect_object_methods(L, m_static);
     collect_object_methods(L, m_object);
     collect_stdlib_methods(L, m_static);
-    collect_file_methods(L, m_static);
+    // setup_failed：检查依据本身没建立起来时必须判失败，否则后面每一条
+    // f:read() 都会以「未绑定方法」的形式误报，且没人看得出根因。
+    int setup_failed = 0;
+    if (!collect_file_methods(L, m_static)) {
+        printf(
+            "FAIL: cannot establish the io file-handle method whitelist "
+            "(_check_file_methods); method checks would misreport every "
+            "f:read()/f:seek() call\n");
+        ++setup_failed;
+    }
 
     const char* path_prefix = opts ? opts->path_prefix : nullptr;
 
@@ -2434,6 +2866,11 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
         module_surfaces;  // 防线9：模块导出面缓存
     std::set<std::string> all_defs;
     std::set<std::string> all_methods;
+    std::map<std::string, int> all_hook_defs;     // 防线11：hook 定义（首行号）
+    std::vector<HookCallCand> hook_call_cands;    // 防线11：待消解的裸调用
+    std::set<std::string> all_callout_names;      // 防线12：字面量注册的回调名
+    std::vector<RemoveCalloutCand> remove_cands;  // 防线12：待消解的死移除
+    bool has_dynamic_name_reg = false;  // 防线12：检出裸标识符注册即降级
 
     // ---- pass 1：语法 / require / 词法 / 作用域 / 候选 ----
     for (size_t i = 0; i < files.size(); ++i) {
@@ -2496,14 +2933,34 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
 
         // 防线5：call_out 注册名在本文件的判定（跨文件的入候选，pass2 消解）
         detect_callout_sites(toks, rel_paths[i], i, fs, o.violations,
-                             callout_cross);
+                             callout_cross, o.dynamic_callout);
 
         // 防线9：字面量 require 绑定的局部与其模块导出面的对账
         detect_module_field_calls(toks, rel_paths[i], L, module_surfaces,
-                                  o.violations);
+                                  o.violations, o.surface_unknown);
 
         // 防线10：chunk 必须返回 table（load_script / command 分发器的契约）
         detect_missing_table_return(toks, rel_paths[i], o.violations);
+
+        // 防线11：hook 名白名单（定义必须命中 C++ 消费点；裸调用必须有定义）
+        detect_hook_names(toks, rel_paths[i], i, all_hook_defs, o.violations,
+                          hook_call_cands);
+
+        // 防线12：remove_call_out 的死移除（注册名入全量集合，站点入候选）
+        collect_callout_names(toks, all_callout_names, has_dynamic_name_reg);
+        detect_remove_callout(toks, i, remove_cands);
+
+        // 防线13：load("<kind>", "<name>") 的数据键必须解析得到实体脚本
+        detect_load_key(toks, rel_paths[i], fs, o.violations,
+                        o.dynamic_load_key);
+
+        // require 绑定的局部：它们的接收者身份静态已知，字段调用归防线9 按
+        // 模块自己的导出面判，本道的宽口径（「任一脚本定义过」）只会更松。
+        std::vector<ModuleBinding> module_bindings;
+        collect_module_bindings(toks, module_bindings);
+        std::set<std::string> module_locals;
+        for (const ModuleBinding& b : module_bindings)
+            module_locals.insert(b.name);
 
         // A1 候选：全局读（先按活 _G 过滤，剩余待全量 script_defs 消解）
         // A2 候选：`x:name(` 冒号调用（先按对象/标准库方法过滤）
@@ -2518,16 +2975,41 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
             if (prev && prev->kind == LT_OP && prev->text == ":" && next
                 && next->kind == LT_OP && next->text == "(") {
                 // 接收者是 `:` 前的那个 token；`foo():bar()` 没有名字，
-                // 按普通接收者处理。
+                // 按普通接收者处理。链首才算 self —— a.self:foo() 里的
+                // self 是 a 的字段，跟引擎压入的 self 毫无关系。
                 const bool self_recv = k >= 2 && toks[k - 2].kind == LT_NAME
-                                       && toks[k - 2].text == "self";
+                                       && toks[k - 2].text == "self"
+                                       && receiver_is_chain_head(toks, k - 2);
                 if (self_recv) {
                     cands.push_back({i, t.line, t.text, true, true, false});
                     continue;
                 }
                 const bool self_init = inside_own_init(fs, t.text, k);
                 if (!self_init) {
-                    if (fs.locals.count(t.text)) continue;
+                    if (fs.is_local(t.text, k)) continue;
+                    if (m_static.count(t.text)) continue;
+                }
+                cands.push_back({i, t.line, t.text, true, false, self_init});
+                continue;
+            }
+
+            // A5：x.method( —— 点调用与冒号调用落在同一张表上（差别只在实参
+            // 里传不传接收者），换个分隔符就放行等于给拼写错误留了条通道。
+            // 接收者身份已知的两类不归本道：require 绑定的局部由防线9 按导出
+            // 面判，hooks.<name>( 由防线11 判，两边都更准，重复报只是噪声。
+            if (prev && prev->kind == LT_OP && prev->text == "." && next
+                && next->kind == LT_OP && next->text == "(" && k >= 2
+                && toks[k - 2].kind == LT_NAME
+                && receiver_is_chain_head(toks, k - 2)) {
+                const std::string& recv = toks[k - 2].text;
+                if (recv == "hooks" || module_locals.count(recv)) continue;
+                if (recv == "self") {
+                    cands.push_back({i, t.line, t.text, true, true, false});
+                    continue;
+                }
+                const bool self_init = inside_own_init(fs, t.text, k);
+                if (!self_init) {
+                    if (fs.is_local(t.text, k)) continue;
                     if (m_static.count(t.text)) continue;
                 }
                 cands.push_back({i, t.line, t.text, true, false, self_init});
@@ -2559,7 +3041,7 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
                 continue;
             }
 
-            if (fs.locals.count(t.text)) continue;
+            if (fs.is_local(t.text, k)) continue;
             if (g_whitelist.count(t.text)) continue;
             cands.push_back({i, t.line, t.text, false, false, false});
         }
@@ -2570,6 +3052,9 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
     // ---- 定义补充扫描：单文件模式下的跨文件定义 ----
     // 例：city_zeng.lua 用 YOUNG_WOMAN1，它定义在 data/constants.lua；
     // 只扫一个文件时不知道，会误报成"未绑定全局"。
+    // 定义源自己坏了同样会把误报留给别人：读不到 = 整份定义丢失，语法坏 =
+    // 词法在残缺源上产出残缺定义。两者都必须出声，不能 continue 掉。
+    int definition_root_failed = 0;
     if (opts) {
         std::set<std::string> scanned(files.begin(), files.end());
         for (const std::string& root : opts->definition_roots) {
@@ -2580,13 +3065,40 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
                 if (scanned.count(extra[i])) continue;  // 已在待检集里扫过
                 scanned.insert(extra[i]);
                 const std::string gbk = load_file_as_gbk(extra[i].c_str());
-                if (gbk.empty()) continue;
+                if (gbk.empty()) {
+                    printf(
+                        "FAIL: %s\n  cannot read file (definition root; its "
+                        "definitions are lost, which misreports other files)\n",
+                        extra[i].c_str());
+                    ++definition_root_failed;
+                    continue;
+                }
+                if (luaL_loadbuffer(L, gbk.c_str(), gbk.size(),
+                                    extra[i].c_str())
+                    != LUA_OK) {
+                    const char* err = lua_tostring(L, -1);
+                    printf("FAIL: %s\n  %s (definition root)\n",
+                           extra[i].c_str(), err ? err : "syntax error");
+                    lua_pop(L, 1);
+                    ++definition_root_failed;
+                    continue;
+                }
+                lua_pop(L, 1);
                 std::vector<LexTok> toks;
                 lex_lua(gbk, toks);
                 FileScan fs;
                 analyze_scope(toks, fs);
                 all_defs.insert(fs.defs.begin(), fs.defs.end());
                 all_methods.insert(fs.methods.begin(), fs.methods.end());
+                // 防线11：单文件模式下，别处定义的 hook 也要进全量集合，
+                // 否则本文件的裸调用会被误判成「无人定义」。
+                std::map<std::string, int> extra_defs;
+                std::map<std::string, int> extra_calls;
+                collect_hook_sites(toks, extra_defs, extra_calls);
+                for (const auto& d : extra_defs) all_hook_defs.insert(d);
+                // 防线12：跨根的注册也算数——A 文件移除、B 文件注册是常态
+                collect_callout_names(toks, all_callout_names,
+                                      has_dynamic_name_reg);
             }
         }
     }
@@ -2658,13 +3170,43 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
         outcomes[c.file_idx].violations.push_back(v);
     }
 
+    // ---- 防线 11 的跨文件候选：脚本裸调用 hooks.<name>(，全语料无人定义
+    // ---- → 运行期 "attempt to call a nil value"
+    for (const HookCallCand& c : hook_call_cands) {
+        if (all_hook_defs.count(c.name)) continue;
+        Violation v;
+        v.line = c.line;
+        v.key  = "K:" + rel_paths[c.file_idx] + ":" + key_escape(c.name);
+        v.detail = "hook '" + c.name
+                   + "' is called but no script defines it; the call raises "
+                     "\"attempt to call a nil value (field '" + c.name
+                     + "')\" at runtime";
+        outcomes[c.file_idx].violations.push_back(v);
+    }
+
+    // ---- 防线 12 的跨文件候选：remove_call_out 的目标全语料无人注册 ----
+    // ---- → 定时器根本没被取消过，回调照跑（死移除）
+    for (const RemoveCalloutCand& c : remove_cands) {
+        if (all_callout_names.count(c.name)) continue;
+        // 检出过裸标识符注册：名字可能就存在那样的变量里，集合缺项，不误判
+        if (has_dynamic_name_reg) continue;
+        Violation v;
+        v.line = c.line;
+        v.key  = "D:" + rel_paths[c.file_idx] + ":" + key_escape(c.name);
+        v.detail = "remove_call_out(\"" + c.name
+                   + "\") has no matching call_out/call_out_combat registration "
+                     "anywhere in the corpus: the timer was never cancelled, so "
+                     "the callback still fires (typo or renamed registration)";
+        outcomes[c.file_idx].violations.push_back(v);
+    }
+
     // ---- 防线 6：钩子冒烟（默认开，--no-smoke 关）----
     // 排在基线之前：冒烟翻出的存量错误同样走基线豁免，门禁只拦新增。
     SmokeReport smoke;
     long long smoke_ms = 0;
     if (!opts || opts->smoke) {
         const auto t_smoke = std::chrono::steady_clock::now();
-        smoke              = smoke_check_items(L, files);
+        smoke              = smoke_check_scripts(L, files);
         smoke_ms           = elapsed_ms(t_smoke);
 
         std::map<std::string, size_t> by_path;
@@ -2691,7 +3233,9 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
     for (size_t i = 0; i < files.size(); ++i) {
         FileOutcome& o = outcomes[i];
         std::sort(o.violations.begin(), o.violations.end(), violation_less);
-        for (const Violation& v : o.violations) all_keys.push_back(v.key);
+        std::transform(o.violations.begin(), o.violations.end(),
+                       std::back_inserter(all_keys),
+                       [](const Violation& v) { return v.key; });
         if (!have_baseline) continue;
 
         std::vector<Violation> fresh;
@@ -2715,7 +3259,9 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
     // ---- 输出 ----
     // 语法/读取失败是基线豁免不掉的硬错误，写基线模式也必须照报：只顾落盘
     // 会把一棵语法写坏的树"洗绿"。require 失败与违规互不遮蔽，一并打印。
-    int failed  = 0;
+    // 定义源的读取/语法失败同样计入——它们不在 files 里，但坏一个就足以让
+    // 被检文件多出一批「未绑定」误报，不能只印不判。
+    int failed  = definition_root_failed + setup_failed;
     int success = 0;
     for (size_t i = 0; i < files.size(); ++i) {
         const FileOutcome& o = outcomes[i];
@@ -2758,6 +3304,7 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
                     "owner's script defines it)\n",
                     files[i].c_str(), o.callout_contract);
             }
+            print_blind_spot_notes(files[i], o);
             if (o.baselined > 0) {
                 printf("NOTE: %s: %d pre-existing violation(s) baselined\n",
                        files[i].c_str(), o.baselined);
@@ -2778,6 +3325,7 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
                 "script defines it)\n",
                 files[i].c_str(), o.callout_contract);
         }
+        print_blind_spot_notes(files[i], o);
         if (o.baselined > 0) {
             printf("NOTE: %s: %d pre-existing violation(s) baselined\n",
                    files[i].c_str(), o.baselined);
@@ -2838,6 +3386,14 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
             smoke.slowest_script.c_str());
     }
 
+    // 降级条件是语料级的：存在裸标识符式动态注册时死移除判不了，说明白而不是
+    // 悄悄跳过——否则下一个人会以为这道检查在工作。
+    if (has_dynamic_name_reg) {
+        printf(
+            "NOTE: dynamic call_out registrations (non-literal, non-field "
+            "argument) present: remove_call_out targets were NOT checked this "
+            "run\n");
+    }
     printf("\n%d file(s) OK, %d file(s) FAILED\n", success, failed);
     return failed;
 }

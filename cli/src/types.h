@@ -8,8 +8,12 @@
 
 using ObjectID = int64_t;
 
+// 协议文本数值的唯一解析规则：按 64 位有符号整数解析；文本非法或超出
+// 64 位值域时回落 default_val。命令码与所有 &k=v 字段共用这一规则。
+int64_t parse_int64(const std::string& text, int64_t default_val = 0);
+
 struct GameMessage {
-    int cmd;                                    // Command code (&C=N)
+    int64_t cmd = 0;                            // Command code (&C=N)
     std::map<std::string, std::string> params;  // key=val pairs
 
     std::string get(const std::string& key,
@@ -52,8 +56,8 @@ struct PlayerAttr {
     int64_t shen       = 0;
     int64_t shen_type  = 0;
     int64_t combat_exp = 0;
-    int pks            = 0;
-    int mks            = 0;
+    int64_t pks        = 0;
+    int64_t mks        = 0;
 };
 
 // Magic/绝招 info (绝招)

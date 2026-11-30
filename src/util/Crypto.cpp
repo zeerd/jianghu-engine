@@ -84,7 +84,7 @@ std::string base64_encode(const uint8_t* data, size_t len)
         out += kBase64Table[n & 0x3F];
     }
 
-    size_t remain = len - i;
+    size_t remain = len % 3;
     if (remain == 1) {
         uint32_t n = (uint32_t)data[i] << 16;
         out += kBase64Table[(n >> 18) & 0x3F];

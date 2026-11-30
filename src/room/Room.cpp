@@ -1,4 +1,4 @@
-﻿/** @file Room.cpp @brief implementation of the CRoom class. */
+/** @file Room.cpp @brief implementation of the CRoom class. */
 
 #include <windows.h>
 
@@ -27,7 +27,7 @@ CRoom::~CRoom()
 {
     // 释放出口、箱子
 
-    remove_all_doors();
+    CRoom::remove_all_doors();
 
     m_object_list.clear();
 }
@@ -86,7 +86,7 @@ void CRoom::reset()
                 continue;
             }
             obj->interval = obj->base_interval;
-            npc           = (CNpc*)present(obj->object);
+            npc           = static_cast<CNpc*>(present(obj->object));
             if (!npc) npc = find_npc(obj->object);
             if (!npc) {
                 npc = load_npc(obj->base_name.c_str());
@@ -170,7 +170,7 @@ CBox* CRoom::add_box(const char* box_type)
 
     m_box_num++;
 
-    box = (CBox*)g_item_mgr->load_item(box_type);
+    box = static_cast<CBox*>(g_item_mgr->load_item(box_type));
     box->move(this);
 
     // 如果本房间是可存盘的，箱子里的物件应该可以被保留
@@ -197,8 +197,6 @@ int32_t CRoom::query_attr(int attr)
 
 void CRoom::change_room(CContainer* me)
 {
-    char msg[255];
-
     CContainer::change_room(me);
 
     if (is_user(me)) {
@@ -207,6 +205,7 @@ void CRoom::change_room(CContainer* me)
         if (!query_attr(IS_FBROOM)) me->delete_temp("fb_nodie");
         // 传送出口信息
         for (auto door2 : m_door_list) {
+            char msg[255];
             snprintf(msg, 255, "&C=%d&R=%d&D=%s&N=%s&A=%s&", ADDDOOR,
                      object_id(), door2->querystr("id"), door2->name(1),
                      door2->querystr("dir"));
@@ -220,14 +219,14 @@ void CRoom::change_room(CContainer* me)
 // 通过某号出口  //id也可以是方向
 CDoor* CRoom::present_door(const char* id)
 {
-    for (auto door : m_door_list) {
-        if (EQUALSTR(door->querystr("id"), id)
-            || EQUALSTR(door->querystr("dir"), id)) {
-            return door;
-        }
-    }
+    auto it = std::find_if(m_door_list.begin(), m_door_list.end(),
+                           [id](CDoor* door) {
+                               return EQUALSTR(door->querystr("id"), id)
+                                      || EQUALSTR(door->querystr("dir"), id);
+                           });
+    if (it == m_door_list.end()) return 0;
 
-    return 0;
+    return *it;
 }
 
 // 当角色进入时执行
@@ -311,7 +310,7 @@ void CRoom::remove_all_box()
     for (auto obj : list) {
         if (!obj->query_attr(IS_BOX)) continue;
 
-        ((CBox*)obj)->remove_objects();
+        static_cast<CBox*>(obj)->remove_objects();
         DESTRUCT_OB(obj, "CRoom::remove_all_box");
     }
 
@@ -496,7 +495,7 @@ int l_room_exits(lua_State* L)
     CRoom* r = dynamic_cast<CRoom*>(obj);
     if (!r) return 0;
 
-    DTEXITLIST* list = r->query_exits();
+    const DTEXITLIST* list = r->query_exits();
     if (!list) {
         lua_pushnil(L);
         return 1;

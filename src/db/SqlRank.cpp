@@ -12,6 +12,7 @@
 
 #include "IDatabase.h"
 #include "Sql.h"
+#include "ExceptionGuard.h"
 
 // ============================================================
 // 排行榜
@@ -60,7 +61,7 @@ int paihangbang(CContainer* me)
 
         return 1;
     } catch (...) {
-        LOG_ERROR("paihangbang:unknown!");
+        log_current_exception("paihangbang");
         return false;
     }
 }
