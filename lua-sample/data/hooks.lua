@@ -59,21 +59,9 @@ end
 
 -- hooks.fight(me, victim)
 --   调用点：CCombatd::fight 每次常规出手结算完之后，攻守双方各走一次。
---   这里做两类「追加攻击」：
---   1. 暗器补击（山道强人）：带 hidden_weapon 标记的角色在自己那一回合
---      补一记棋子——取身上第一件暗器发动一次独立结算。flag 走 TYPE_HIT
---      （必中档）：这一档把对手的闪避值与招架值都压到 1，暗器是贴身抖出
---      去的，中不中只看出手的人，不给对手凭身法让开的余地。
---   2. 左手连击：左手是标记了 can_combo 的轻便短兵（匕首）时快手再补一记
---      ——action_flag 置位期间战报带「紧跟着」，与 dataset 的连击同款。
+--   本世界用它做左手连击：左手是标记了 can_combo 的轻便短兵（匕首）时快手
+--   再补一记——action_flag 置位期间战报带「紧跟着」，与 dataset 的连击同款。
 function hooks.fight(me, victim)
-    if me:query("hidden_weapon") == 1 then
-        local weapon = get_first_throwing_weapon(me)
-        if weapon then
-            combat_attack("weapon", me, victim, weapon, TYPE_HIT)
-        end
-    end
-
     local left = me:query_left_weapon()
     if left and left:query("can_combo") ~= 0 then
         me:set("action_flag", 1, "T")
@@ -118,20 +106,6 @@ function hooks.post_buy(vendor, buyer, goods)
     end
 
     message("vision_self", "$N冲$n笑道：盲盒拆开之前不退不换，想清楚再开。", vendor, buyer)
-end
-
--- hooks.calculate_damage(me, victim, damage)
---   调用点：CAttack 伤害算完、落到身上之前，damage 就是这一击的实打数值。
---   这里把打在山道强人身上的每一击格式化后私发给出手方——他自己的攻击几乎
---   不会落空，文案稳定；最后一律原样回传 damage：回传数值即走「改写」通道
---   （引擎以回传值落刀，原样回传表示不增不减），返回 nil 则交还引擎原值。
-function hooks.calculate_damage(me, victim, damage)
-    if victim:query("hidden_weapon") ~= 1 then
-        return nil
-    end
-
-    tell_object(me, "这一击" .. damge_to_string(damage))
-    return damage
 end
 
 -- hooks.can_prepare_combine(me, skill_a, skill_b, valid)

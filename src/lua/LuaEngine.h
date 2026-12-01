@@ -253,19 +253,30 @@ public:
     // 按名注册：先查 owner 自己的脚本表；缺名时回退到当前执行脚本（回调函数
     // 属于发起 call_out 的脚本，对象只是效果作用的目标）；两处都没有才报错
     // 并拒绝注册。返回回调 ID（作为 call_out 的 param1 传递），-1 表示失败
+    // env_bound（call_out_room 专用）：绑定登记时所在环境 env_id（0 = 登记时
+    // 无环境），对象一换环境由 drop_env_callouts 作废该条目
     int register_callout(CContainer* owner, int scriptRef, const char* funcName,
-                         int32_t userParam1 = 0, int32_t userParam2 = 0);
+                         int32_t userParam1 = 0, int32_t userParam2 = 0,
+                         bool env_bound = false, int32_t env_id = 0);
 
     // 按函数值注册：funcRef 是 LUA_REGISTRYINDEX
     // 中的函数引用（所有权移交注册表， 条目释放时
     // unref）。用于模块定义的回调挂到对象上的场景（如 yewai_grid）
     int register_callout_function(CContainer* owner, int scriptRef, int funcRef,
                                   int32_t userParam1 = 0,
-                                  int32_t userParam2 = 0);
+                                  int32_t userParam2 = 0,
+                                  bool env_bound = false, int32_t env_id = 0);
 
     // 执行一个 Lua 延迟回调（由 C++ 桥接函数调用）
     // ob 是回调对象，calloutId 是回调 ID
     void execute_callout(CContainer* ob, int32_t calloutId);
+
+    // 作废绑定环境与 ob 当前环境不一致的 call_out_room 条目（C++ 心跳节点与
+    // 注册表条目一并清：条目持脚本表的 registry 引用，只摘节点即泄漏）。
+    // 由 CContainer::move 在 m_environment 落定后调用——环境变化只有这一条
+    // 纪律路径，作废必须发生在离开那一刻：到点才校验环境处理不了「时限内
+    // 离开又回来」，那样计时会被一次往返接续上。
+    void drop_env_callouts(CContainer* ob);
 
     // 当前正在执行的 Lua 脚本引用（供 call_out 在非 Lua 对象（如玩家）
     // 上注册回调时回退使用：取正在执行的脚本的 registry 引用）
@@ -302,6 +313,8 @@ private:
             = LUA_NOREF;  // 函数值回调的 registry 引用，条目释放时 unref
         int32_t userParam1 = 0;
         int32_t userParam2 = 0;
+        bool env_bound     = false;  // call_out_room：绑定登记时所在环境
+        int32_t env_id     = 0;      // 绑定的环境 object_id（0 = 登记时无环境）
     };
     std::map<int32_t, LuaCallout> m_callouts;
     int32_t m_next_callout_id;
@@ -337,6 +350,10 @@ private:
     // 递归扫描子目录（fromDefault 标记是否来自默认目录）
     void scan_dir(const char* dir, LuaScriptType type,
                   bool fromDefault = false);
+    // 失败驱动的节流重扫：判定「脚本找不到」时调用，把启动后新增（含
+    // 子目录）的文件收进扫描树。稳态没有「找不到」即零扫描；节流窗口内
+    // 至多重扫一次，一次操作里连续请求多个缺席脚本不放大成扫描风暴
+    void rescan_on_miss();
     // 脚本来源判定（是否默认根 = 生产基线）：扫描标记缺席时——启动后
     // 新增、扫描树尚未收录——按解析出的路径落在哪个根判定
     bool is_default_sourced(const std::string& compositeKey,
@@ -347,6 +364,8 @@ private:
     std::map<std::string, std::string> m_script_map;
     // 脚本来源标记：复合 key -> 是否来自默认目录（不参与热重载）
     std::map<std::string, bool> m_script_default_flag;
+    // 上次失败驱动重扫的时刻（GetTickCount64 毫秒，0 = 尚未发生过）
+    unsigned long long m_last_miss_rescan;
 
     // 房间脚本索引：中文地名 -> 脚本名（拼音文件名，m_scripts 的 key）
     // 由 LoadRoomIndex() 扫描 lua/room/ 下的脚本并读取其 name 字段构建

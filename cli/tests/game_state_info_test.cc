@@ -248,7 +248,7 @@ TEST_F(GameStateInfoTest, CombatPanelShowsAttackDefenseAndExp)
     std::string out = join(player_info_panel(state_, "combat"));
     EXPECT_NE(out.find("攻击"), std::string::npos);
     EXPECT_NE(out.find("防御"), std::string::npos);
-    EXPECT_NE(out.find("战斗力:123"), std::string::npos);
+    EXPECT_NE(out.find("战斗经验:123"), std::string::npos);
 }
 
 // ==================== 武功面板 ====================

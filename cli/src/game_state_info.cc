@@ -133,7 +133,7 @@ std::vector<std::string> panel_combat(const GameState& gs)
     lines.push_back(detail::make_line("防御", std::to_string(a.defense)));
     if (a.combat_exp != 0) {
         std::ostringstream ss;
-        ss << " 战斗力:" << a.combat_exp;
+        ss << " 战斗经验:" << a.combat_exp;
         lines.push_back(ss.str());
     }
     return lines;
@@ -167,7 +167,7 @@ std::vector<std::string> panel_skills(const GameState& gs)
                 }
             }
             ss << (mapped ? "[*]" : "[ ]") << sk.skill_name << "("
-               << sk.base_name << ") [" << sk.level << "/" << sk.potential
+               << sk.base_name << ") [" << sk.level << "/" << sk.need_exp
                << "]";
             if (sk.prepared) ss << color::convert(" [Y]");
             lines.push_back(color::convert(ss.str()));

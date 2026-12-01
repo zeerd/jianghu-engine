@@ -14,6 +14,7 @@
 #include "FightRoom.h"
 #include "Channel.h"
 #include "Sql.h"
+#include "LuaEngine.h"
 
 //==== methods ====
 
@@ -108,6 +109,10 @@ int CContainer::move(CContainer* me)
     }
     else
         m_environment = NULL;
+
+    // 环境落定：绑定旧环境的延迟回调（call_out_room）到此作废。作废必须发生
+    // 在离开这一刻——到点才校验环境会把「时限内离开又回来」的计时接续上。
+    g_LuaEngine->drop_env_callouts(this);
 
     on_moved(me);
     return 1;

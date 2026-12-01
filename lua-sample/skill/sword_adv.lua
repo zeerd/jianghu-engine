@@ -1,6 +1,7 @@
 -- sword_adv.lua  高级剑法
 -- 示例技能：展示高级剑法，含剑气三连绝招——剑招与掌招交替的组合绝招
--- （武器半边 + 空手半边，两半各有独立前置，缺一即整招不发）
+-- （武器半边 + 空手半边，两半各有独立前置，缺一即整招不发）。
+-- 手中剑带 finish_sure_hit 标记（青锋剑）时，收尾一击换 TYPE_HIT 必中档。
 
 return {
     create = function(self)
@@ -132,9 +133,15 @@ return {
         combat_attack("unarmed", me, target, "hand", TYPE_QUICK)
         me:add("apply/str", -(palm_level // 4), "T")
 
-        -- 第三击：回到武器招
+        -- 第三击：回到武器招。手中剑带 finish_sure_hit 标记（青锋剑一类的
+        --   宝剑）时改走 TYPE_HIT 必中档——对手的闪避值与招架值都被压到 1，
+        --   连招的绝招保底落得实一击；普通铁剑仍走 TYPE_QUICK 常规快击
         message("vision", "$N弃掌换剑，长剑回环又是一道剑气！", me, target)
-        combat_attack("normal", me, target, TYPE_QUICK)
+        local finish_flag = TYPE_QUICK
+        if weapon:query("finish_sure_hit") ~= 0 then
+            finish_flag = TYPE_HIT
+        end
+        combat_attack("normal", me, target, finish_flag)
 
         me:add("apply/attack", -extra, "T")
 

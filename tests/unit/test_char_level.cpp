@@ -61,13 +61,16 @@ TEST_F(CharLevelTest, Level2Exp_Table)
 }
 TEST_F(CharLevelTest, Level2Exp_AboveTable)
 {
-    // lv >= 176 uses the linear extrapolation branch.
-    exp_t v = CChar::level2_exp(176);
-    EXPECT_NE(v, CChar::level2_exp(175));
-    // Verify the extrapolation formula: 1917735009 + lv * 100000000
+    // 表末级 175 之后按固定步长线性外推：每级 +1 亿，表边界处不出现断崖
+    const exp_t step = 100000000;
+    exp_t v175       = CChar::level2_exp(175);
+    EXPECT_EQ(v175, (exp_t)1917735009);
+    EXPECT_EQ(CChar::level2_exp(176) - v175, step);
+    EXPECT_EQ(CChar::level2_exp(177) - CChar::level2_exp(176), step);
     // 按 exp_t 断言：槽位域跟随 mapping_value_t（Win32 = 32 位、x64 = 64 位），
     // 把位宽写死会让同一公式在换平台后假失败。
-    EXPECT_EQ(v, (exp_t)(1917735009 + (int64_t)176 * 100000000));
+    EXPECT_EQ(CChar::level2_exp(176), (exp_t)(1917735009 + 100000000));
+    EXPECT_GT(CChar::level2_exp(200), CChar::level2_exp(176));
 }
 TEST_F(CharLevelTest, Level2Exp_HighLevels)
 {
@@ -85,6 +88,14 @@ TEST_F(CharLevelTest, Exp2Level)
     EXPECT_EQ(CChar::exp2level(100), 2);
     EXPECT_EQ(CChar::exp2level(200), 2);
     EXPECT_EQ(CChar::exp2level(350), 3);
+}
+
+TEST_F(CharLevelTest, Exp2Level_AboveTable)
+{
+    // 外推段同样参与经验→等级回推，175 之后仍能继续升
+    EXPECT_EQ(CChar::exp2level(CChar::level2_exp(176)), 176);
+    EXPECT_EQ(CChar::exp2level(CChar::level2_exp(176) - 1), 175);
+    EXPECT_EQ(CChar::exp2level(CChar::level2_exp(180)), 180);
 }
 
 // ---------------- skill_death_penalty ----------------

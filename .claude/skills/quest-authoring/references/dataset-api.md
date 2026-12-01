@@ -65,6 +65,8 @@ self:add_menu_item("显示文字", "命令", me)
 - **回调必须用 `set_inquiry_func`**。`set_inquiry(话题, "do_xxx")` 会让玩家
   看到字面 `do_xxx`（dataset 存量有约 47 处这种写法，新建一律不学）。
 - 回调函数返回**非 nil 字符串**才会 `say` 并弹菜单；返回空串只弹菜单。
+  返回的字符串由引擎代说（以说话人标签呈现），句内要不要再写「X道：……」
+  随基准句。
 - **空 `send_menu` = 无输出**（刻意用来"只说不弹"，或干脆别调）。
 - 菜单命令两种落点：
   - 裸关键词（`"wen"`、`"y"` 这类短词）→ 点击后回灌为 `ask` 命令，回到 `do_talk(me, ask)`；
@@ -145,6 +147,11 @@ message("channel", "news", "文本", me)
 do_channel(self, nil, "chat|sys|news", "文本")
 load("item", "<模板>"):move(me)       -- 发物品
 ```
+
+**消息原语分工**：台词进 `self:say`（带说话人标签）；两人动作的场景叙述进
+`message("vision", 文本, me, you)`——`$N` = 第一人（对本人渲染为「你」），
+`$n` = 第二人，全场景可见；只给当事人看的提示（得物、结算、私语）用
+`tell_object`。动作叙述不进 `say`，否则挂上说话人标签，读起来像 NPC 念旁白。
 
 公式与模板见 `reward-rules.md`。
 

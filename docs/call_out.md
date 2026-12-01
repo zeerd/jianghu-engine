@@ -95,6 +95,35 @@ end
 return item
 ```
 
+## 例子三：在房间逗留足够时间才触发（离开即作废）
+
+```lua
+-- 示意：延迟函数写在发起 call_out 的房间脚本里
+local room = {}
+
+-- 入口函数（引擎调用）：每次有角色进房都会执行一次
+function room.init(self, me)
+    if not me:is_user() then
+        return                          -- NPC 进房不算
+    end
+    tell_object(me, "你在茶棚坐下歇脚。")
+    me:call_out_room("tea_linger", 30)  -- 30 拍后执行；期间离开即作废
+end
+
+-- 延迟函数：到点执行，self = 玩家
+function room.tea_linger(self)
+    tell_object(self, "歇够了脚，老板给你续上一碗热茶。")
+end
+
+return room
+```
+
+`call_out_room` 与 `call_out` 只差一处语义：登记时把**当时所在的房间**绑进
+回调，对象一离开房间（换房间、被移走都算）这次定时就作废——不必自己在每个
+离开口补 `remove_call_out`。作废发生在**离开那一刻**，不是到点时再校验：
+离开后哪怕又回到同一个房间，旧计时也不会接续，想再触发就得重新登记
+（上例由房间的 `init` 每次进房登记一次）。
+
 ## 必须遵守的规则
 
 1. 延迟函数必须定义在**发起 `call_out` 的脚本文件**里，且写成 `模块名.名字`，
@@ -114,6 +143,10 @@ return item
    - **`拍数 > 0`：按拍倒数**，与 `call_out` 相同；但战斗若在到点前结束，回调会
      **被提前触发**——战斗结束时该对象身上剩余的 `call_out_combat` 节点不论还剩
      几拍一律立即执行，执行一次即删。
+7. `call_out_room("名字", 拍数[, p1, p2])` 的参数与 `call_out` 完全相同，只多
+   「登记时所在房间变了就作废」这一层语义：作废发生在离开那一刻，被作废的回调
+   既不执行也不留注册（`remove_call_out` 对它同样有效）。登记时不在任何房间的
+   `call_out_room`，进入房间那一刻作废。
 
 ---
 

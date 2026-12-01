@@ -20,9 +20,6 @@
 --
 -- 战斗中 talk 被引擎挡掉（CmdUserSocial.cpp 的 is_fighting 分支），所以几句话都
 -- 排在开战之前；贿赂同理排在开战之前——非战斗态下 give 不走 30 AP 那道门。
---
--- 暗器追击不在本文件：他每回合出手后的补击挂在 data/hooks.lua 的 hooks.fight
--- （按 hidden_weapon 标记过滤），补击伤害由 damge_to_string 格式化后私发对手。
 
 local npc = {}
 
@@ -51,13 +48,6 @@ function npc.create(self)
     self:set("con", 10)
     self:set("dex", 10)
     self:set("int", 10)
-
-    -- 暗器：hooks.fight 的追击只对带 hidden_weapon 标记的角色生效，
-    -- 棋子（skill_type=throwing）背在身上即可，不必装备到手上；揣 5 枚——
-    -- 补击一手一枚（throw_weapon 扣量），切磋与死战两段都烧得起
-    self:set("hidden_weapon", 1)
-    self:carry_object("sample_chess", 5)
-    self:set_skill("throwing", 30)
 
     -- 内功底子：只够运功调息（绝招见 chat_msg_combat）。不配 mp_factor，
     -- 内功反震按 0 记账，不动「战力压低」的设定

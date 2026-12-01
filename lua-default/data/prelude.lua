@@ -34,10 +34,11 @@ function log_fatal(...)
     return log("fatal", ...)
 end
 
--- 等级换算族：数据源 data.level_exp（覆盖 1..176），公式与引擎内部的
--- CChar::level2skill / skill2level / level2_exp / exp2level 同式同源；
--- 引擎自身仍用它的缓存直接服务 C++ 调用，不经过这里。
-local EXP_LV_MAX = 176 -- 表覆盖上限，与 MainConfig.h NORMAL_MAX_LEVEL 同值
+-- 等级换算族：数据源 data.level_exp（覆盖 1..EXP_TABLE_MAX_LEVEL），公式与
+-- 引擎内部的 CChar::level2skill / skill2level / level2_exp / exp2level
+-- 同式同源；引擎自身仍用它的缓存直接服务 C++ 调用，不经过这里。
+local EXP_TABLE_MAX_LEVEL = 175 -- 表末级，与 MainConfig.h 同值
+local EXP_ABOVE_STEP = 100000000 -- 表外每级累计经验增量，与 CharLevel.cpp 同值
 local exp_table = nil
 
 local function level_exp_data()
@@ -69,8 +70,9 @@ local function level2exp_raw(lv)
     if lv < 1 then
         return 0
     end
-    if lv >= EXP_LV_MAX then
-        return 1917735009 + lv * 100000000
+    if lv > EXP_TABLE_MAX_LEVEL then
+        -- 表外续算：表末级经验 + 超出级数 × 步长
+        return level2exp_raw(EXP_TABLE_MAX_LEVEL) + (lv - EXP_TABLE_MAX_LEVEL) * EXP_ABOVE_STEP
     end
     local tbl = level_exp_data()
     local v = tbl and tbl[lv]

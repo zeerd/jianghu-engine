@@ -42,6 +42,10 @@ return {
 
 `name` 必须与 `!go` 参数**完全一致**；同一地区重名房间要用上下文（`add_object("door", ...)` 链）确认是哪一个。
 
+**寻路名与显示名是两套**：`!go` 用 `name = "..."`（寻路文件里的名字），房间回显「你进入了…」用 `create()` 里的 `self:set_name("...")`；两者不一致的房间（如 `北京万安寺外`/`万安寺外`、`武当三清殿`/`三清殿`）写到达 Msg 时用双候选括住（写法见 `triger-syntax.md` 匹配要点）。
+
+**`rooms.dat`（仓库根）就是寻路图**（jx.dat 同结构）：`grep 'Name1=<房间名>' rooms.dat` 确认 `!go` 目的地在图中、沿 `Out` 可达；出口被 `;屏蔽Out...` 注掉或整块不在图里的区域（如万安寺塔）`!go` 不可达——改 `/go 门名` 逐步走，门名取 `add_object("door",` 第一参。
+
 ### 3. 任务 NPC 的任务逻辑
 
 任务 NPC 多在 `npc/d/`（剧情链）、`npc/pub*/`（任务大师）。读文件时抓这些部分：
@@ -49,7 +53,7 @@ return {
 | 代码位置 | 提取什么 |
 |---|---|
 | `create()` 里的 `set_name` | 中文名 + id |
-| `do_talk(self, me, ask)` | 接任务对话分支、`add_menu_item("文案", "$0命令 $1")` → `/ask` 的参数 |
+| `do_talk(self, me, ask)` | 接任务对话分支、菜单项第二参数（落点对照见 `client-syntax.md` §3.6） |
 | `handle_action(self, comm, me, arg)` | `askquest`/`report`/`fail` 等命令分发 |
 | `say()` / `tell_object()` / `message("vision", ...)` 原文 | **Msg/KEY 素材**（`string.format` 的固定部分写死，可变部分换 `*`） |
 | `me:query("xx/yy", "T")` 状态键 | 任务阶段判断（`!if` 用） |
@@ -65,6 +69,8 @@ return {
 交任务: add_menu_item("成果报告", "$0report $1")     →  !t wan jie,/report;
 失败兜底: "万劫怒道：你做事吞吞吐吐，已经错失了良机！" →  !t wan jie,/fail;
 ```
+
+菜单项第二参数怎么翻成 Cmd（含房间动作的直发形态）见 `client-syntax.md` §3.6。
 
 ### 4. 目标是随机 NPC（`random_npc()`）
 

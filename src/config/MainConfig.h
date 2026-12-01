@@ -88,7 +88,7 @@ using amount_t = mapping_value_t;  // 数量与重量：amount / weight / count
 using count_t  = mapping_value_t;  // 计数：battle_count / 技能点 / 各类累计
 
 // --- 有界域族：设计上不随槽位加宽，固定 int32_t ---
-using level_t        = int32_t;  // 等级：NORMAL_MAX_LEVEL 封顶
+using level_t        = int32_t;  // 等级：换算得到的整数级数
 using skill_level_t  = int32_t;  // 技能等级：level2skill 对照表域
 using generation_t   = int32_t;  // 门派世代
 using team_index_t   = int32_t;  // 队伍序号：FIGHT_TEAM_A/B 下标
@@ -97,7 +97,9 @@ using wizard_level_t = int32_t;  // 巫师权限：grant 等级
 using object_id_t    = int32_t;  // 对象 id：句柄表键，与 m_object_id 同宽
 using ratio_t        = int32_t;  // 百分比比率：eff_status_msg 等
 
-#define NORMAL_MAX_LEVEL 176
+// 经验表 data.level_exp 覆盖的最高级（末键 175）。它不是等级上限：
+// 更高等级由 level2_exp 从表末级按固定步长续算，升级不受表覆盖截止约束。
+#define EXP_TABLE_MAX_LEVEL 175
 
 #define TOP_WEAPON_DMG 500
 

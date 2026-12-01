@@ -16,6 +16,9 @@
 #   use       → 「你拿起酒壶咕噜噜地喝了几口清茶」（本人版）
 #   再观察    → 「里面装了七、八分满的清茶」——装满 10 口喝掉 1 口，
 #               这句由 liquid/remaining 推导，能同时证明 fill 装满了、use 少了
+#   call_out_room 逗留计时（room/sample_tea_stall.lua 的 init/tea_linger，
+#     delay=10 拍）：进房登记 → 留在房里到点私发续茶（fire 支）；重新进房
+#     登记 → 离房后 notext 监视到期无出现（离房即作废，cancel 支）
 # 说明：茶棚房间本身不放酒壶，酒壶须先由本道从商人购得（buy_sell.sce）。
 #   存款扣费故本道自办存取（bank.sce 是 L4 的片段，本道只存不取，数额独立）。
 # 并行说明：「记在账上」等回执都是 message_vision 本人版——同房间别道账号
@@ -88,3 +91,36 @@ clear
 cmd /look
 wait text 里面装了七、八分满的清茶 timeout=10000
 cmd /t 0
+
+# ---------------------------------------------------------------------
+# call_out_room 逗留计时（sample_tea_stall.lua 的 init/tea_linger，delay=10 拍）
+# 第一轮 fire：进房登记后留在房里 → 到点私发续茶。
+# 第二轮 cancel：进房登记后立刻离房 → notext 到期无出现才通过（离房即作废）。
+# 两个注意：① clear 一律在**房外**做——房内进房即到的「歇脚」回执先被 wait
+#   消费、随后的 clear 只清旧账，出房的 clear 则把历史「歇脚/续茶」一并清掉，
+#   保证每轮 wait text 只可能命中本轮的登记；② notext 前必须 clear——上一轮
+#   fire 的「歇够了脚」还在缓冲里，不清会把它顶红。
+cmd /go 青云山山脚
+wait room 青云山山脚
+clear
+cmd /go 山脚茶棚
+wait room 山脚茶棚
+wait text 你在茶棚坐下歇脚 timeout=10000
+clear
+wait text 歇够了脚 timeout=15000
+
+cmd /go 青云山山脚
+wait room 青云山山脚
+clear
+cmd /go 山脚茶棚
+wait room 山脚茶棚
+wait text 你在茶棚坐下歇脚 timeout=10000
+cmd /go 青云山山脚
+wait room 青云山山脚
+clear
+wait notext 歇够了脚 timeout=13000
+
+# 收在茶棚：item_ops.sce 接续在茶棚丢壶。再进房会挂一轮新计时，其到点回执
+# 与后续断言文本不同串，不构成干扰。
+cmd /go 山脚茶棚
+wait room 山脚茶棚

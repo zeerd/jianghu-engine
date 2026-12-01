@@ -150,3 +150,7 @@ Get-Content C:\jianghu-engine\bin\check_lua_output.txt
 
 禁止在工作区保留用于测试的错误脚本。
 如果一定要有类似的测试，在不纳入git管理的临时目录创建，使用之后立刻删除。
+
+# Commit Message
+
+如果用户要求生成 commit message，注意：标题使用英文，正文使用中文。标题和正文之间空一行。正文简洁一些，不要事无具细。

@@ -18,6 +18,14 @@ static std::string trim_ws(const std::string& s)
     return s.substr(a, b - a + 1);
 }
 
+// 出口行：A= 是方向别名，多数门不带方向（A 为空）——空标签配 " -> " 是半行
+// 乱码，此时只列目的地（N=）；有别名才渲染「别名 -> 目的地」。
+static std::string format_exit_line(const DoorInfo& d)
+{
+    if (d.dir_label.empty()) return "  " + d.room_name;
+    return "  " + d.dir_label + " -> " + d.room_name;
+}
+
 // Display all player info panels (used by .info CLI command).
 static void show_player_info(const GameState& gs, TerminalUI& ui)
 {
@@ -39,7 +47,7 @@ static void show_skills(const GameState& gs, TerminalUI& ui)
         return;
     }
     for (const auto& s : skills) {
-        if (s.level > 0 || s.potential > 0) {
+        if (s.level > 0 || s.need_exp > 0) {
             std::string line = "  " + s.skill_name;
             if (!s.base_skill.empty() && s.base_skill != s.skill_name) {
                 line += " (" + s.base_skill + ")";
@@ -47,8 +55,8 @@ static void show_skills(const GameState& gs, TerminalUI& ui)
             if (s.level > 0) {
                 line += " Lv." + std::to_string(s.level);
             }
-            if (s.potential > 0) {
-                line += " 潜能:" + std::to_string(s.potential);
+            if (s.need_exp > 0) {
+                line += " 升级所需:" + std::to_string(s.need_exp);
             }
             if (s.prepared) {
                 line += " [准备]";
@@ -64,12 +72,9 @@ static void show_skills(const GameState& gs, TerminalUI& ui)
                     std::ostringstream magic_ss;
                     magic_ss << "    |_ " << magic.display_name << "("
                              << magic.name << ")";
-                    if (magic.force > 0 || magic.mp > 0) {
-                        magic_ss << " [内力";
-                        if (magic.force > 0) magic_ss << magic.force;
-                        if (magic.mp > 0) magic_ss << "/" << magic.mp;
-                        magic_ss << "]";
-                    }
+                    if (magic.force > 0)
+                        magic_ss << " [内力" << magic.force << "]";
+                    if (magic.ap > 0) magic_ss << " [气" << magic.ap << "]";
                     if (magic.valid_cast > 0) {
                         magic_ss << " [施展:" << magic.valid_cast << "]";
                     }
@@ -114,7 +119,8 @@ void InputProcessor::show_help_text()
     ui_.add_line(".help .quit .exit .status .info .skills");
     ui_.add_line("  .look .objects .chars .doors .items");
     ui_.add_line(".info    — detailed player status panel");
-    ui_.add_line(".skills  — list all skills with levels and potential");
+    ui_.add_line(
+        ".skills  — list all skills with levels and exp needed to level up");
     ui_.add_line(
         ".look    — show all characters, items and exits in the scene");
     ui_.add_line(".objects — list NPCs, players and items in the room");
@@ -250,9 +256,7 @@ void InputProcessor::process_cli_cmd(const std::string& input)
         }
         else {
             for (const auto& d : doors) {
-                std::string line = "  " + d.dir_label + " -> " + d.room_name;
-                // if (!d.door_key.empty()) line += " (" + d.door_key + ")";
-                ui_.add_line(line);
+                ui_.add_line(format_exit_line(d));
             }
         }
     }
@@ -299,8 +303,7 @@ void InputProcessor::process_cli_cmd(const std::string& input)
         if (!doors.empty()) {
             ui_.add_line(color::convert("$HIG出口：$COM"));
             for (const auto& d : doors) {
-                std::string line = "  " + d.dir_label + " -> " + d.room_name;
-                ui_.add_line(line);
+                ui_.add_line(format_exit_line(d));
             }
         }
     }

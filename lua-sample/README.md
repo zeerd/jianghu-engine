@@ -18,7 +18,7 @@
 | 高级掌法 | `skill/hand_adv.lua` | 第二门空手系，`valid_combine` 与高级拳脚互认 |
 | 高级格挡 | `skill/parry_adv.lua` | 卸力 |
 | 高级轻功 | `skill/dodge_adv.lua` | 凌空虚渡 |
-| 高级剑法 | `skill/sword_adv.lua` | 剑气 |
+| 高级剑法 | `skill/sword_adv.lua` | 剑气三连；手中剑带 `finish_sure_hit` 时收尾一击走 `TYPE_HIT` 必中档 |
 | 高级投掷 | `skill/throw_adv.lua` | 飞星连珠；`valid_learn` 要求手持暗器 |
 | 青云心法 | `skill/qingyun_xinfa.lua` | 知识类武学（type=knowledge），不入战斗链；判师改投时被散去 |
 
@@ -75,7 +75,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 | 物品 | 文件 | 说明 |
 |------|------|------|
 | 铁剑 | `item/sample_sword_basic.lua` | 基础武器 |
-| 青锋剑 | `item/sample_sword_adv.lua` | 高级武器 |
+| 青锋剑 | `item/sample_sword_adv.lua` | 高级武器；带 `finish_sure_hit` 标记，令剑气三连收尾必中 |
 | 内功秘籍 | `item/sample_book_force.lua` | 学习内功（使用 book_common） |
 | 剑法秘籍 | `item/sample_book_sword.lua` | 学习剑法（使用 book_common） |
 | 金创药 | `item/sample_heal.lua` | 回血药品（`receive_curing`） |
@@ -143,7 +143,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 | NPC / 场景 | 文件 | 说明 |
 |-----|------|------|
 | 林间空地 | `room/sample_woods.lua` | 死胡同支线场地（山脚单门进出），不设 no_fight |
-| 山道强人 | `npc/sample_road_rogue.lua` | 「记仇 / 切磋」的脚本侧配合——**出言不逊才记账，客气请教才当场还手**：`do_talk`「挑衅」按 `is_killing` 分真假支（首次 `set_killer` 记账，而它**不开打**、只把人写进追杀名单，所以同一句能反复问）· `do_talk`「讨教」→ `fight_ob` 还手不记账（这句才开战）· 收受贿赂 → `remove_all_killer` 双方销账 · 打到死由 `die` 接管（`killer_reward` + `MakeCorpse`）· 每回合补暗器（`data/hooks.lua` 的 `hooks.fight`） |
+| 山道强人 | `npc/sample_road_rogue.lua` | 「记仇 / 切磋」的脚本侧配合——**出言不逊才记账，客气请教才当场还手**：`do_talk`「挑衅」按 `is_killing` 分真假支（首次 `set_killer` 记账，而它**不开打**、只把人写进追杀名单，所以同一句能反复问）· `do_talk`「讨教」→ `fight_ob` 还手不记账（这句才开战）· 收受贿赂 → `remove_all_killer` 双方销账 · 打到死由 `die` 接管（`killer_reward` + `MakeCorpse`） |
 
 **记仇与切磋的分野**（引擎侧 `src\cmd\CmdStandardCombat.cpp`）：
 - `/fight` 切磋 → `CNpc::accept_fight` → `do_bishi` 比试房，**全程不碰杀意名单**；
@@ -155,12 +155,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
   「进房即宣死战」（`huashan_mei` 对三人 `set_killer` 一类）是表达恶意的**特殊**用法，
   本样本不走那条。
 
-**暗器与死亡**：
-- 追击挂在 `hooks.fight`（常规出手结算完后攻守各走一次），按角色身上的
-  `hidden_weapon` 标记过滤，flag 走 `TYPE_HIT` 必中档——补击的招式文案由
-  `build_action_description` 出，排在闪避判定之前，只要补击发出就必然可见
-- 伤害文案挂在 `hooks.calculate_damage`（伤害落到身上之前，`damage` 是实打
-  数值）：打在山道强人身上的每一击都格式化后私发给出手方，返回 nil 不改写伤害
+**死亡与击杀奖励**：
 - 死亡由脚本接管：`killer_reward` 结算奖励 → `MakeCorpse` 造尸体 → 自毁；
   **不回链 `die_base`**，否则奖励与尸体交回 C++ 再做一遍（对照青蛇的回链写法）
 - 击杀奖励另配 `nk_bonus` 固定经验：`nk_gain` 按双方历练折算，对手历练远高于
@@ -170,7 +165,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 
 | 场景 | 文件 | 说明 |
 |------|------|------|
-| 山脚茶棚 | `room/sample_tea_stall.lua` | 有水源（resource/water），可 fill 装茶 |
+| 山脚茶棚 | `room/sample_tea_stall.lua` | 有水源（resource/water），可 fill 装茶；进房逗留事件演示 `call_out_room`（呆满 10 拍续茶，提前离开即作废） |
 
 ### 半山腰
 
@@ -178,7 +173,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 |-----|------|------|
 | 青云子（师父） | `npc/sample_master.lua` | 门派"青云门"祖师，可拜师学武 |
 | 练功木人 | `npc/sample_wooden_dummy.lua` | 镜像NPC（自装配 `npc/mirror_base.lua`）：`/ask 对练` 照挑战者复制自己，被打散即自毁、随房间 reset 复生 |
-| 重伤山贼 | `npc/blank_npc.lua` | 有效气血上限只剩 1 的重伤靶（一次负伤即死、不还手）：击杀经验走 `nk_gain` 按双方历练折算，死亡走标准链（`CChar::die` → 尸体） |
+| 重伤山贼 | 素体 `lua-default/npc/blank_npc.lua`，由 `room/sample_mountain_mid.lua` 内联改名压血构建（无独立脚本） | 有效气血上限只剩 1 的重伤靶（一次负伤即死、不还手）：击杀经验走 `nk_gain` 按双方历练折算，死亡走标准链（`CChar::die` → 尸体） |
 
 **师父机制**（参照 `lua/npc/class` 下的NPC）：
 - 使用 `create_family()` 创建门派
@@ -234,9 +229,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 
 **其余挂点**（同样见 `data/hooks.lua`）：
 - `hooks.fight(me, victim)`：常规出手结算完后的追加攻击钩子，攻守双方各走一次
-  （本世界只给带 `hidden_weapon` 标记的角色开小灶，其余一律早返回）
-- `hooks.calculate_damage(me, victim, damage)`：伤害落到身上之前的最后一道口子，
-  拿得到这一击的实打数值；返回 nil 即不改写伤害
+  （本世界用它做左手连击：左手是带 `can_combo` 标记的轻便短兵时快手再补一记）
 - `hooks.pre_buy(vendor, buyer, goods)`：收款前改价（本世界是商人看脸——以
   18 分长相为基准价，越好看越便宜、越丑越贵，每高 1 分打 1% 折、每低 1 分
   加价 1%，钳制五折~加价五成），返回 `{price=N}` 覆盖常规价
@@ -291,7 +284,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 
 ### 文件索引（按目录）
 
-**room/**（12）
+**room/**
 
 | 文件 | 说明 |
 |------|------|
@@ -299,7 +292,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 | `sample_mountain_foot.lua` | 山脚：向导+商人+巡游道人，三箱（木箱/药箱/锁着的箱子） |
 | `sample_mountain_mid.lua` | 半山腰：师父 + 练功木人 + 铁人桩 + 重伤山贼；`valid_startroom`/`sleep_room` |
 | `sample_mountain_top.lua` | 山顶：副本入口，青蛇练级点 |
-| `sample_tea_stall.lua` | 茶棚：水源 fill（含茶钱 fee） |
+| `sample_tea_stall.lua` | 茶棚：水源 fill（含茶钱 fee）；`init` 里 `call_out_room` 逗留计时 |
 | `sample_bank.lua` | 钱庄：type=bankowner 老板（存取款/贷款）；**房间双名演示**——注册名 `山脚钱庄`（门与寻址用）vs 显示名 `钱庄`（客户端抬头用），设定见该文件头注 |
 | `sample_arena.lua` | 演武场：脚本驱动比武的落脚点 |
 | `sample_woods.lua` | 林间空地：死胡同支线，山道强人驻扎 |
@@ -308,7 +301,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 | `sample_stronghold_courtyard.lua` | 庭院：type=fbroom，副本门入口 |
 | `sample_stronghold.lua` | 大厅：type=fbroom，战斗NPC |
 
-**npc/**（16）
+**npc/**
 
 | 文件 | 说明 |
 |------|------|
@@ -318,7 +311,6 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 | `sample_master.lua` | 青云子：收徒（attempt_apprentice）、悔过/验看问话 |
 | `sample_wooden_dummy.lua` | 练功木人：镜像NPC（require+install mirror_base），`/ask 对练` |
 | `sample_iron_dummy.lua` | 铁人桩：固定属性喂招沙包，`attack` 钩子演示 `base_attack` 交回 |
-| `sample_wounded_bandit.lua` | 重伤山贼：有效气血上限 1 的一负伤即死靶，不还手、不配 `nk_bonus`（击杀经验走 `nk_gain` 折算） |
 | `sample_arena_master.lua` | 演武教头：逐绑定装配战斗房 + `Do_BiShi` 两条开法 |
 | `sample_road_rogue.lua` | 山道强人：记仇/切磋/贿赂销账/死亡接管 |
 | `sample_qingshe.lua` | 青蛇：练级怪，`nk_bonus` 固定经验，die 掉蛇胆 |
@@ -329,18 +321,26 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 | `sample_fb_manager.lua` | 副本管理员：离开副本菜单，kill/fight/cast 截获 |
 | `sample_banker.lua` | 钱庄老板：type=bankowner |
 
-**item/**（18）
+**item/**
 
 | 文件 | 说明 |
 |------|------|
 | `sample_book_common.lua` | 秘籍公共模块（数据驱动 create） |
 | `sample_book_force.lua` / `sample_book_sword.lua` | 内功/剑法秘籍（复用 book_common） |
 | `sample_sword_basic.lua` / `sample_sword_adv.lua` | 铁剑/青锋剑 |
+| `sample_dagger.lua` | 匕首：左手槽（`WIELD_LEFT_HAND`）+ `can_combo`，配 `data/hooks.lua` 左手连击 |
+| `sample_short_sword.lua` | 短剑：左手槽势沉不连发，单发加成高于匕首（与匕首成对演示双持取舍） |
+| `sample_armor.lua` | 皮胸甲：铠甲槽（`WIELD_ARMOR`），`apply/con` 穿上加成、卸下即撤 |
+| `sample_boots.lua` | 布鞋：鞋子槽（`WIELD_BOOT`），`apply/dex` |
+| `sample_hat.lua` | 青巾：头部槽（`WIELD_HEAD`），`apply/int` |
+| `sample_necklace.lua` | 玉项链：颈部槽（`WIELD_NECK`），`apply/per` |
 | `sample_heal.lua` | 金创药（receive_curing，自带 do_use） |
 | `sample_hp.lua` | 回春丹（receive_healing，自带 do_use） |
 | `sample_baozi.lua` | 包子（复用 food_base） |
 | `sample_xp.lua` | 经验果：历练+10 万、max_mp+100 |
 | `sample_shedan.lua` | 蛇胆：即时双损伤 + 挂蛇毒（复用 poison_base） |
+| `sample_antidote.lua` | 解毒丸：`clear_condition` 整表解状态，毒与醉一并散（贵） |
+| `sample_xionghuang.lua` | 雄黄：`apply_condition` 传 0 定向摘蛇毒一项，专解蛇胆之毒（便宜对症） |
 | `sample_teleport.lua` | 传送符：二级菜单选目的地；owner 记主防倒卖 |
 | `sample_teapot.lua` | 酒壶：liquid 空容器（fill 装填） |
 | `sample_jiu.lua` | 烈酒：出厂即满，饮下挂 condition/drunk |
@@ -350,16 +350,16 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 | `sample_chess.lua` | 棋子：可堆叠暗器（skill_type=throwing） |
 | `key.lua` | 铜钥匙：开锁/上锁（password 配对） |
 
-**skill/**（8）：见上文「技能体系」表——`force_adv`/`unarmed_adv`/`hand_adv`/
+**skill/**：见上文「技能体系」表——`force_adv`/`unarmed_adv`/`hand_adv`/
 `parry_adv`/`dodge_adv`/`sword_adv`/`throw_adv`/`qingyun_xinfa`。
 
-**condition/**（2）：见「状态体系」表——`snake_poison`/`drunk`。
+**condition/**：见「状态体系」表——`snake_poison`/`drunk`。
 
-**data/**（7）
+**data/**
 
 | 文件 | 说明 |
 |------|------|
-| `hooks.lua` | script_root 挂点：setup_human 起步金、kill_bonus、fight、calculate_damage、pre_buy 看脸定价、post_buy |
+| `hooks.lua` | script_root 挂点：setup_human 起步金、kill_bonus、fight、pre_buy 看脸定价、post_buy |
 | `quest.lua` | 老李头的委托：pre_talk 接委托/复命 + pre_accept_object 交物 |
 | `exam.lua` | 天下大考：do_channel 频道接管（出题/判分/奖励） |
 | `channel_config.lua` | 扩展频道配置（f1-f4、answer） |

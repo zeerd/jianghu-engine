@@ -137,7 +137,7 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
             sk.id           = msg.get_int("T");
             sk.base_name    = msg.get("S");
             sk.level        = static_cast<int>(msg.get_int("L"));
-            sk.potential    = static_cast<int>(msg.get_int("P"));
+            sk.need_exp     = static_cast<int>(msg.get_int("P"));
             sk.mapped_skill = msg.get("M");
             sk.prepared     = msg.has("K");
             // 服务端每次技能变化都全量重推技能列表（flush_my_skill），
@@ -148,7 +148,7 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
                 if (s.base_name != sk.base_name) continue;
                 s.id           = sk.id;
                 s.level        = sk.level;
-                s.potential    = sk.potential;
+                s.need_exp     = sk.need_exp;
                 s.mapped_skill = sk.mapped_skill;
                 s.prepared     = sk.prepared;
                 merged         = true;
@@ -229,11 +229,7 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
                 player_attr_.mp           = msg.get_int("f");
                 player_attr_.max_mp       = msg.get_int("h");
                 player_attr_.eff_hp       = msg.get_int("i");
-                player_attr_.gin          = msg.get_int("gin");
-                player_attr_.max_gin      = msg.get_int("max_gin");
-                player_attr_.tp           = msg.get_int("tp");
-                player_attr_.shen         = msg.get_int("shen");
-                player_attr_.shen_type    = msg.get_int("shen_type");
+                player_attr_.shen         = msg.get_int("c");  // 声望（repute）
                 player_attr_.combat_exp   = msg.get_int("d");
                 player_attr_.pks          = msg.get_int("m");
                 player_attr_.mks          = msg.get_int("n");
@@ -268,14 +264,14 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
             info.internal_id = msg.get("I");
             info.icon        = static_cast<int>(msg.get_int("P"));
             info.qty         = static_cast<int>(msg.get_int("a", 1));
-            info.is_user     = (msg.get_int("U") != 0);
+            info.updated     = (msg.get_int("U") != 0);  // 版本更新标记
             info.weight      = msg.get_int("W");
             info.bx          = static_cast<int>(msg.get_int("bx"));
             info.by          = static_cast<int>(msg.get_int("by"));
             info.ex          = static_cast<int>(msg.get_int("ex"));
             info.ey          = static_cast<int>(msg.get_int("ey"));
             info.direction   = static_cast<int>(msg.get_int("dr"));
-            info.color       = static_cast<int>(msg.get_int("ac"));
+            info.active      = static_cast<int>(msg.get_int("ac"));
             info.title       = msg.get("t");
 
             // Search for AddObject entry and fill in name
@@ -287,6 +283,7 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
                         o.title       = info.title;
                         o.qty         = info.qty;
                         o.weight      = info.weight;
+                        o.updated     = info.updated;
                     }
                 }
             }
@@ -297,6 +294,7 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
                     o.title       = info.title;
                     o.qty         = info.qty;
                     o.weight      = info.weight;
+                    o.updated     = info.updated;
                 }
             }
 
@@ -308,6 +306,7 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
                     inv_item.title       = info.title;
                     inv_item.qty         = info.qty;
                     inv_item.weight      = info.weight;
+                    inv_item.updated     = info.updated;
                     break;
                 }
             }
@@ -488,7 +487,7 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
             std::string magic_name      = msg.get("M");      // 法术标识
             std::string display_name    = msg.get("N");      // 法术显示名称
             int force = static_cast<int>(msg.get_int("R"));  // 内力消耗
-            int mp    = static_cast<int>(msg.get_int("A"));  // 气/MP消耗
+            int ap    = static_cast<int>(msg.get_int("A"));  // 气消耗
             int valid_cast
                 = static_cast<int>(msg.get_int("V"));         // 有效施展条件
             int target = static_cast<int>(msg.get_int("T"));  // 目标类型
@@ -511,7 +510,7 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
                 slot->name         = magic_name;
                 slot->display_name = display_name;
                 slot->force        = force;
-                slot->mp           = mp;
+                slot->ap           = ap;
                 slot->valid_cast   = valid_cast;
                 slot->target       = target;
                 break;
@@ -572,8 +571,7 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
                 }
                 if (!found) {
                     OnlineUser user;
-                    user.uid   = uid;
-                    user.level = 0;
+                    user.uid = uid;
                     online_users_.push_back(user);
                 }
             }
@@ -585,14 +583,14 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
             ObjectID uid           = msg.get_int("U");
             std::string name       = msg.get("N");
             std::string account_id = msg.get("I");  // account ID string
-            int level              = static_cast<int>(msg.get_int("r"));
+            std::string rank       = msg.get("r");  // 称谓（query_rank）
             std::string title      = msg.get("t");
 
             // Update existing entry or add new one
             bool found = false;
             for (auto& u : online_users_) {
                 if (u.uid == uid) {
-                    u.level       = level;
+                    u.rank        = rank;
                     u.title       = title;
                     u.name        = name;
                     u.internal_id = account_id;
@@ -605,7 +603,7 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
                 user.uid         = uid;
                 user.name        = name;
                 user.internal_id = account_id;
-                user.level       = level;
+                user.rank        = rank;
                 user.title       = title;
                 online_users_.push_back(user);
             }

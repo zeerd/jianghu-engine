@@ -62,7 +62,7 @@
   出现测试计划、E2E 剧本、覆盖率、验收清单、文档编号——发现。
 - **为测试改生产**：遇测试失败先看测试侧（剧本、补给、`-ResetDb`、config），
   在 `src/` 或 `lua-default/` 里塞测试特判/硬编码键名保值是发现。
-- **`style.ps1` 前的 BOM**：Lua 文件 UTF-8 无 BOM（`Remove-LuaBom.ps1` 纳管
+- **`style.ps1` 前的 BOM**：Lua 文件 UTF-8 无 BOM（`remove-lua-bom.ps1` 纳管
   三个目录）。
 - **绑定完整性**：新增脚本函数若要给 C++ 调用，核对绑定表；`--check-lua` 静态
   检查（require 闭包、未绑定全局/方法）是底线，其盲区见

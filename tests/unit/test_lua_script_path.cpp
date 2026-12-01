@@ -3,9 +3,13 @@
 // 构建/运行：.\run-unit-tests.ps1（从仓库根执行）
 //
 // 契约（src/lua/LuaEngine.cpp）：
-//   - get_script_path：扫描树只在启动时建立一次。查不到映射时按
+//   - get_script_path：扫描树平时只在启动时建立（手动 reload 与「找不到」
+//     事件另会重建）。查不到映射时按
 //     用户根 → 默认根 的顺序探平铺路径（同名时用户根覆盖默认根，
 //     与 require 的用户优先语义一致），两根都缺席才回用户根路径。
+//   - 失败驱动重扫：load_script / reload_script 判定「找不到」时按节流
+//     窗口重扫扫描树并重解析——子目录新增文件无需手动 reload 即可被按需
+//     加载发现；窗口内至多重扫一次，负缓存观测态与防刷屏语义不变。
 //   - 启动后新增到默认根的脚本（不在扫描树）必须能被 load_script
 //     直接加载成功，并带 fromDefault 标记：默认根是生产基线，
 //     不参与自动热重载、reload all 非 force 跳过。
@@ -69,11 +73,14 @@ protected:
     {
         ASSERT_NE(ensure_lua_env(), nullptr);
         engine = CLuaEngine::instance();
+        // 节流窗口跨用例隔离：清零后本用例的第一次「找不到」必触发重扫
+        engine->m_last_miss_rescan = 0;
     }
 
     void TearDown() override
     {
         if (!engine) return;
+        engine->m_last_miss_rescan = 0;
         // 用例动过的复合 key：清脚本缓存（连带 unref 注册表引用）与
         // 扫描树残留，后续用例看到的引擎状态与用例前一致
         lua_State* L = engine->get_state();
@@ -118,6 +125,15 @@ protected:
     std::string resolve(const char* name)
     {
         return engine->get_script_path(name, LUA_SCRIPT_DATA);
+    }
+
+    // 节流窗口控制（friend 访问私有 m_last_miss_rescan）：
+    // allow = 清掉窗口，下一次「找不到」触发失败驱动重扫；
+    // hold  = 把窗口钉在当下，随后的「找不到」落在窗口内、不重扫
+    void allow_miss_rescan() { engine->m_last_miss_rescan = 0; }
+    void hold_miss_rescan_window()
+    {
+        engine->m_last_miss_rescan = GetTickCount64();
     }
 
 private:
@@ -257,5 +273,105 @@ TEST_F(CLuaScriptPathTest, ReloadAllForceDiscoversNewDefaultFile)
     EXPECT_NE(script->ref, LUA_NOREF)
         << "reload all force 必须载入默认根新增的文件";
     EXPECT_TRUE(script->fromDefault);
+    EXPECT_TRUE(engine->get_script_bool_field(name, LUA_SCRIPT_DATA, "marker"));
+}
+
+// ====================================================================
+// 失败驱动重扫：扫描树未收录的子目录新文件，首载「找不到」即触发重扫，
+// 无需手动 reload
+// ====================================================================
+TEST_F(CLuaScriptPathTest, LoadScriptMissRescanFindsNewNestedFile)
+{
+    const char* name = "t_path_miss_zzz";
+    track(data_key(name));
+
+    allow_miss_rescan();
+
+    const ScopedScriptFile in_nested(
+        std::string(engine->get_script_root()) + "/data/sub/" + name + ".lua",
+        "return { marker = 12 }\n");
+
+    EXPECT_NE(engine->load_script(name, LUA_SCRIPT_DATA), LUA_NOREF)
+        << "首载找不到必须失败驱动重扫，装入扫描树未收录的子目录文件";
+    EXPECT_TRUE(engine->get_script_bool_field(name, LUA_SCRIPT_DATA, "marker"));
+}
+
+// ====================================================================
+// 失败驱动重扫：负缓存钉死后子目录文件才出现，再次请求必须重扫复活
+// ====================================================================
+TEST_F(CLuaScriptPathTest, NegativeCacheHealsViaMissDrivenRescan)
+{
+    const char* name = "t_path_neg_miss_zzz";
+    track(data_key(name));
+
+    allow_miss_rescan();
+    ASSERT_EQ(engine->load_script(name, LUA_SCRIPT_DATA), LUA_NOREF)
+        << "前置：文件缺席建立负缓存";
+
+    const ScopedScriptFile in_nested(
+        std::string(engine->get_script_root()) + "/data/sub/" + name + ".lua",
+        "return { marker = 13 }\n");
+
+    allow_miss_rescan();
+    EXPECT_NE(engine->load_script(name, LUA_SCRIPT_DATA), LUA_NOREF)
+        << "负缓存条目必须经失败驱动重扫复活，装入子目录新文件";
+    EXPECT_TRUE(engine->get_script_bool_field(name, LUA_SCRIPT_DATA, "marker"));
+}
+
+// ====================================================================
+// 失败驱动重扫受节流窗口约束：窗口内不再重扫，窗口过后恢复
+// ====================================================================
+TEST_F(CLuaScriptPathTest, MissDrivenRescanIsThrottled)
+{
+    const char* first  = "t_path_thr_a_zzz";
+    const char* second = "t_path_thr_b_zzz";
+    track(data_key(first));
+    track(data_key(second));
+
+    allow_miss_rescan();
+    ASSERT_EQ(engine->load_script(first, LUA_SCRIPT_DATA), LUA_NOREF)
+        << "前置：找不到触发一次失败驱动重扫（窗口开启）";
+
+    // 钉住窗口：随后这次「找不到」必须落在窗口内、不再重扫
+    hold_miss_rescan_window();
+
+    const ScopedScriptFile in_nested(
+        std::string(engine->get_script_root()) + "/data/sub/" + second + ".lua",
+        "return { marker = 14 }\n");
+
+    EXPECT_EQ(engine->load_script(second, LUA_SCRIPT_DATA), LUA_NOREF)
+        << "节流窗口内不得再次重扫，子目录文件应当仍不可发现";
+
+    allow_miss_rescan();
+    EXPECT_NE(engine->load_script(second, LUA_SCRIPT_DATA), LUA_NOREF)
+        << "窗口过后再次找不到必须重扫并装入子目录文件";
+    EXPECT_TRUE(
+        engine->get_script_bool_field(second, LUA_SCRIPT_DATA, "marker"));
+}
+
+// ====================================================================
+// 失败驱动重扫（重载侧）：文件从根层挪进子目录，重载找不到时重扫接住新位置
+// ====================================================================
+TEST_F(CLuaScriptPathTest, ReloadScriptMissRescanFollowsFileMovedToSubdir)
+{
+    const char* name = "t_path_moved_zzz";
+    track(data_key(name));
+
+    const ScopedScriptFile in_flat(user_data_path(name),
+                                   "return { marker = 15 }\n");
+    ASSERT_NE(engine->load_script(name, LUA_SCRIPT_DATA), LUA_NOREF)
+        << "前置：根层文件首载成功";
+
+    std::error_code ec;
+    std::filesystem::remove(user_data_path(name), ec);  // 根层文件被挪走
+
+    const ScopedScriptFile in_nested(
+        std::string(engine->get_script_root()) + "/data/sub/" + name + ".lua",
+        "return { marker = 16 }\n");
+
+    allow_miss_rescan();
+    bool ok = false;
+    engine->reload_script(data_key(name).c_str(), &ok);
+    EXPECT_TRUE(ok) << "重载找不到必须失败驱动重扫，接住挪进子目录的新位置";
     EXPECT_TRUE(engine->get_script_bool_field(name, LUA_SCRIPT_DATA, "marker"));
 }

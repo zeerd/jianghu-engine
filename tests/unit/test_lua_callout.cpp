@@ -121,6 +121,23 @@ protected:
         return id;
     }
 
+    // self:call_out_room(func, delay) -> 回调 ID（0 = 拒绝注册）
+    int CallOutRoom(CContainer* ob, const char* func_name, int delay)
+    {
+        lua_bind_push_object(L, ob);
+        lua_pushstring(L, func_name);
+        lua_pushinteger(L, delay);
+        lua_pushcfunction(L, l_call_out_room);
+        lua_insert(L, -4);
+        if (lua_pcall(L, 3, 1, 0) != LUA_OK) {
+            lua_pop(L, 1);
+            return -1;
+        }
+        int id = (int)lua_tointeger(L, -1);
+        lua_pop(L, 1);
+        return id;
+    }
+
     // self:remove_call_out(func) -> 移除数量
     int RemoveCallOut(CContainer* ob, const char* func_name)
     {
@@ -466,4 +483,149 @@ TEST_F(LuaCalloutTest, CombatDelayBeyondZeroOutOfFightCountsDown)
     EXPECT_EQ(0, LuaInt("callout_test_ran"));
     owner.heart_beat();  // 1 -> 0 到点触发
     EXPECT_EQ(1, LuaInt("callout_test_ran"));
+}
+
+// ---------------------------------------------------------------------
+// call_out_room：逗留房间的延迟回调——登记时把所在房间绑进条目，对象一换
+// 环境（CContainer::move 是唯一咽喉点）立即作废，作废是「离开那一刻」的事：
+// 到点才校验环境接续不了「时限内离开又回来」的中断。作废必须连 Lua 注册表
+// 条目一并清（条目持脚本表的 registry 引用，只摘心跳节点即泄漏）。
+// ---------------------------------------------------------------------
+
+TEST_F(LuaCalloutTest, RoomBoundFiresWhenStillInRoom)
+{
+    CContainer room;
+    CContainer owner;
+    HeartBeatGuard beat(&owner);
+    room.set_name("callout_room");
+    owner.set_name("callout_owner");
+    ASSERT_EQ(1, owner.move(&room)) << "前置：进入房间";
+
+    ASSERT_TRUE(
+        LoadScriptTable("callout_test_script = {\n"
+                        "  test_stay_cb = function(self)\n"
+                        "    callout_test_ran = 1\n"
+                        "  end\n"
+                        "}"));
+
+    EXPECT_GT(CallOutRoom(&owner, "test_stay_cb", 2), 0);
+
+    owner.heart_beat();  // 2 -> 1
+    EXPECT_EQ(0, LuaInt("callout_test_ran"));
+    owner.heart_beat();  // 1 -> 0 到点，仍在登记房间
+    EXPECT_EQ(1, LuaInt("callout_test_ran"));
+}
+
+TEST_F(LuaCalloutTest, RoomChangeCancelsPendingCallback)
+{
+    CContainer room;
+    CContainer other;
+    CContainer owner;
+    HeartBeatGuard beat(&owner);
+    room.set_name("callout_room");
+    other.set_name("callout_other_room");
+    owner.set_name("callout_owner");
+    ASSERT_EQ(1, owner.move(&room)) << "前置：进入房间";
+
+    ASSERT_TRUE(
+        LoadScriptTable("callout_test_script = {\n"
+                        "  test_stay_cb = function(self)\n"
+                        "    callout_test_ran = 1\n"
+                        "  end\n"
+                        "}"));
+
+    ASSERT_GT(CallOutRoom(&owner, "test_stay_cb", 2), 0);
+
+    ASSERT_EQ(1, owner.move(&other)) << "换房间";
+
+    EXPECT_EQ(0, RemoveCallOut(&owner, "test_stay_cb"))
+        << "作废必须连 Lua 注册表条目一并清（否则持脚本表引用泄漏）";
+
+    owner.heart_beat();
+    owner.heart_beat();
+    EXPECT_EQ(0, LuaInt("callout_test_ran")) << "被作废的回调不得执行";
+}
+
+TEST_F(LuaCalloutTest, LeaveAndReturnDoesNotResumeTimer)
+{
+    CContainer room;
+    CContainer owner;
+    HeartBeatGuard beat(&owner);
+    room.set_name("callout_room");
+    owner.set_name("callout_owner");
+    ASSERT_EQ(1, owner.move(&room)) << "前置：进入房间";
+
+    ASSERT_TRUE(
+        LoadScriptTable("callout_test_script = {\n"
+                        "  test_stay_cb = function(self)\n"
+                        "    callout_test_ran = 1\n"
+                        "  end\n"
+                        "}"));
+
+    ASSERT_GT(CallOutRoom(&owner, "test_stay_cb", 2), 0);
+
+    ASSERT_EQ(1, owner.move(nullptr)) << "离开房间";
+    ASSERT_EQ(1, owner.move(&room)) << "在同一时限内回来";
+
+    EXPECT_EQ(0, RemoveCallOut(&owner, "test_stay_cb"))
+        << "离开那一刻已作废，回来不得接续旧计时";
+
+    owner.heart_beat();
+    owner.heart_beat();
+    EXPECT_EQ(0, LuaInt("callout_test_ran"));
+}
+
+// 绑定口径是「登记时所在环境，一变即作废」，无环境（0）也是环境的一种：
+// 登记时不在任何容器里的 call_out_room，进入房间那一刻即作废。
+TEST_F(LuaCalloutTest, RoomEntryCancelsCallbackRegisteredWithoutRoom)
+{
+    CContainer room;
+    CContainer owner;
+    HeartBeatGuard beat(&owner);
+    room.set_name("callout_room");
+    owner.set_name("callout_owner");
+
+    ASSERT_TRUE(
+        LoadScriptTable("callout_test_script = {\n"
+                        "  test_stay_cb = function(self)\n"
+                        "    callout_test_ran = 1\n"
+                        "  end\n"
+                        "}"));
+
+    ASSERT_GT(CallOutRoom(&owner, "test_stay_cb", 2), 0)
+        << "无环境时登记照常放行";
+
+    ASSERT_EQ(1, owner.move(&room)) << "进入房间：环境从无到有";
+
+    EXPECT_EQ(0, RemoveCallOut(&owner, "test_stay_cb"));
+    owner.heart_beat();
+    owner.heart_beat();
+    EXPECT_EQ(0, LuaInt("callout_test_ran"));
+}
+
+// 环境变化只作废 call_out_room：普通 call_out 不绑环境，换房间照常到点
+TEST_F(LuaCalloutTest, PlainCallOutSurvivesRoomChange)
+{
+    CContainer room;
+    CContainer other;
+    CContainer owner;
+    HeartBeatGuard beat(&owner);
+    room.set_name("callout_room");
+    other.set_name("callout_other_room");
+    owner.set_name("callout_owner");
+    ASSERT_EQ(1, owner.move(&room)) << "前置：进入房间";
+
+    ASSERT_TRUE(
+        LoadScriptTable("callout_test_script = {\n"
+                        "  test_stay_cb = function(self)\n"
+                        "    callout_test_ran = 1\n"
+                        "  end\n"
+                        "}"));
+
+    ASSERT_GT(CallOut(&owner, "test_stay_cb", 1), 0);
+
+    ASSERT_EQ(1, owner.move(&other)) << "换房间";
+
+    owner.heart_beat();
+    EXPECT_EQ(1, LuaInt("callout_test_ran")) << "普通 call_out 不受环境影响";
 }

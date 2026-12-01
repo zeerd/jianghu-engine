@@ -28,6 +28,7 @@ int l_begin_fb(lua_State* L);
 int l_begin_fight(lua_State* L);
 int l_call_out(lua_State* L);
 int l_call_out_combat(lua_State* L);
+int l_call_out_room(lua_State* L);
 int l_can_equipped(lua_State* L);
 int l_can_join(lua_State* L);
 int l_carry_good(lua_State* L);

@@ -1,4 +1,4 @@
-# .\Remove-LuaBom.ps1 -Path "c:\jianghu-engine\lua-sample\"
+# .\remove-lua-bom.ps1 -Path "c:\jianghu-engine\lua-sample\"
 
 param(
     [string]$Path = ".",

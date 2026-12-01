@@ -70,19 +70,22 @@ end
 
 ## 5. 播报
 
-完成点固定三层，文本里**带确切数值与专名**（推进与统计都靠它）：
+完成点固定三层，文本里**带确切数值与专名**（推进与统计都靠它）。
+**事件句写玩家达成了什么**（主语 = 门派 + 弟子名(id)，不嵌任务名、
+不写反派的行动），数值独立成句：
 
 ```lua
 -- 场景可见
-message("vision", string.format("$HIR$N获得了%d点实战经验，同时得到了%d点声望。", exp, repute), who)
--- 全服（完成时刻一条即可，别连发）
-do_channel(self, nil, "chat", string.format("$HIC%s完成了「%s」，获得$HIY%d$HIC点经验、$HIY%d$HIC点声望。$COM", who:name(1), "<任务名>", exp, repute))
--- 门派级成就再加一条 sys
-do_channel(self, nil, "sys", string.format("%s(%s)完成了「%s」。", who:name(1), who:id(1), "<任务名>"))
+message("vision", string.format("$HIR$N获得了%d的任务经验奖励，同时获得了%d点的江湖声望。", exp, repute), who)
+-- 全服：先事件、后数值，完成时刻各一条，别连发
+do_channel(self, nil, "chat", string.format("$HIC%s弟子%s(%s)$HIY<事件句>。$COM", who:querystr("family/family_name"), who:name(1), who:id(1)))
+do_channel(self, nil, "chat", string.format("$HIC%s获得$HIY%d$HIC点的任务经验奖励，同时获得了%d点的江湖声望。$COM", who:name(1), exp, repute))
+-- 门派级成就再加一条 sys 简报
+do_channel(self, nil, "sys", string.format("%s(%s)<事件句>。", who:name(1), who:id(1)))
 ```
 
-播报里的任务名与关键数值保持**固定措辞**——它是任务推进消息的
-候选匹配点（`script-model.md` §4）。
+事件句与数值句保持**固定措辞**——它们是任务推进消息的候选匹配点
+（`script-model.md` §4）。
 
 ## 6. 接取间隔与防重复领奖（必须）
 
@@ -153,6 +156,7 @@ step，**不要在完成点重复发日常奖励**。梗概没提门派日常就
 - [ ] 保底、声望式、负声望取负三件套齐全，k 有明确档位理由。
 - [ ] 接取间隔档位与确认清单一致，入口闸门与完成点写在同一套键上。
 - [ ] 水位键持久 + 入口闸门，重复交付/重复击杀都不再发奖。
-- [ ] 播报含任务名与确切数值，场景/全服层次分明不刷屏。
+- [ ] 播报按 §5 模板三层齐全：事件句（主语是玩家）+ 数值句 + sys 简报，
+      措辞固定、场景/全服层次分明不刷屏。
 - [ ] 额外宝物来自既有 item，或走预算新建并说明。
 - [ ] 完成点内联（或本文件 local function），未新建跨任务公共模块。

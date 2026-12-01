@@ -50,11 +50,8 @@ struct PlayerAttr {
     bool busy    = false;  // STATE 的 bsy：忙碌中（契约：字段缺失即不忙）
     int64_t hp = 0, max_hp = 0, eff_hp = 0;
     int64_t mp = 0, max_mp = 0;
-    int64_t enforce = 0;
-    int64_t gin = 0, max_gin = 0;
-    int64_t tp         = 0;
-    int64_t shen       = 0;
-    int64_t shen_type  = 0;
+    int64_t enforce    = 0;
+    int64_t shen       = 0;  // 声望（RTNINFO 的 c=，服务端 repute）
     int64_t combat_exp = 0;
     int64_t pks        = 0;
     int64_t mks        = 0;
@@ -65,20 +62,19 @@ struct PlayerAttr {
 struct MagicInfo {
     std::string name;          // 法术标识 (base_name, from M)
     std::string display_name;  // 法术显示名称 (from N)
-    int force = 0;             // 每次施展消耗内力点 (from R)
-    int mana  = 0;  // 每次施展消耗法力/内力 (from M field - xclient uses mana)
-    int mp    = 0;  // 每次施展消耗MP/气 (from A)
-    int ap    = 0;  // 每次施展消耗AP (from A - xclient uses ap)
-    int valid_cast = 0;  // 有效施展条件 (from V)
-    int target     = 0;  // 目标类型 (from T)
+    int force      = 0;        // 每次施展消耗内力点 (from R)
+    int ap         = 0;        // 每次施展消耗气点 (from A)
+    int valid_cast = 0;        // 施法时机 (CAST_IN_*, from V)
+    int target     = 0;        // 目标类型 (from T)
 };
 
 // Skill info
 
 struct SkillInfo {
-    ObjectID id   = 0;
-    int level     = 0;
-    int potential = 0;
+    ObjectID id = 0;
+    int level   = 0;
+    // 升到下一级所需经验点数（RTNSKILL 的 P=，仅自己可见）
+    int need_exp = 0;
     std::string mapped_skill;
     bool prepared = false;
     std::string base_name;
@@ -102,14 +98,14 @@ struct ObjectInfo {
     // NPC extras
     int bx = 0, by = 0, ex = 0, ey = 0;
     int direction = 0;
-    int color     = 0;           // character color
+    int active    = 0;           // 活动参数 (ac=, NPC 的 map/active)
     std::string title;           // NPC title
     int fight_flag = 0;          // combat flag
     std::string team_a, team_b;  // team info
     int wield = 0;               // equipped slot (WIELD_*)
     // State tracking
-    int tea = 0;  // attack power
-    int ap  = 0;  // action points
+    int tea = 0;  // 战斗团队标志 (tea=, 见协议 6.16)
+    int ap  = 0;  // 当前气值 (ap=, 见协议 6.16)
     int sta = 0;  // HP percent
 };
 
@@ -155,9 +151,9 @@ inline std::string wield_position_name(int pos)
 
 // Door / exit
 struct DoorInfo {
-    std::string door_key;   // &D= — direction keyword e.g. "north", "south"
-    std::string dir_label;  // &A= — display direction label e.g. "正北", "南方"
-    std::string room_name;  // &N= — destination room display name
+    std::string door_key;   // &D= — 门 id，/go 与 present_door 的导航键
+    std::string dir_label;  // &A= — 方向别名，多数门为空；空时出口行不渲染标签
+    std::string room_name;  // &N= — 出口显示名（目的地标签）
     ObjectID dest_room_id
         = 0;  // destination room object ID (from &R= or tracking)
 };
@@ -175,6 +171,6 @@ struct OnlineUser {
     ObjectID uid = 0;
     std::string name;
     std::string internal_id;  // account ID (&I=)
-    int level = 0;
+    std::string rank;         // 称谓 (&r=, 服务端 query_rank)
     std::string title;
 };

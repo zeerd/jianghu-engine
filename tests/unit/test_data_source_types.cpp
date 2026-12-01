@@ -19,7 +19,7 @@
 // ---------------------------------------------------------------------
 TEST(DataSourceTypes, BoundedDomainsStayInt32)
 {
-    EXPECT_EQ(sizeof(level_t), 4u);         // 等级：NORMAL_MAX_LEVEL 封顶
+    EXPECT_EQ(sizeof(level_t), 4u);         // 等级：换算得到的整数级数
     EXPECT_EQ(sizeof(skill_level_t), 4u);   // 技能等级：对照表域
     EXPECT_EQ(sizeof(generation_t), 4u);    // 门派世代
     EXPECT_EQ(sizeof(team_index_t), 4u);    // 队伍序号：FIGHT_TEAM_A/B 下标

@@ -125,6 +125,7 @@ static const luaL_Reg object_methods[]
        {"call_out", l_call_out},
        {"remove_call_out", l_remove_call_out},
        {"call_out_combat", l_call_out_combat},
+       {"call_out_room", l_call_out_room},
        // CNpc
        {"carry_object", l_carry_object},
        {"carry_good", l_carry_good},

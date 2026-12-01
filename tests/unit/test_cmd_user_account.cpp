@@ -584,6 +584,17 @@ TEST_F(CmdUserAccountTest, Upgrade_SucceedsAndLevelsUp)
     EXPECT_EQ(me->query("level"), 51);
 }
 
+TEST_F(CmdUserAccountTest, Upgrade_PastTableTopUsesTableStep)
+{
+    // 经验表覆盖到 175：175→176 的门槛与表外每级步长同为 1 亿，不因表边界放大
+    const exp_t step = 100000000;
+    me->set("level", (long)175);
+    me->set("combat_exp", CChar::level2_exp(175) + step);
+    char arg[256] = "";
+    ASSERT_EQ(CallUpgrade(me, 0, arg), 1);
+    EXPECT_EQ(me->query("level"), 176);
+}
+
 // ---------------- tune ----------------
 
 TEST_F(CmdUserAccountTest, Tune_RemovesTunedChannel)

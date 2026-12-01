@@ -165,8 +165,10 @@ TEST_F(BindCharAttrTest, SkillLevelExpConversions)
 
     EXPECT_EQ(0, lua_int("level2exp(0)"));
 
-    // 176 级起外推：每级 +1 亿（表覆盖到 175，公式语义不落 int32 截断）
-    EXPECT_EQ(1917735009LL + 176 * 100000000LL, lua_int("level2exp(176)"));
+    // 176 级起外推：表末级之后每级 +1 亿，且 C++/Lua 两式同源
+    EXPECT_EQ(CChar::level2_exp(176), lua_int("level2exp(176)"));
+    EXPECT_EQ(CChar::level2_exp(177), lua_int("level2exp(177)"));
+    EXPECT_EQ(1917735009LL + 100000000LL, lua_int("level2exp(176)"));
 }
 
 // ---- CharLook.cpp (static) ----

@@ -28,7 +28,7 @@
 
 int CChar::level2skill(mapping_value_t lv)
 {
-    // 等级域封顶 NORMAL_MAX_LEVEL：入口收窄一次，对照表按 int 级数推导
+    // 等级入参收窄到 level_t 一次：对照表按 int 级数推导
     const level_t lv32 = static_cast<level_t>(lv);
 
     // 等级及技能限制对照表
@@ -55,9 +55,15 @@ skill_level_t CChar::skill2level(mapping_value_t sk)
 
 // 等级、经验值、属性，技能点对照表
 //
-// 数据唯一来源：lua-xxxx/data/level_exp.lua
+// 数据唯一来源：lua-xxxx/data/level_exp.lua（覆盖 1..EXP_TABLE_MAX_LEVEL）
 // C++ 首次调用 level2_exp() 时通过 require("data.level_exp") 从 Lua
 // 加载并缓存。 C++ 中不保留任何硬编码的经验值数据。
+//
+// 表末级之后没有数据：以表尾值为锚按固定步长线性续算，表边界处的级差
+// 与外推段一致，升级门槛不因表覆盖截止而放大。
+
+// 表外外推步长：表末级之后每级的累计经验增量
+static constexpr int64_t EXP_ABOVE_STEP = 100000000;
 
 static std::vector<exp_t> s_level_exp;
 static bool s_level_exp_loaded = false;
@@ -107,7 +113,7 @@ static void ensure_level_exp_loaded()
     if (s_level_exp_loaded) return;
     s_level_exp_loaded = true;
 
-    s_level_exp.resize(NORMAL_MAX_LEVEL, 0);
+    s_level_exp.resize(EXP_TABLE_MAX_LEVEL, 0);
 
     // 尝试从 Lua 加载精确数据
     bool loaded = false;
@@ -119,7 +125,7 @@ static void ensure_level_exp_loaded()
             if (lua_isfunction(L, -1)) {
                 lua_pushstring(L, "data.level_exp");
                 if (lua_pcall(L, 1, 1, 0) == LUA_OK && lua_istable(L, -1)) {
-                    for (int i = 1; i <= NORMAL_MAX_LEVEL; i++) {
+                    for (int i = 1; i <= EXP_TABLE_MAX_LEVEL; i++) {
                         lua_rawgeti(L, -1, i);
                         if (lua_isnumber(L, -1)) {
                             s_level_exp[i - 1]
@@ -139,7 +145,7 @@ static void ensure_level_exp_loaded()
 
     if (!loaded) {
         // Lua 不可用或加载失败：用算法生成近似表
-        generate_level_exp_approx(s_level_exp.data(), NORMAL_MAX_LEVEL);
+        generate_level_exp_approx(s_level_exp.data(), EXP_TABLE_MAX_LEVEL);
         LOG_WARN("level_exp: Lua 加载失败，使用算法近似生成");
     }
     else {
@@ -152,8 +158,15 @@ exp_t CChar::level2_exp(mapping_value_t lv)
     ensure_level_exp_loaded();
 
     if (lv < 1) return 0;
-    if (lv >= NORMAL_MAX_LEVEL)
-        return static_cast<exp_t>(1917735009 + (int64_t)lv * 100000000);
+    if (lv > EXP_TABLE_MAX_LEVEL) {
+        // 表外续算：表末级经验 + 超出级数 × 步长
+        const int64_t base
+            = s_level_exp[static_cast<size_t>(EXP_TABLE_MAX_LEVEL - 1)];
+        return static_cast<exp_t>(
+            base
+            + (static_cast<int64_t>(lv) - EXP_TABLE_MAX_LEVEL)
+                  * EXP_ABOVE_STEP);
+    }
     return s_level_exp[static_cast<size_t>(lv - 1)];
 }
 

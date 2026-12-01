@@ -39,6 +39,7 @@ CLuaEngine::CLuaEngine()
     m_next_callout_id      = 1;
     m_active_script_ref    = LUA_NOREF;
     m_executing_callout_id = 0;
+    m_last_miss_rescan     = 0;
 }
 
 CLuaEngine::~CLuaEngine() { shutdown(); }
@@ -319,8 +320,9 @@ std::string CLuaEngine::get_script_path(const char* name, LuaScriptType type)
         = m_script_map.find(compositeKey);
     if (it != m_script_map.end()) return it->second;
 
-    // 平铺回退按存在性在两根里择一：扫描树只在启动时建立，运行中新增
-    // 的文件进不了映射表，只探用户根会让默认根的新文件永远解析不到。
+    // 平铺回退按存在性在两根里择一：扫描树平时只在启动时建立（手动 reload
+    // 与失败驱动重扫另会重建），运行中新增的文件可能进不了映射表，只探
+    // 用户根会让默认根的新文件永远解析不到。
     // 用户根在前维持「同名覆盖默认根」的优先级；两根都缺席时回用户根
     // 路径——报错与负缓存观测都落在用户根这条上。
     const std::string rel      = "/" + get_script_dir(type) + "/" + name;
@@ -417,6 +419,24 @@ void CLuaEngine::dump_caller_info(const char* what)
     // 注意：不在这里调用 SymCleanup，因为 SymInitialize(TRUE) 加载的
     // 模块符号是全局共享的，Cleanup 会释放它们影响后续调用。
     LOG_INFO("=========================================================");
+}
+
+// 失败驱动重扫的节流窗口（毫秒）：窗口内的重复「找不到」沿用上次扫描
+// 结果，扫描成本按窗口摊平。
+static const unsigned long long MISS_RESCAN_WINDOW_MS = 1000;
+
+// 失败驱动的节流重扫：只有 load_script / reload_script 判定「脚本找不到」
+// 时才重扫扫描树——启动后新增（含子目录）的文件不进映射表，平铺回退只认
+// 根一层，不重扫就永远解析不到。稳态没有「找不到」，零扫描开销。
+void CLuaEngine::rescan_on_miss()
+{
+    unsigned long long now = GetTickCount64();
+    if (m_last_miss_rescan != 0
+        && now - m_last_miss_rescan < MISS_RESCAN_WINDOW_MS) {
+        return;
+    }
+    m_last_miss_rescan = now;
+    scan_script_tree();
 }
 
 // 递归扫描脚本目录树，建立 文件名 -> 完整路径 映射
@@ -692,7 +712,7 @@ const char* CLuaEngine::get_script_type(const char* name, LuaScriptType type,
 }
 
 // 来源判定：扫描标记优先——用户根同名脚本覆盖默认根时标记为非默认；
-// 扫描树缺席（启动后新增、reload 尚未重扫）时按解析出的路径落在哪个根
+// 扫描树缺席（启动后新增、尚未重扫）时按解析出的路径落在哪个根
 // 判定，平铺回退解析到的默认脚本同样受「不参与自动热重载、reload all
 // 非 force 跳过」的生产基线保护。
 bool CLuaEngine::is_default_sourced(const std::string& compositeKey,
@@ -732,24 +752,40 @@ int CLuaEngine::load_script(const char* name, LuaScriptType type)
         FileFingerprint fp = get_file_fingerprint(path.c_str());
         if (fp.mtime == it->second.mtime && fp.size == it->second.file_size) {
             if (it->second.ref != LUA_NOREF) return it->second.ref;
-            // 负缓存命中：内容未变只回一行短错误（避免重复 BACKTRACE 刷屏）
-            LOG_ERROR("[Lua] %s: %s", name, it->second.errorMsg.c_str());
-            return LUA_NOREF;
+            if (fp.mtime != 0 || fp.size != 0) {
+                // 负缓存命中且文件在：内容未变只回一行短错误（避免重复
+                // BACKTRACE 刷屏）
+                LOG_ERROR("[Lua] %s: %s", name, it->second.errorMsg.c_str());
+                return LUA_NOREF;
+            }
+            // 负缓存且解析到的文件缺席：文件可能刚被放进子目录而扫描树
+            // 尚未收录——失败驱动重扫后重解析，新路径不同才重试首载，
+            // 否则照旧回负缓存短错误
+            rescan_on_miss();
+            std::string resolved = get_script_path(name, type);
+            if (resolved == path) {
+                LOG_ERROR("[Lua] %s: %s", name, it->second.errorMsg.c_str());
+                return LUA_NOREF;
+            }
+            // 解析到新路径：落到下方统一首载，成功/失败都会覆写本条目
+            path = resolved;
         }
-        // 指纹变了才读盘算哈希确认：同内容改写不误重载，确认后刷新指纹
-        unsigned long hash = get_file_hash(path.c_str());
-        if (hash == it->second.contentHash) {
-            it->second.mtime     = fp.mtime;
-            it->second.file_size = fp.size;
-            if (it->second.ref != LUA_NOREF) return it->second.ref;
-            LOG_ERROR("[Lua] %s: %s", name, it->second.errorMsg.c_str());
-            return LUA_NOREF;
+        else {
+            // 指纹变了才读盘算哈希确认：同内容改写不误重载，确认后刷新指纹
+            unsigned long hash = get_file_hash(path.c_str());
+            if (hash == it->second.contentHash) {
+                it->second.mtime     = fp.mtime;
+                it->second.file_size = fp.size;
+                if (it->second.ref != LUA_NOREF) return it->second.ref;
+                LOG_ERROR("[Lua] %s: %s", name, it->second.errorMsg.c_str());
+                return LUA_NOREF;
+            }
+            // 内容已变化：已加载则热重载；负缓存条目（文件从无到有 / 被修复）
+            // 抹掉条目重试首次加载
+            if (it->second.ref != LUA_NOREF)
+                return reload_script(it->first.c_str());
+            m_scripts.erase(it);
         }
-        // 内容已变化：已加载则热重载；负缓存条目（文件从无到有 / 被修复）
-        // 抹掉条目重试首次加载
-        if (it->second.ref != LUA_NOREF)
-            return reload_script(it->first.c_str());
-        m_scripts.erase(it);
     }
 
     // 缓存未命中：此处才整文件读盘算哈希
@@ -757,6 +793,18 @@ int CLuaEngine::load_script(const char* name, LuaScriptType type)
 
     // 首次加载：读取文件 → UTF-8 转 GBK → 加载到 Lua
     std::string gbkContent = load_file_as_gbk(path.c_str());
+    if (gbkContent.empty()) {
+        // 找不到事件：扫描树可能没收录刚放进子目录的文件——失败驱动重扫
+        // 后重解析，新路径读得到就按新路径继续本次首载（不循环，仍读不到
+        // 才按原语义落负缓存）
+        rescan_on_miss();
+        std::string resolved = get_script_path(name, type);
+        if (resolved != path) {
+            path       = resolved;
+            hash       = get_file_hash(path.c_str());
+            gbkContent = load_file_as_gbk(path.c_str());
+        }
+    }
     if (gbkContent.empty()) {
         // 诊断信息：名字是否在扫描树中、roots
         // 配置，便于定位是数据残留还是目录配置问题
@@ -886,6 +934,17 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
     // 先尝试加载新脚本（不释放旧引用，语法错误时保留旧版本）
     unsigned long hash     = get_file_hash(script.file.c_str());
     std::string gbkContent = load_file_as_gbk(script.file.c_str());
+    if (gbkContent.empty()) {
+        // 找不到事件：文件可能被挪进子目录而扫描树尚未收录——失败驱动重扫
+        // 后重解析，读得到新路径就按新路径继续本次重载
+        rescan_on_miss();
+        std::string resolved = get_script_path(bareName, script.type);
+        if (resolved != script.file) {
+            script.file = resolved;
+            hash        = get_file_hash(script.file.c_str());
+            gbkContent  = load_file_as_gbk(script.file.c_str());
+        }
+    }
     if (gbkContent.empty()) {
         // 读不到文件：没有任何错误对象入栈，弹栈会破坏 Lua 栈
         script.hasError  = true;
@@ -1666,7 +1725,8 @@ static bool script_table_has_func(lua_State* L, int scriptRef,
 // 返回回调 ID（作为 call_out 的 param1 传递），-1 表示失败
 int CLuaEngine::register_callout(CContainer* owner, int scriptRef,
                                  const char* funcName, int32_t userParam1,
-                                 int32_t userParam2)
+                                 int32_t userParam2, bool env_bound,
+                                 int32_t env_id)
 {
     if (!m_state || !owner || scriptRef == LUA_NOREF || !funcName
         || !funcName[0])
@@ -1693,6 +1753,8 @@ int CLuaEngine::register_callout(CContainer* owner, int scriptRef,
     lc.funcName    = funcName;
     lc.userParam1  = userParam1;
     lc.userParam2  = userParam2;
+    lc.env_bound   = env_bound;
+    lc.env_id      = env_id;
     m_callouts[id] = lc;
     return (int)id;
 }
@@ -1701,7 +1763,8 @@ int CLuaEngine::register_callout(CContainer* owner, int scriptRef,
 // 返回回调 ID，-1 表示失败（失败时调用方负责 unref）
 int CLuaEngine::register_callout_function(CContainer* owner, int scriptRef,
                                           int funcRef, int32_t userParam1,
-                                          int32_t userParam2)
+                                          int32_t userParam2, bool env_bound,
+                                          int32_t env_id)
 {
     if (!m_state || !owner || scriptRef == LUA_NOREF || funcRef == LUA_NOREF)
         return -1;
@@ -1713,6 +1776,8 @@ int CLuaEngine::register_callout_function(CContainer* owner, int scriptRef,
     lc.funcRef     = funcRef;
     lc.userParam1  = userParam1;
     lc.userParam2  = userParam2;
+    lc.env_bound   = env_bound;
+    lc.env_id      = env_id;
     m_callouts[id] = lc;
     return (int)id;
 }
@@ -1851,6 +1916,45 @@ int CLuaEngine::remove_callout_by_func_name(CContainer* ob,
         }
     }
     return removed;
+}
+
+// 作废绑定环境与当前环境不一致的 call_out_room 条目：C++ 心跳节点与注册表
+// 条目一并清——条目持脚本表的 registry 引用，只摘节点不删条目即泄漏。
+// 正在执行的条目由 execute_callout 执行完自行按 key 清理，此处跳过（执行完
+// 后它的绑定环境与当前环境必然已一致与否都无关：回调一次性，跑完即消）。
+void CLuaEngine::drop_env_callouts(CContainer* ob)
+{
+    if (!m_state || !ob) return;
+
+    const int32_t owner_id = ob->object_id();
+    const int32_t env_id
+        = ob->environment() ? ob->environment()->object_id() : 0;
+
+    auto it = m_callouts.begin();
+    while (it != m_callouts.end()) {
+        const LuaCallout& lc = it->second;
+        if (lc.owner_id != owner_id || !lc.env_bound || lc.env_id == env_id) {
+            ++it;
+            continue;
+        }
+        if (it->first == m_executing_callout_id) {
+            log_callout(LOG_LVL_DEBUG,
+                        "DropCallout skip id=%ld ob=%s(%ld) — currently "
+                        "executing",
+                        it->first, ob->name(1), owner_id);
+            ++it;
+            continue;
+        }
+
+        // 先推进迭代器再删（erase_callout 内部 find/erase 会使 it 悬垂）
+        const int32_t id = it->first;
+        ++it;
+
+        ob->remove_call_out_by_id(id);
+        log_callout(LOG_LVL_DEBUG, "DropCallout(env) id=%ld ob=%s(%ld)", id,
+                    ob->name(1), owner_id);
+        erase_callout(id);
+    }
 }
 
 //---------------------------------------------------------

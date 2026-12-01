@@ -295,14 +295,9 @@ int l_script_table(lua_State* L)
     return 1;
 }
 
-// self:call_out(func, delay, param1, param2)
-// func 可以是函数名（先在 owner 自己的脚本表中按名查找、缺名时回退到当前
-// 执行脚本，注册期校验存在性），也可以是函数值（模块定义的回调直接传函数，
-// registry 引用由注册表持有）
-// 返回回调 ID（成功）或 0（失败）
-
-int l_call_out(lua_State* L)
-
+// call_out 家族共用的注册实现。env_bound = true（call_out_room）时把登记时
+// 所在环境绑进条目，对象一换环境回调即作废（CLuaEngine::drop_env_callouts）
+static int call_out_impl(lua_State* L, bool env_bound)
 {
     CMainObject* obj = get_object(L, 1);
 
@@ -342,6 +337,9 @@ int l_call_out(lua_State* L)
         return 1;
     }
 
+    // 绑定的环境：登记时所在容器（object_id，无环境记 0）
+    const int32_t env_id = c->environment() ? c->environment()->object_id() : 0;
+
     int calloutId;
 
     if (is_func_value) {
@@ -349,7 +347,7 @@ int l_call_out(lua_State* L)
         lua_pushvalue(L, 2);
         int funcRef = luaL_ref(L, LUA_REGISTRYINDEX);
         calloutId   = g_LuaEngine->register_callout_function(
-            c, scriptRef, funcRef, param1, param2);
+            c, scriptRef, funcRef, param1, param2, env_bound, env_id);
         if (calloutId < 0) {
             luaL_unref(L, LUA_REGISTRYINDEX, funcRef);
             lua_pushinteger(L, 0);
@@ -359,8 +357,8 @@ int l_call_out(lua_State* L)
     else {
         // 注册回调（存储用户参数），归属发起 call_out 的对象
 
-        calloutId = g_LuaEngine->register_callout(c, scriptRef, funcName,
-                                                  param1, param2);
+        calloutId = g_LuaEngine->register_callout(
+            c, scriptRef, funcName, param1, param2, env_bound, env_id);
 
         if (calloutId < 0) {
             lua_pushinteger(L, 0);
@@ -376,6 +374,20 @@ int l_call_out(lua_State* L)
 
     return 1;
 }
+
+// self:call_out(func, delay, param1, param2)
+// func 可以是函数名（先在 owner 自己的脚本表中按名查找、缺名时回退到当前
+// 执行脚本，注册期校验存在性），也可以是函数值（模块定义的回调直接传函数，
+// registry 引用由注册表持有）
+// 返回回调 ID（成功）或 0（失败）
+int l_call_out(lua_State* L) { return call_out_impl(L, false); }
+
+// self:call_out_room(func, delay, param1, param2)
+// 逗留房间的延迟回调：登记时把当前环境绑进条目，对象一离开（环境变化，走
+// CContainer::move）即作废——C++ 心跳节点与 Lua 注册表条目一并清除。
+// 用于「在房间逗留足够时间才触发」的事件：时间未到就离开，这次触发作废；
+// 重新进入房间不会接续旧计时，要由进入方重新注册。
+int l_call_out_room(lua_State* L) { return call_out_impl(L, true); }
 
 // self:remove_call_out(funcName)
 

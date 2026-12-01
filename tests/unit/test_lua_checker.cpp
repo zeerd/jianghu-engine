@@ -1493,6 +1493,29 @@ std::set<int> integer_positions(const std::string& body)
     }
     return out;
 }
+
+// 一行透传包装（`return shared_impl(L, ...);`）的整型实参位置：包装自身不读
+// 实参，实参在被转发的共享实现体里，跟过去取——否则共享实现承载的绑定会在
+// 清单对账里被误判成「已改非整型」。
+std::set<int> forwarded_integer_positions(const std::string& text,
+                                          const std::string& body)
+{
+    const size_t r = body.find("return ");
+    if (r == std::string::npos) return {};
+    const size_t kw = strlen("return ");
+    size_t n        = r + kw;
+    while (n < body.size()
+           && (isalnum((unsigned char)body[n]) || body[n] == '_'))
+        ++n;
+    const std::string target = body.substr(r + kw, n - r - kw);
+    if (target.empty()) return {};
+
+    const size_t def = text.find("int " + target + "(");
+    if (def == std::string::npos) return {};
+    const std::string target_body = function_body(text, def);
+    if (target_body.empty()) return {};
+    return integer_positions(target_body);
+}
 }  // namespace
 
 TEST(IntegerArgBindings, ReconcileWithSource)
@@ -1551,8 +1574,13 @@ TEST(IntegerArgBindings, ReconcileWithSource)
                 const std::string sym = text.substr(q + 4, e - q - 4);
                 if (impl_positions.find(sym) == impl_positions.end()) {
                     const std::string body = function_body(text, q);
-                    if (!body.empty())
-                        impl_positions[sym] = integer_positions(body);
+                    if (!body.empty()) {
+                        std::set<int> pos = integer_positions(body);
+                        if (pos.empty()) {
+                            pos = forwarded_integer_positions(text, body);
+                        }
+                        impl_positions[sym] = pos;
+                    }
                 }
             }
             q = e;

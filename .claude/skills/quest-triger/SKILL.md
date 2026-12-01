@@ -9,6 +9,7 @@ description: 给定接任务的 NPC 和 数据集，分析该 NPC 的任务流�
 输出：一份 **只写 Triger 部分** 的 `.ini` 脚本，其余节（Setting/PreCmd/Seek/Share 等）留空占位。
 
 生成前必读：`references/triger-syntax.md`（Triger 结构与字段规范）、`references/dataset-guide.md`（数据集怎么查）。
+查命令、表达式、变量函数等客户端全量语法见 `references/client-syntax.md`。
 输出骨架参考 `templates/skeleton.ini`。
 
 ## 工作流
@@ -46,6 +47,10 @@ grep set_name\("百晓生  dataset\npc --include=*.lua
 - 每个 TrigerSet 的**第一条 Msg 必须包含 KEY 的文字**，命令写启动动作（出发/传送）。
 - 典型步骤链：**出发（!go / !t xxx,/trans）→ 途经兜底（找不到路径→换交通）→ 到达（已经到达X）→ 交互（!t id,/ask、/kill、!Give）→ 完成回执（设置下一状态变量或结束）**。
 - 交互/收尾步骤加 `Tlp=1`（沿用范例惯例）；`Tmr` 交互用 500~800，走路 300~400。
+- **命令落点**：菜单项形态怎么翻成 Cmd、`!t` 在 `Cmd` 里独占分段，见 `references/client-syntax.md` §3.6 与 `references/triger-syntax.md`（Cmd/Obj 对齐段）。
+- **战斗链**（细节见 `references/triger-syntax.md`「战斗回执与战斗分区」）：`/kill` 一次即进战斗房自动打完；与 NPC 的交互一律挂在「此次战斗耗时*」战斗结束回执之后，含战斗的分区留一条该回执重发上一步动作。
+- **时序**：挂在到达回显/战斗结束回执上的首条命令 `Tmr ≥ 800`（等客户端上报定位与房间 init 跑完），其余按上表取值。
+- **头注释**：声明启动值、阶段恢复值、终止值三种 `!set`（终止值不匹配任何分区即整体休眠），恢复值按任务阶段逐个列出。
 - `Cmd` 与 `Obj` 按 `;` **一一对应**，数量必须对齐。
 
 ### 4. 输出
@@ -54,7 +59,7 @@ grep set_name\("百晓生  dataset\npc --include=*.lua
 2. **编码必须是 GBK**（客户端按 ANSI 读，UTF-8 会全屏乱码）。用 write 工具写出后转码：
 
 ```powershell
-$p='任务名.ini'; $t=[IO.File]::ReadAllText($p,[Text.Encoding]::UTF8); [IO.File]::WriteAllText((Join-Path (Split-Path $p) 'tmp.ini'),$t,(Text.Encoding)::GetEncoding(936)); Move-Item -Force (Join-Path (Split-Path $p) 'tmp.ini') $p
+$p='任务名.ini'; $t=[IO.File]::ReadAllText($p,[Text.Encoding]::UTF8); [IO.File]::WriteAllText((Join-Path (Split-Path $p) 'tmp.ini'),$t,[Text.Encoding]::GetEncoding(936)); Move-Item -Force (Join-Path (Split-Path $p) 'tmp.ini') $p
 ```
 
 3. 输出后自查（见下）。
@@ -65,10 +70,13 @@ $p='任务名.ini'; $t=[IO.File]::ReadAllText($p,[Text.Encoding]::UTF8); [IO.Fil
 - [ ] 组内第一条 `Msg` 含 `KEY` 文字；编号连续无跳号
 - [ ] `Cmd` 分号数 == `Obj` 分号数（含末尾分号）
 - [ ] `Msg` 中的冒号、括号与服务器实际输出一致；变化的名字/数字已换成 `*`
-- [ ] `!go` 的目的地都在数据集中存在（`name = "..."` 精确匹配）
+- [ ] `!go` 的目的地都在数据集中存在（`name = "..."` 精确匹配）且在寻路图内（`rooms.dat` 可验）；图外区域用 `/go 门名` 步进
 - [ ] `Obj=`/`!t` 后的 id 是 `set_name` 第二参数原文（含空格）
+- [ ] 到达回显/战斗结束回执上的首条命令 `Tmr ≥ 800`；`!t` 独占 `Cmd` 分段
+- [ ] 交互不排在战斗结束回执之前；含战斗的分区有一条结束回执重发上一步
 - [ ] 单行 ≤ 512 字符；文件为 GBK 编码
-- [ ] 已留兜底：`找不到从此处到*的路径`、`你的动作还没有完成，不能移动`、`你重新连线进入这个世界`
+- [ ] 含移动/战斗的分区各自留齐兜底：`找不到从此处到*的路径`、`你的动作还没有完成，不能移动`、`你重新连线进入这个世界`
+- [ ] 头注释写了启动/恢复/终止三种 `!set` 值
 
 ## 语法速查（详见 references/triger-syntax.md）
 

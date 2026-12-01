@@ -221,7 +221,7 @@ TEST_F(InputProcessorTest, CliSkillsEmptyShowsHint)
     EXPECT_NE(cap.str().find("(无技能)"), std::string::npos);
 }
 
-TEST_F(InputProcessorTest, CliSkillsListsLevelPotentialAndPrepare)
+TEST_F(InputProcessorTest, CliSkillsListsLevelNeedExpAndPrepare)
 {
     state_.handle_message(make_msg(13, {{"T", "1"},
                                         {"S", "huashan_jianfa"},
@@ -238,9 +238,33 @@ TEST_F(InputProcessorTest, CliSkillsListsLevelPotentialAndPrepare)
     std::string out = cap.str();
     EXPECT_NE(out.find("华山剑法"), std::string::npos);
     EXPECT_NE(out.find("Lv.5"), std::string::npos);
-    EXPECT_NE(out.find("潜能:2"), std::string::npos);
+    EXPECT_NE(out.find("升级所需:2"), std::string::npos);
     EXPECT_NE(out.find("[准备]"), std::string::npos);
     EXPECT_NE(out.find("-> sword"), std::string::npos);
+}
+
+// 法术消耗分两个语义展示：R= 内力、A= 气，气数不得混进内力标签里。
+TEST_F(InputProcessorTest, CliSkillsShowsMagicForceAndQiSeparately)
+{
+    state_.handle_message(
+        make_msg(13, {{"T", "1"}, {"S", "force"}, {"L", "1"}}));
+    state_.handle_message(
+        make_msg(16, {{"S", "force"}, {"N", "基本内功"}, {"E", "force"}}));
+    state_.handle_message(make_msg(28, {{"S", "force"},
+                                        {"M", "recover"},
+                                        {"N", "复元术"},
+                                        {"R", "20"},
+                                        {"A", "100"},
+                                        {"V", "3"},
+                                        {"T", "1"}}));
+    conn_.clear_commands();
+
+    OutputCapture cap(ui_);
+    input_.process_line(".skills");
+    std::string out = cap.str();
+    EXPECT_NE(out.find("[内力20]"), std::string::npos);
+    EXPECT_NE(out.find("[气100]"), std::string::npos);
+    EXPECT_EQ(out.find("20/100"), std::string::npos);
 }
 
 TEST_F(InputProcessorTest, CliObjectsEmptyShowsPlaceholder)
@@ -314,6 +338,21 @@ TEST_F(InputProcessorTest, CliDoorsListsExits)
     EXPECT_NE(cap.str().find("正北 -> 武当山"), std::string::npos);
 }
 
+// A= 方向别名为空是常态（样本世界的门都不带方向）：出口行只列目的地，
+// 不得渲染出空标签 + " -> " 的半行。
+TEST_F(InputProcessorTest, CliDoorsWithoutDirAliasShowsDestinationOnly)
+{
+    enter_room();
+    state_.handle_message(
+        make_msg(24, {{"R", "5001"}, {"D", "山脚钱庄"}, {"N", "山脚钱庄"}}));
+
+    OutputCapture cap(ui_);
+    input_.process_line(".doors");
+    std::string out = cap.str();
+    EXPECT_NE(out.find("  山脚钱庄"), std::string::npos);
+    EXPECT_EQ(out.find("->"), std::string::npos);
+}
+
 TEST_F(InputProcessorTest, CliLookShowsEmptyScene)
 {
     enter_room();
@@ -338,6 +377,20 @@ TEST_F(InputProcessorTest, CliLookShowsCharsItemsAndExits)
     EXPECT_NE(out.find("店小二"), std::string::npos);
     EXPECT_NE(out.find("包子"), std::string::npos);
     EXPECT_NE(out.find("正北 -> 武当山"), std::string::npos);
+}
+
+// .look 的出口段与 .doors 同规则：A= 为空只列目的地，不渲染空标签半行。
+TEST_F(InputProcessorTest, CliLookExitWithoutDirAliasShowsDestinationOnly)
+{
+    enter_room();
+    state_.handle_message(
+        make_msg(24, {{"R", "5001"}, {"D", "山脚茶棚"}, {"N", "山脚茶棚"}}));
+
+    OutputCapture cap(ui_);
+    input_.process_line(".look");
+    std::string out = cap.str();
+    EXPECT_NE(out.find("  山脚茶棚"), std::string::npos);
+    EXPECT_EQ(out.find("->"), std::string::npos);
 }
 
 TEST_F(InputProcessorTest, CliItemsEmptyShowsPlaceholder)

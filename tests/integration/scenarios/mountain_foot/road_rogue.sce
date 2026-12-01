@@ -11,7 +11,6 @@
 #     do_talk「讨教」→ fight_ob 还手但不记账——这一句才真正开战；
 #     accept_object 收受贿赂 → remove_all_killer 双方销账；
 #     die 接管死亡：killer_reward（私发击杀奖励）→ make_corpse（房间里的尸体）→ 自毁
-#   data/hooks.fight 的棋子补击（combat_attack_weapon + damge_to_string 私发）
 #   data/hooks.fight 的左手连击（can_combo 匕首，私发文案，装备来自 left_hand.sce）
 #
 # 顺序约束（为什么话全说在开战之前）：
@@ -27,8 +26,6 @@
 #   · 「记下了 / 新账旧账 / 杀意已散 / 无仇无怨」是名单的真假支与销账回执，都私发；
 #   · **销账的状态证明**：贿赂之后再问同一句挑衅，翻回「记下了」——没销账就还是
 #     「新账旧账一起算」；
-#   · 「扬起棋子」断 combat_attack_weapon（暗器一手即止，第一手就在这几拍里）；
-#     「这一击」断 damge_to_string（打在他身上的每一击都私发出手方）；
 #   · 尸体用 wait object 钉房间状态；NK 经验是击杀奖励的私发回执。
 # 动线：进出一次空地，起终点都在山脚——下一段 drink_and_faint 全程待在
 #   山脚不挪窝，同样要求本段收尾时仍在山脚。进房不自动开战（脚本没有 init 宣战），
@@ -36,9 +33,7 @@
 #
 # 卸力（教材 parry_adv.lua，前置见 parry_xieli_prep.sce）：本段**顺带**承担
 #   卸力的起势 / 持续 / 收势三步——本道唯一归己的战斗对手就是强人，而起势只能
-#   在战斗中。落点选在「讨教开打、棋子补击断言已过」之后：棋子是一次性消耗暗器
-#   （throw_weapon 扣 amount、剩 1 件即销毁），此刻起势再多打几拍也不会再动它的
-#   资源（§8.4③ 稀缺资源唯一归属）。收势断在打到死的散场之后
+#   在战斗中，故起势长在「讨教」开打之后。收势断在打到死的散场之后
 #   （end_fight → do_leave_team → evaluate_call_out_combat），回执私发到本人。
 
 # --- 场1：/fight 切磋，不进杀意名单 -------------------------------------------
@@ -85,13 +80,10 @@ wait text 无仇无怨 timeout=10000
 wait battle timeout=15000
 # 开打这一刻没有记仇私发——fight_ob 不碰名单（缓冲已清，这三秒里若记了账必露头）
 wait notext 想杀死你 timeout=3000
-# 补击的招式文案：combat_attack_weapon 的断言（暗器一手即止，第一手就在这几拍）
-wait text 扬起棋子 timeout=15000
 # 左手连击的私发文案（left_hand.sce 收尾戴着匕首进本段，hooks.fight 左手支）
 wait text 左手短兵疾递 timeout=15000
 
 # --- 卸力起势（教材 parry_adv.lua，前置见 parry_xieli_prep.sce）----------------
-# 棋子补击已断言过（一次性资源已耗），此后起势多打几拍不碰本段任何资源；
 # 施法 AP 入队起已攒过若干拍，且供能把 parry_adv 顶到师父级 → 费夹到 1 点
 wait not_busy timeout=10000
 wait attr mp >= 40 timeout=10000
@@ -109,8 +101,6 @@ wait text 已经运起卸力 timeout=10000
 # --- /kill 记仇：引擎那条路（双向 set_killer）---------------------------------
 cmd /kill
 wait text 想杀死你 timeout=10000
-# 打在他身上的每一击都把实打伤害格式化私发给出手方（hooks.calculate_damage）
-wait text 这一击 timeout=15000
 
 # --- 打到死：击杀奖励 → 尸体 --------------------------------------------------
 # 45s 是死锁护栏不是时长上界——打多久取决于伤害随机与出手节奏，护栏要站在分布之外

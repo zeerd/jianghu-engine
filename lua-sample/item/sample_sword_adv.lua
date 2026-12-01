@@ -20,5 +20,8 @@ return {
 
         self:set("apply/damage", 30)
         self:set("apply/dex", 2)
+
+        -- 宝剑成色：剑气三连的收尾一击读它换必中档（skill/sword_adv.lua 的 do_qi）
+        self:set("finish_sure_hit", 1)
     end,
 }

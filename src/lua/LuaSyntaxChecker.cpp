@@ -81,8 +81,9 @@
  *      区间内的引用必然是全局读，无条件判违规。
  *   3. 方法消解只看"全语料有没有人定义过这个名字"，不校验目标对象上真的
  *      挂得到，跨对象同名会被放行。
- *   4. 防线5 只检 call_out/call_out_combat 的**字面量**注册名（非字面量实参
- *      静态不可判，跳过）；remove_call_out 的配对与死移除不在本道。
+ *   4. 防线5 只检 call_out 家族（call_out / call_out_combat / call_out_room）
+ *      的**字面量**注册名（非字面量实参静态不可判，跳过）；remove_call_out 的
+ *      配对与死移除不在本道。
  *   5. 防线7/8 的实参只判 float 除法 '/'：字面量浮点（random(2.5)）、'^'、由
  *      函数返回的 float 不判；'//' 与 math.floor(...)/math.modf(...) 内的 '/'
  *      视为整型。防线8 的局部变量追踪是文件平面的：同名局部、跨函数同名按
@@ -502,13 +503,14 @@ struct FileScan {
     {
         auto it = local_decls.find(name);
         if (it == local_decls.end()) return false;
-        for (const std::pair<size_t, size_t>& decl : it->second) {
-            const size_t d = decl.first;   // 名字词元：d > k 是声明之前的读
-            const size_t a = decl.second;  // 锚点：作用域从这里算
-            if (d > k || a >= scope_end.size()) continue;
-            if (k <= scope_end[a]) return true;
-        }
-        return false;
+        return std::any_of(
+            it->second.begin(), it->second.end(),
+            [this, k](const std::pair<size_t, size_t>& decl) {
+                const size_t d = decl.first;   // 名字词元：d > k 是声明之前的读
+                const size_t a = decl.second;  // 锚点：作用域从这里算
+                if (d > k || a >= scope_end.size()) return false;
+                return k <= scope_end[a];
+            });
     }
 };
 
@@ -1360,6 +1362,7 @@ static const IntegerArgSpec kIntegerArgSpecs[] = {
     {"begin_fight", "2,3"},
     {"call_out", "3,4,5"},
     {"call_out_combat", "3,4,5"},
+    {"call_out_room", "3,4,5"},
     {"can_join", "2"},
     {"carry_good", "3,4"},
     {"carry_object", "3"},
@@ -1721,6 +1724,14 @@ void detect_integer_arg_float(const std::vector<LexTok>& toks,
 //   何处都无表字段            → 违规（注册必拒）
 // 非字面量实参与 remove_call_out 配对不在本道（见文件头盲区4）。
 
+// 注册类 call_out 家族：三者都是「按名挂延迟回调、remove_call_out 按名取消」
+// 同一套契约，防线 5 的目标可见性与防线 12 的注册名集合共用这份名单。
+static bool is_callout_reg_site(const std::string& text)
+{
+    return text == "call_out" || text == "call_out_combat"
+           || text == "call_out_room";
+}
+
 struct CalloutCand {
     size_t file_idx = 0;
     int line        = 0;
@@ -1735,7 +1746,7 @@ void detect_callout_sites(const std::vector<LexTok>& toks,
     for (size_t k = 0; k + 2 < toks.size(); ++k) {
         const LexTok& t = toks[k];
         if (t.kind != LT_NAME) continue;
-        if (t.text != "call_out" && t.text != "call_out_combat") continue;
+        if (!is_callout_reg_site(t.text)) continue;
         if (k == 0 || toks[k - 1].kind != LT_OP
             || (toks[k - 1].text != ":" && toks[k - 1].text != "."))
             continue;  // 不是对象方法调用（裸 call_out 归防线3）
@@ -2586,7 +2597,8 @@ void detect_hook_names(const std::vector<LexTok>& toks,
 // 任何东西：多半是拼错或注册已改名，定时器照跑，回调在不该发生的时候发生
 // （护符到期、中毒解除这类回调尤其致命）。
 //
-// 名字集合 = 全语料字面量 call_out / call_out_combat 的第 1 个实参。
+// 名字集合 = 全语料字面量 call_out 家族（call_out / call_out_combat /
+// call_out_room）的第 1 个实参。
 // 非字面量里，字段链（M.fn）是模块函数——函数引用式注册，按名移除本就管不着；
 // **裸标识符**才可能是「变量里存着名字」，那会让集合缺项，检出即整道降级为 NOTE
 // （不误判成死移除）。remove_call_out 自己的非字面量实参静态不可判，跳过——
@@ -2605,7 +2617,7 @@ void collect_callout_names(const std::vector<LexTok>& toks,
     for (size_t k = 0; k + 2 < toks.size(); ++k) {
         const LexTok& t = toks[k];
         if (t.kind != LT_NAME) continue;
-        if (t.text != "call_out" && t.text != "call_out_combat") continue;
+        if (!is_callout_reg_site(t.text)) continue;
         if (k == 0 || toks[k - 1].kind != LT_OP
             || (toks[k - 1].text != ":" && toks[k - 1].text != "."))
             continue;
@@ -3194,9 +3206,9 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
         v.line = c.line;
         v.key  = "D:" + rel_paths[c.file_idx] + ":" + key_escape(c.name);
         v.detail = "remove_call_out(\"" + c.name
-                   + "\") has no matching call_out/call_out_combat registration "
-                     "anywhere in the corpus: the timer was never cancelled, so "
-                     "the callback still fires (typo or renamed registration)";
+                   + "\") has no matching call_out family registration anywhere "
+                     "in the corpus: the timer was never cancelled, so the "
+                     "callback still fires (typo or renamed registration)";
         outcomes[c.file_idx].violations.push_back(v);
     }
 
