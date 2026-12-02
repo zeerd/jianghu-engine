@@ -83,7 +83,6 @@ int l_init(lua_State* L);
 int l_is(lua_State* L);
 int l_is_busy(lua_State* L);
 int l_is_fighting(lua_State* L);
-int l_is_fighting_target(lua_State* L);
 int l_is_killing(lua_State* L);
 int l_iter_items(lua_State* L);
 int l_join_team(lua_State* L);

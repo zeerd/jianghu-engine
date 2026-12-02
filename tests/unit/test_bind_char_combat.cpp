@@ -362,7 +362,7 @@ TEST_F(BindCharCombatTest, QueryWeaponAndFighting)
 
     lua_bind_push_object(L, &foe);
 
-    EXPECT_FALSE(CallBool(l_is_fighting_target, 2));
+    EXPECT_FALSE(CallBool(l_is_fighting, 2));
 
     lua_bind_push_object(L, &ch);
 
@@ -407,6 +407,93 @@ TEST_F(BindCharCombatTest, StateQueries)
     lua_bind_push_object(L, &ch);
 
     EXPECT_EQ(0, CallRetCount(l_reset_level, 1));
+}
+
+TEST_F(BindCharCombatTest, IsFightingOptionalTarget)
+
+{
+    // 契约：带目标答「我是否正与该目标交战」（自己不是自己的敌人），
+    // 不带目标答「我是否在战」——绝招守卫按目标拦截依赖前者
+
+    ch.set_temp("fight/is_fighting", (long)1);
+
+    ch.set_temp("fight/fight_team", (long)1);
+
+    foe.set_temp("fight/is_fighting", (long)1);
+
+    foe.set_temp("fight/fight_team", (long)2);
+
+    lua_bind_push_object(L, &ch);
+
+    EXPECT_TRUE(CallBool(l_is_fighting, 1));
+
+    lua_bind_push_object(L, &ch);
+
+    lua_bind_push_object(L, &foe);
+
+    EXPECT_TRUE(CallBool(l_is_fighting, 2));
+
+    lua_bind_push_object(L, &ch);
+
+    lua_bind_push_object(L, &ch);
+
+    EXPECT_FALSE(CallBool(l_is_fighting, 2)) << "自己不是自己的敌人";
+
+    foe.set_temp("fight/is_fighting", (long)0);
+
+    lua_bind_push_object(L, &ch);
+
+    lua_bind_push_object(L, &foe);
+
+    EXPECT_FALSE(CallBool(l_is_fighting, 2));
+}
+
+TEST_F(BindCharCombatTest, IsFightingViaMethodTable)
+
+{
+    // 接线契约：方法表的 is_fighting 名可带目标调用，语义与直调一致
+
+    ch.set_temp("fight/is_fighting", (long)1);
+
+    ch.set_temp("fight/fight_team", (long)1);
+
+    foe.set_temp("fight/is_fighting", (long)1);
+
+    foe.set_temp("fight/fight_team", (long)2);
+
+    lua_bind_push_object(L, &ch);
+
+    lua_bind_push_object(L, &ch);
+
+    int k = call_method(L, "is_fighting", 2);
+
+    ASSERT_EQ(1, k) << "方法表解析 is_fighting";
+
+    EXPECT_FALSE(lua_toboolean(L, -1)) << "自己不是自己的敌人";
+
+    lua_pop(L, 1);
+
+    lua_bind_push_object(L, &ch);
+
+    lua_bind_push_object(L, &foe);
+
+    k = call_method(L, "is_fighting", 2);
+
+    ASSERT_EQ(1, k);
+
+    EXPECT_TRUE(lua_toboolean(L, -1));
+
+    lua_pop(L, 1);
+
+    lua_bind_push_object(L, &ch);
+
+    k = call_method(L, "is_fighting", 1);
+
+    ASSERT_EQ(1, k);
+
+    EXPECT_TRUE(lua_toboolean(L, -1));
+
+    lua_pop(L, 1);
 }
 
 TEST_F(BindCharCombatTest, CommandNoHandler)

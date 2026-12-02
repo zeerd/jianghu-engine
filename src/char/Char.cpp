@@ -321,7 +321,9 @@ team_index_t CChar::query_team()
 //---------------------------------------------------------
 #include "LuaBindIncludes.h"  // NOLINT (needed for scattered binds)
 
-// self:is_fighting() -> boolean
+// self:is_fighting([target]) -> boolean
+// 带目标答「我是否正与该目标交战」（自己不是自己的敌人），
+// 不带目标答「我是否在战」
 int l_is_fighting(lua_State* L)
 {
     CMainObject* obj = get_object(L, 1);
@@ -330,7 +332,11 @@ int l_is_fighting(lua_State* L)
     CChar* ch = dynamic_cast<CChar*>(obj);
     if (!ch) return 0;
 
-    lua_pushboolean(L, ch->is_fighting());
+    CContainer* target = NULL;
+    if (lua_isuserdata(L, 2))
+        target = dynamic_cast<CContainer*>(get_object(L, 2));
+
+    lua_pushboolean(L, ch->is_fighting(target));
     return 1;
 }
 

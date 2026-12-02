@@ -118,7 +118,7 @@ static const luaL_Reg object_methods[]
        {"enable_player", l_enable_player},
        {"disable_player", l_disable_player},
        {"flush_my_info", l_flush_my_info},
-       {"is_fighting_target", l_is_fighting_target},
+       {"is_fighting_target", l_is_fighting},
        {"remove_all_killer", l_remove_all_killer},
        {"unlocked", l_unlocked},
        {"locked", l_locked},

@@ -339,20 +339,6 @@ int l_query_weapon(lua_State* L)
     return 1;
 }
 
-// self:is_fighting(target) -> boolean (带可选目标)
-int l_is_fighting_target(lua_State* L)
-{
-    CMainObject* obj = get_object(L, 1);
-    if (!obj) return 0;
-    CChar* ch = dynamic_cast<CChar*>(obj);
-    if (!ch) return 0;
-    CContainer* target = NULL;
-    if (lua_isuserdata(L, 2))
-        target = dynamic_cast<CContainer*>(get_object(L, 2));
-    lua_pushboolean(L, ch->is_fighting(target));
-    return 1;
-}
-
 // self:query_left_weapon() -> object | nil - 查询左手武器
 int l_query_left_weapon(lua_State* L)
 {
