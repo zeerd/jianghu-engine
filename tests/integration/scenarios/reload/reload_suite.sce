@@ -13,7 +13,8 @@
 #   scripts    私有脚本副本 test_tmp/e2e_reload/scripts（filecopy 唯一落点）
 #
 # 顺序即状态链，不可重排：NPC A→B→(损坏/修复)→C、房间 A→B→A、
-# 共享模块 A→B；每个片段依赖前一片段留下的文件状态与行为基线。
+# 共享模块 A→B→A→B（自动闭包正反 + reload all 中间跳变判别，见 shared_base）；
+# 每个片段依赖前一片段留下的文件状态与行为基线。
 # 注意：加载器不剥行尾注释（只认整行 #），include 的理由一律写在上方独立行。
 
 include ../common/login.sce
@@ -43,7 +44,7 @@ include cmd_fail.sce
 include cmd_ok.sce
 # reload all 部分失败：回执带计数、其余不失效
 include reload_all_error.sce
-# 共享模块：自动重载换不掉 require 缓存，reload all 才换
+# 共享模块：依赖闭包重载（改模块文件 → 自动/手动清缓存 + 重跑消费方）
 include shared_base.sce
 # 原样重写不误触发（探针 + 同拍真实变更做屏障）
 include noop.sce

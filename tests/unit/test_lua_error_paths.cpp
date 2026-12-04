@@ -51,7 +51,6 @@
 
 extern std::unique_ptr<CContainer> create_item(string base_name,
                                                string unique_id);
-extern bool lua_reload_script(const char* name);
 
 namespace {
 

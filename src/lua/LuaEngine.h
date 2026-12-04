@@ -8,6 +8,7 @@
 #pragma once
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -122,9 +123,16 @@ public:
     // 旧 ref ≥0 恒为真，拿返回值当真值会把失败谎报成成功。
     int reload_script(const char* compositeKey, bool* reloaded = nullptr);
 
-    // 按 bareName 搜索并重载所有匹配的脚本（供 wizard reload 命令调用）。
-    // 返回是否有至少一个匹配条目重载成功（无匹配 / 全部失败 = false）。
-    bool reload_script_by_name(const char* bareName);
+    // 按 bareName 搜索并重载所有匹配条目（供 wizard reload 命令调用）。
+    // 两路合并：m_scripts 中 bareName 匹配的实例脚本；bareName 命中的共享
+    // 模块（require 名全名或末段匹配）的依赖闭包——清闭包内模块的
+    // package.loaded 缓存并重跑闭包内的实例脚本（消费方在 chunk 顶层把
+    // 模块表捕获成了局部量，机制与理由见 docs/design/lua-hot-reload.md）。
+    // reloadedKeys 回传重载成功的复合键（调用方据此通知实例、摘状态缓存）；
+    // failed 回传失败条目数（保留旧版本的部分）。返回是否有至少一条成功。
+    bool reload_script_by_name(const char* bareName, int* failed = nullptr,
+                               std::vector<std::string>* reloadedKeys
+                               = nullptr);
 
     // 重载所有已加载脚本。返回重载失败的条目数（0 = 全部成功），
     // 供「reload all」回执如实上报部分失败。
@@ -133,10 +141,25 @@ public:
     // 内容时显式越权，改完即整树换新、无需重启。
     int reload_all_scripts(bool force = false);
 
-    // 检查所有已加载脚本是否有变化，自动重载（供心跳调用）
+    // 检查所有已加载脚本与共享模块是否有变化，自动重载（供心跳调用）：
+    // 实例脚本按指纹重载自身；共享模块变化触发依赖闭包重载（清缓存 +
+    // 重跑消费方）。
     // 失败尝试会落观测态：已缺失/损坏的文件在再次变化前不重试、不刷屏
     // 返回重载的脚本数量
     int check_for_reload();
+
+    //---------------------------------------------------------
+    // 共享模块依赖跟踪（内部：require 跟踪桥调用，桥在 init 里随
+    // require 包装与 GBK searcher 一同安装，见 docs/design/lua-hot-reload.md）
+    //---------------------------------------------------------
+    // 记边「当前加载者 require 了 modname」，并把加载上下文切换到本模块
+    // （模块 chunk 执行期间的嵌套 require 归属本模块）
+    void track_require_begin(const char* modname);
+    // 弹出本模块的加载上下文（Lua 包装用 pcall 配对，require 抛错时也会走到）
+    void track_require_end();
+    // 登记模块名对应的文件与判变基线指纹（首见登记：文件后续变化交心跳，
+    // 重登记会把基线冲到最新、让当次变化漏检）
+    void track_module_file(const char* modname, const char* path);
 
     // 加载所有房间脚本并建立 中文地名 -> 脚本名 映射（供 load_room 匹配）
     // 需在 ScanScriptTree 之后调用；可重复调用以重建索引（热重载后刷新）
@@ -367,6 +390,41 @@ private:
     // 上次失败驱动重扫的时刻（GetTickCount64 毫秒，0 = 尚未发生过）
     unsigned long long m_last_miss_rescan;
 
+    // —— 共享模块依赖登记（闭包重载的反查结构）——
+    // 边表只增不减：过期边最多让闭包多重跑一个消费方（无害），漏边会让
+    // 消费方停在旧版本（正确性事故），宁多勿漏。
+    // 加载上下文栈：压入者 = 正在执行 chunk 的实例脚本复合键，或正在
+    // require 装载的模块名；空栈 = 无归属执行（根脚本等不产生边）
+    std::vector<std::string> m_load_ctx;
+    // 被 require 节点（模块名） -> 需要它的加载者节点集合（复合键或模块名）
+    std::map<std::string, std::set<std::string>> m_required_by;
+    // 节点角色：闭包反查时区分「清 package.loaded」与「重跑脚本」。
+    // require 名与复合键是两套命名（点号 / 斜杠），正常不相交
+    enum class LoadNodeKind { Script, Module };
+    std::map<std::string, LoadNodeKind> m_node_kind;
+    // 模块名 -> 文件与判变基线（心跳判变用；require 首见登记）
+    struct ModuleFileState {
+        std::string path;
+        long long mtime            = 0;
+        long long size             = 0;
+        unsigned long content_hash = 0;
+        bool from_default          = false;
+    };
+    std::map<std::string, ModuleFileState> m_module_files;
+
+    // 从 start 模块沿反向 require 边（谁需要它）BFS：模块节点收进清缓存
+    // 集合，m_scripts 在册的实例脚本节点收进重跑集合（visited 防环）
+    void collect_module_closure(const std::string& start,
+                                std::set<std::string>& modules,
+                                std::set<std::string>& scripts);
+    // 摘除模块的 require 缓存条目：registry["_LOADED"] 与 package.loaded
+    // 两个读口都置 nil（正常两引用同表，真被拆开时缺一个就清不干净）
+    void clear_package_loaded(const std::set<std::string>& modules);
+    // 心跳的模块文件检查：判变 → 闭包重载，观测态先前进（失败不重试）。
+    // announced 收录本轮已播报的 bareName：双角色文件（同名实例脚本路径
+    // 已播过）不重复播报。返回重载的脚本数
+    int check_module_files(const std::set<std::string>& announced);
+
     // 房间脚本索引：中文地名 -> 脚本名（拼音文件名，m_scripts 的 key）
     // 由 LoadRoomIndex() 扫描 lua/room/ 下的脚本并读取其 name 字段构建
     std::map<std::string, std::string> m_room_name_map;
@@ -393,6 +451,13 @@ public:
 std::string load_file_as_gbk(const char* path);
 // Lua require 系统的 GBK 文件加载器（供 searcher 回调）
 int gbk_file_loader(lua_State* L);
+
+// 手动按名重载入口（wizard reload 命令调用）：实例脚本 + 共享模块闭包，
+// 机制见 docs/design/lua-hot-reload.md。
+// 返回是否有至少一条重载成功——供回执如实上报，不以 ref 真值代替成败
+// （失败保留的旧 ref ≥0 恒为真，会把失败谎报成成功）；
+// failed 回传失败条目数（保留旧版本的部分）
+bool lua_reload_script(const char* name, int* failed = nullptr);
 
 // 全局访问宏
 #define g_LuaEngine CLuaEngine::instance()

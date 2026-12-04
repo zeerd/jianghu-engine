@@ -29,8 +29,6 @@
 #include "test_npc_cleanup.h"
 #include "mock/mock_itemmgr.h"
 
-extern bool lua_reload_script(const char* name);
-
 namespace {
 
 // 随身物工厂：与 corpse_factory 同序——按基名造新物件；corpse_ob 造真尸体，

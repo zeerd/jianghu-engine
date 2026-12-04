@@ -21,7 +21,7 @@ C++ 实现核心驱动（网络、战斗、属性、持久化等），具体游�
 | `src/` | 引擎源码（char / cmd / combat / config / db / engine / interfaces / item / lua / net / npc / object / room / skill / user / util） |
 | `cli/` | 终端客户端（C++17；Linux 为独立 CMake 工程，Windows 并入本解决方案） |
 | `tests/unit/` | Google Test 单元测试（`test_*.cpp`）与 mock 层 |
-| `tests/integration/` | 集成测试：`scenarios/`（CLI 无头剧本）、专用服务器配置 `config.ini` |
+| `tests/integration/` | 集成测试：`scenarios/`（CLI 无头剧本）、专用服务器配置（`config.ini` 及 persist / reload 变体）、`log-allowlist.txt` |
 | `lua-default/` | 服务器自带默认脚本（可被用户目录同名脚本覆盖） |
 | `lua-sample/` | 自包含示例数据集，用于快速体验与联调 |
 | `config.ini` | 服务器配置（端口、数据库、脚本目录等） |
@@ -121,7 +121,7 @@ jianghu_cli.exe [-h] [--dbg] [--config file]   # Windows，bin\cli\x64\
 ```
 
 配置文件按顺序查找：`--config` 指定 → `$CC_JIANGHU_CONFIG` →
-`~/.local/share/jianghu/config` → `./jianghu.conf`。格式为
+`~/.jianghu/config` → `./jianghu.conf`。格式为
 `key = value`，`;` 或 `#` 开头为注释：
 
 ```ini
@@ -154,7 +154,8 @@ logs_dir = ~/.local/share/jianghu/logs
 
 TCP 文本协议：`\t` 分隔、GBK 编码、XOR 混淆，`&C=N&<键>=<值>&`
 消息格式，规范见 [docs/protocol.md](docs/protocol.md)。抓包解密可用
-[`cli/tools/wireshark-ccjh.lua`](cli/tools/wireshark-ccjh.lua)。
+仓库根 `tools/` 下的 Wireshark 插件（`wireshark-ccjh.lua` 及 GBK 变体
+`wireshark-ccjh-gbk.lua`）。
 
 ## 测试
 

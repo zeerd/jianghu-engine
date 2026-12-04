@@ -12,6 +12,7 @@
 #include "Combatd.h"
 #include "Global.h"
 #include "LuaEngine.h"
+#include "CombatConfig.h"
 #include "test_lua_env.h"
 #include "mock/mock_itemmgr.h"
 
@@ -23,6 +24,8 @@ protected:
     void SetUp() override
     {
         ensure_lua_env();
+        // 本文件测 init 的仇恨自动开战：记仇开关须开，set_killer 才写名单
+        g_combat_config.set("grudge", 1);
         ch = new CChar();
         ch->set("name", "f");
         ch->set("id", "f1");
@@ -30,7 +33,11 @@ protected:
         ch->set("eff_hp", (long)100);
         ch->set("max_hp", (long)100);
     }
-    void TearDown() override { delete ch; }
+    void TearDown() override
+    {
+        g_combat_config.set("grudge", 0);  // 复位默认，避免污染同分片其他用例
+        delete ch;
+    }
 };
 
 // ---------------- query_weapon / left / shield ----------------

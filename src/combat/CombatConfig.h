@@ -26,6 +26,9 @@ public:
     bool kick_idle() const { return m_kick_idle; }
     bool no_check_house() const { return m_no_check_house; }
     bool debug() const { return m_debug; }
+    // 记仇开关：true=set_killer 落名单（记仇生效）；false=不写名单（默认，
+    // 名单恒空，is_killing 恒假）
+    bool grudge() const { return m_grudge; }
 
     // --- Generic key-value interface (for CmdWizard dynamic config) ---
     void set(const char* key, int32_t val);
@@ -40,6 +43,7 @@ private:
     bool m_kick_idle;
     bool m_no_check_house;
     bool m_debug;
+    bool m_grudge;
 
     // Dynamic config for keys set via CmdWizard
     struct DynamicEntry {

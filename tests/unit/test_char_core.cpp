@@ -7,6 +7,7 @@
 #include "User.h"
 #include "Room.h"
 #include "test_lua_env.h"
+#include "CombatConfig.h"
 #include "../config/MainConfig.h"
 
 class CharCoreTest : public ::testing::Test {
@@ -28,7 +29,11 @@ protected:
         ch->set("combat_exp", 1000);
         ch->set("level", 10);
     }
-    void TearDown() override { delete ch; }
+    void TearDown() override
+    {
+        g_combat_config.set("grudge", 0);  // 复位默认，用例中途失败也不外泄
+        delete ch;
+    }
 };
 
 // ---------------- query ----------------
@@ -105,16 +110,26 @@ TEST_F(CharCoreTest, ConditionQuery)
 }
 
 // ---------------- is_killing ----------------
+// 名单由 set_killer 写入，写不写由记仇开关决定；开关开时写销读同口径可往返
 TEST_F(CharCoreTest, IsKilling)
 {
     CChar* foe = new CChar();
     foe->set("id", "foe1");
     EXPECT_EQ(ch->is_killing(foe), 0);
+
+    // 开关关（默认）：set_killer 不落名单
+    g_combat_config.set("grudge", 0);
+    ch->set_killer(foe);
+    EXPECT_EQ(ch->is_killing(foe), 0);
+
+    // 开关开：落名单，读得到；销账后读不到
+    g_combat_config.set("grudge", 1);
     ch->set_killer(foe);
     EXPECT_EQ(ch->is_killing(foe), 1);
     ch->remove_all_killer();
     EXPECT_EQ(ch->is_killing(foe), 0);
-    delete foe;
+
+    delete foe;  // 复位默认由 TearDown 统一做
 }
 
 // ---------------- query_team ----------------

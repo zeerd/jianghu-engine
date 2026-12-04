@@ -269,7 +269,11 @@ void CChar::set_killer(CChar* ob)
 {
     char msg[80];
 
-    if (m_killers.find(ob->querystr("id")) == m_killers.end())
+    // 记账入口：记仇开关（[server] grudge）关闭时不写名单——名单空则
+    // is_killing 恒假，入战、仇恨自动开战、追杀跟随等读名单的分支一并不触发。
+    // 「想杀死你」的宣告与记账无关，始终发出。
+    if (g_combat_config.grudge()
+        && m_killers.find(ob->querystr("id")) == m_killers.end())
         m_killers.append(ob->querystr("id"));
 
     tell_object(ob, snprintf(msg, 80, "$RED看起来%s想杀死你！", name()));

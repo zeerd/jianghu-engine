@@ -7,6 +7,7 @@
 #include "User.h"
 #include "test_lua_env.h"
 #include "test_state_recorder.h"
+#include "CombatConfig.h"
 
 extern char g_notify_fail_msg[512];
 
@@ -16,6 +17,9 @@ protected:
     CChar* foe = nullptr;
     void SetUp() override
     {
+        // 本文件测杀意名单：记仇开关须开，set_killer 才写名单
+        g_combat_config.set("grudge", 1);
+
         ch = new CChar();
         ch->set("name", "c");
         ch->set("id", "c1");
@@ -30,6 +34,8 @@ protected:
     }
     void TearDown() override
     {
+        g_combat_config.set("grudge", 0);  // 复位默认，避免污染同分片其他用例
+
         delete ch;
         delete foe;
     }

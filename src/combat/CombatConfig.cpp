@@ -14,15 +14,17 @@ CCombatConfig::CCombatConfig()
       m_login_limit(2500),
       m_kick_idle(true),
       m_no_check_house(true),
-      m_debug(false)
+      m_debug(false),
+      m_grudge(false)  // 默认不记仇：set_killer 不写名单
 {
 }
 
-// 启动期快照：把 [server] ip_limit 读进本实例。放在 init_game 调用，
+// 启动期快照：把 [server] ip_limit / grudge 读进本实例。放在 init_game 调用，
 // 与 CServerConfig::init 同模式——ini 提供初值，运行期改值走 set()（巫师命令）。
 void CCombatConfig::load_ini()
 {
     m_ip_limit = ini_get_int("server", "ip_limit", 30);
+    m_grudge   = ini_get_int("server", "grudge", 0) != 0;
 }
 
 void CCombatConfig::set(const char* key, int32_t val)
@@ -50,6 +52,10 @@ void CCombatConfig::set(const char* key, int32_t val)
         m_debug = (val != 0);
         return;
     }
+    if (strcmp(key, "grudge") == 0) {
+        m_grudge = (val != 0);
+        return;
+    }
 
     // Fallback to dynamic store
     DynamicEntry& e = m_dynamic[key];
@@ -62,6 +68,10 @@ void CCombatConfig::set(const char* key, const char* val)
 
     if (strcmp(key, "debug") == 0) {
         m_debug = (val && val[0] && val[0] != '0');
+        return;
+    }
+    if (strcmp(key, "grudge") == 0) {
+        m_grudge = (val && val[0] && val[0] != '0');
         return;
     }
 
@@ -85,6 +95,7 @@ int32_t CCombatConfig::query(const char* key) const
     if (strcmp(key, "kick_idle") == 0) return m_kick_idle ? 1 : 0;
     if (strcmp(key, "no_check_house") == 0) return m_no_check_house ? 1 : 0;
     if (strcmp(key, "debug") == 0) return m_debug ? 1 : 0;
+    if (strcmp(key, "grudge") == 0) return m_grudge ? 1 : 0;
 
     auto it = m_dynamic.find(key);
     if (it != m_dynamic.end()) return it->second.int_val;

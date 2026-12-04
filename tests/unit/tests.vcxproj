@@ -322,6 +322,7 @@
     <ClCompile Include="test_lua_script_path.cpp" />
     <ClCompile Include="test_lua_coverage.cpp" />
     <ClCompile Include="test_lua_unit.cpp" />
+    <ClCompile Include="test_module_reload.cpp" />
     <ClCompile Include="test_sample_food_poison.cpp" />
     <ClCompile Include="test_emote_system.cpp" />
     <ClCompile Include="test_corpse.cpp" />

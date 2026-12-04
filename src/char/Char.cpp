@@ -298,7 +298,8 @@ mapping_value_t CChar::query_condition(const char* cnd)
 }
 
 // 杀意名单以角色 id 为键：写(set_killer)、销(remove_killer)、读(本函数)
-// 三处必须同一口径，名单才是一份可往返的状态
+// 三处必须同一口径，名单才是一份可往返的状态。是否写入由记仇开关在
+// set_killer 处把关，本函数只负责读
 int CChar::is_killing(CChar* ob)
 {
     return (m_killers.find(ob->querystr("id")) != m_killers.end());

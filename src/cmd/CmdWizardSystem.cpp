@@ -1,4 +1,5 @@
 #include "CmdWizard.h"
+#include "../lua/LuaEngine.h"
 #include "../skill/Skill.h"
 #include "../engine/Channel.h"
 #include "../room/Room.h"
@@ -593,14 +594,17 @@ int CCmdWizard::update(CChar* me, int32_t target, char* arg)
 }
 
 // 热重载 Lua 脚本
-// 用法: reload <脚本名>  或  reload all [force]
+// 用法: reload <名>  或  reload all [force]
+// <名> 按两路解析（机制见 docs/design/lua-hot-reload.md）：实例脚本按
+// bareName（文件名去 .lua）匹配；被 require 的共享模块按 require 名全名
+// 或末段命中其依赖闭包——清模块缓存并重跑消费方脚本。
 // force 连默认目录（lua-default）脚本一并重载——默认根是随引擎发行的生产
 // 基线，自动热重载与普通 reload all 都跳过它，改它原本要重启；调试默认根
 // 内容时用 force 显式越权。单发 reload <名> 本就不查默认根标志。
 int CCmdWizard::reload_lua(CChar* me, int32_t target, char* arg)
 {
     if (!arg || !arg[0])
-        return notify_fail("用法: reload <脚本名> 或 reload all [force]");
+        return notify_fail("用法: reload <名> 或 reload all [force]");
 
     // 首词 all → 全量重载；第二词 force → 放开默认根保护；
     // 第二词非 force 或还有第三词都回用法（静默吞掉会掩盖拼写错误）
@@ -611,7 +615,7 @@ int CCmdWizard::reload_lua(CChar* me, int32_t target, char* arg)
     if (cc_strcmp(verb, "all") == 0) {
         if (tokens != (opt[0] ? 2 : 1)
             || (opt[0] && cc_strcmp(opt, "force") != 0))
-            return notify_fail("用法: reload <脚本名> 或 reload all [force]");
+            return notify_fail("用法: reload <名> 或 reload all [force]");
         bool force = cc_strcmp(opt, "force") == 0;
         // 重载所有已加载脚本；部分失败必须在回执里点出来（失败条目保留旧版本）
         extern int lua_reload_all(bool force);
@@ -629,9 +633,17 @@ int CCmdWizard::reload_lua(CChar* me, int32_t target, char* arg)
         return 1;
     }
 
-    extern bool lua_reload_script(const char* name);
-    if (lua_reload_script(arg))
-        tell_object(me, "Lua 脚本已重载。");
+    // 部分失败必须在回执里点出来（失败条目保留旧版本）
+    int failed = 0;
+    if (lua_reload_script(arg, &failed)) {
+        if (failed > 0)
+            tell_object(
+                me,
+                snprintf(arg, 255, "Lua 脚本已重载，%d 个失败（保留旧版本）。",
+                         failed));
+        else
+            tell_object(me, "Lua 脚本已重载。");
+    }
     else
         tell_object(me, "Lua 脚本重载失败或未加载。");
     return 1;

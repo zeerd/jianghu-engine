@@ -77,7 +77,11 @@ IO 层         IOCP 多线程：只收包、分类入队、回填投递（src/ne
   `reload all` 都跳过它，`force` 仅供调试越权）。心跳每 5 秒调用
   `check_for_reload()`：先 mtime/size 指纹快筛，再内容哈希确认，成功后通知实例
   注册表、清除技能与 condition 状态缓存并广播 sys 频道；失败保留旧版本继续运行。
-  扫描树（复合 key → 路径映射）只在启动与手动 reload 时重建；`load_script` /
+  被 `require` 的**共享模块**不进 `m_scripts`，心跳对 require 跟踪登记的模块文件
+  判变，变化即触发**依赖闭包重载**（清闭包内模块的 `package.loaded` 并重跑依赖
+  它的实例脚本），巫师手动 `reload <名>` 对共享模块走同一闭包——机制与理由见
+  `docs/design/lua-hot-reload.md`。扫描树（复合 key → 路径映射）只在启动与手动
+  reload 时重建；`load_script` /
   `reload_script` 判定「找不到」时按节流窗口失败驱动重扫并重解析——启动后新增
   （含子目录）的文件由按需加载直接发现，稳态没有「找不到」即零扫描。
   另有巫师手动 `reload` 命令（`src/lua/LuaEngine.*`、`src/lua/LuaReload.cpp`、

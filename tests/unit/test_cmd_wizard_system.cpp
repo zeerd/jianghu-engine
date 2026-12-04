@@ -624,7 +624,6 @@ TEST_F(CmdWizardSystemTest, ReloadLua_ScriptReportsResult)
     // 未匹配 / 重载失败必须回 false 才能走「失败或未加载」文案。旧实现拿
     // ref 真值判断——LUA_NOREF(-2) 与失败保留的旧 ref(≥0) 恒为真，任何
     // 失败都回「已重载」。
-    extern bool lua_reload_script(const char* name);
     EXPECT_FALSE(lua_reload_script(missing));
     ASSERT_NE(
         CLuaEngine::instance()->load_script("enable_sample", LUA_SCRIPT_SKILL),

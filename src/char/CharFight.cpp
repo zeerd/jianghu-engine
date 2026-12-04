@@ -305,7 +305,8 @@ int CChar::cmd_hit_ob(CChar* who, char* arg)
                 }
             }
 
-            // 杀意名单：不看门派、不分玩家与 NPC，有账的一方站敌对的一队
+            // 杀意名单：不看门派、不分玩家与 NPC，有账的一方站敌对的一队。
+            // 名单由 set_killer 写入，记仇开关关闭时根本不写，此门自然不命中
             if (static_cast<CChar*>(msprite)->is_killing(this))
                 static_cast<CChar*>(msprite)->command(
                     snprintf(msg, 255, "join %d 1", room->object_id()));

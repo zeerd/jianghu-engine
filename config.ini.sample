@@ -38,6 +38,10 @@ no_betrayer_valid = 0
 ; 前世（newlife）所学内功不参与冲突检查：1=不检查 0=检查
 ; 该键由数据集脚本读取（get_newlife_no_conflict），引擎不再消费
 newlife_no_conflict = 1
+; 记仇开关：1=set_killer 写杀意名单（记仇生效：入战、仇恨自动开战、
+; 追杀跟随、重伤判定等读名单的分支都随之生效）0=不写名单（默认，
+; 名单恒空，上述分支一律不触发）
+grudge = 0
 
 [lua]
 script_root = lua-sample

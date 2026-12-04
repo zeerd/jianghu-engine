@@ -19,6 +19,8 @@
 #include <cstring>
 #include <vector>
 
+#include "CombatConfig.h"
+
 extern char g_notify_fail_msg[512];
 
 namespace {
@@ -64,6 +66,9 @@ protected:
         g_join_fight_rooms.clear();
         g_notify_fail_msg[0] = '\0';
 
+        // 本文件测的是杀意名单门：记仇开关须开，set_killer 才写名单
+        g_combat_config.set("grudge", 1);
+
         env.set_name("同室", "join_env");
         env.set("base_name", "join_env");
         env.set("max_items", 30);
@@ -81,6 +86,8 @@ protected:
 
     void TearDown() override
     {
+        g_combat_config.set("grudge", 0);  // 复位默认，避免污染同分片其他用例
+
         attacker->move(nullptr);
         victim->move(nullptr);
         for (CChar* by : bystanders) {
@@ -217,4 +224,21 @@ TEST_F(CharFightJoinTest, GrudgeUserBystanderJoinsAttackerSide)
 
     EXPECT_EQ(fr, by->environment()) << "站攻方一队的玩家旁观者入战";
     EXPECT_EQ(0, static_cast<int>(by->query_temp("fight/fight_team")));
+}
+
+// 回归：记仇开关关闭（服务端默认）时 set_killer 不写名单——同室旁观者
+// 不会被拉进战斗，开战只搬发起者与受害者
+TEST_F(CharFightJoinTest, GrudgeOff_RoutineSetKillerKeepsBystanderOut)
+{
+    g_combat_config.set("grudge", 0);  // 本用例验默认口径，覆盖 fixture 的开
+
+    CChar* by = AddBystander("庚", "join_by7");
+    by->set_killer(attacker);  // 开关关着：这句不落名单
+
+    CFightRoom* fr = StartFight();
+    ASSERT_NE(nullptr, fr);
+
+    EXPECT_EQ(static_cast<CContainer*>(&env), by->environment())
+        << "记仇关闭时名单为空，旁观者留在原房间";
+    EXPECT_FALSE(by->is_killing(attacker)) << "名单没写进去";
 }

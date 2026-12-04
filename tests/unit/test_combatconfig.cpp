@@ -19,6 +19,8 @@ TEST(CCombatConfig, DefaultValues)
     EXPECT_EQ(cfg.query("no_check_house"), 1);
     EXPECT_EQ(cfg.query("debug"), 0);
     EXPECT_EQ(cfg.query("makelove"), 0);
+    EXPECT_EQ(cfg.query("grudge"), 0) << "记仇默认关闭";
+    EXPECT_FALSE(cfg.grudge());
 }
 
 // ====================================================================
@@ -65,6 +67,31 @@ TEST(CCombatConfig, SetDebug)
     cfg.set("debug", 1);
     EXPECT_TRUE(cfg.debug());
     EXPECT_EQ(cfg.query("debug"), 1);
+}
+
+TEST(CCombatConfig, SetGrudge)
+{
+    CCombatConfig cfg;
+    EXPECT_FALSE(cfg.grudge());
+
+    cfg.set("grudge", 1);
+    EXPECT_TRUE(cfg.grudge());
+    EXPECT_EQ(cfg.query("grudge"), 1);
+
+    cfg.set("grudge", 0);
+    EXPECT_FALSE(cfg.grudge());
+    EXPECT_EQ(cfg.query("grudge"), 0);
+}
+
+// 巫师 config 命令的字符串重载：非数字值走 set(key, const char*)
+TEST(CCombatConfig, SetGrudgeFromString)
+{
+    CCombatConfig cfg;
+    cfg.set("grudge", "1");
+    EXPECT_TRUE(cfg.grudge());
+
+    cfg.set("grudge", "0");
+    EXPECT_FALSE(cfg.grudge());
 }
 
 // ====================================================================
@@ -119,6 +146,24 @@ TEST(CCombatConfig, LoadIni_MissingKeyKeepsDefault)
     CCombatConfig cfg;
     cfg.load_ini();
     EXPECT_EQ(cfg.ip_limit(), 30);
+}
+
+TEST(CCombatConfig, LoadIni_ReadsServerGrudge)
+{
+    g_ini_data["server"]["grudge"] = "1";
+    CCombatConfig cfg;
+    EXPECT_FALSE(cfg.grudge()) << "构造默认不读 ini";
+    cfg.load_ini();
+    EXPECT_TRUE(cfg.grudge()) << "load_ini 后取 ini 值";
+    g_ini_data["server"].erase("grudge");  // 恢复，不污染其他用例
+}
+
+TEST(CCombatConfig, LoadIni_MissingGrudgeKeepsDefaultOff)
+{
+    g_ini_data["server"].erase("grudge");
+    CCombatConfig cfg;
+    cfg.load_ini();
+    EXPECT_FALSE(cfg.grudge()) << "ini 无该项时保持默认关闭";
 }
 
 // ====================================================================

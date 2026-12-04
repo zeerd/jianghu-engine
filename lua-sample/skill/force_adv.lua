@@ -93,7 +93,7 @@ return {
             if list then
                 for obj in iter_items(list) do
                     if obj:is_character() and obj:object_id() ~= me:object_id() then
-                        if me:is_fighting_target(obj) then
+                        if me:is_fighting(obj) then
                             local damage = me:query_skill("force_adv", 1) * 2
                             obj:receive_damage("hp", damage)
                             message("vision", "$N被狮子吼震得气血翻涌！", obj)

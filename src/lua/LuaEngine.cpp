@@ -191,6 +191,30 @@ int gbk_file_loader(lua_State* L)
     return 1;  // 加载成功，栈顶是 chunk（函数）
 }
 
+//---------------------------------------------------------
+// 共享模块依赖跟踪桥：由 init 安装的 require 包装与 GBK searcher 回调
+// （Lua 侧 _reload_track），登记「谁 require 了谁」的边与模块文件基线，
+// 供共享模块闭包重载反查依赖（见 docs/design/lua-hot-reload.md）。
+//---------------------------------------------------------
+int l_reload_track_begin(lua_State* L)
+{
+    g_LuaEngine->track_require_begin(luaL_checkstring(L, 1));
+    return 0;
+}
+
+int l_reload_track_end(lua_State*)
+{
+    g_LuaEngine->track_require_end();
+    return 0;
+}
+
+int l_reload_track_file(lua_State* L)
+{
+    g_LuaEngine->track_module_file(luaL_checkstring(L, 1),
+                                   luaL_checkstring(L, 2));
+    return 0;
+}
+
 bool CLuaEngine::init(const char* scriptRoot, const char* defaultScriptRoot)
 {
     if (m_state) return true;  // 已初始化
@@ -249,6 +273,8 @@ bool CLuaEngine::init(const char* scriptRoot, const char* defaultScriptRoot)
           "        local f = io.open(filepath, 'rb')\n"
           "        if f then\n"
           "            f:close()\n"
+          "            -- 登记模块名 -> 文件（心跳判变基线，首见生效）\n"
+          "            _reload_track.file(modname, filepath)\n"
           "            -- 文件存在，调用 C++ 侧的 GBK 加载器\n"
           "            local ok, err = pcall(_gbk_require_loader, filepath)\n"
           "            if ok and err then return err end\n"
@@ -263,6 +289,37 @@ bool CLuaEngine::init(const char* scriptRoot, const char* defaultScriptRoot)
         LOG_ERROR("Failed to install GBK searcher: %s",
                   lua_tostring(m_state, -1));
         lua_pop(m_state, 1);
+    }
+
+    // 安装 require 依赖跟踪：包装全局 require，登记「加载者 → 模块」边，
+    // 供共享模块闭包重载反查依赖（见 docs/design/lua-hot-reload.md）。
+    // begin/leave 用 pcall 配对：require 抛错时弹栈照样发生，错误原文照常
+    // 向上传播（level 0 重抛，不再补一层调用点位置）。
+    {
+        lua_newtable(m_state);  // _reload_track = { begin, leave, file }
+        lua_bind_push_guarded(m_state, l_reload_track_begin);
+        lua_setfield(m_state, -2, "begin");
+        lua_bind_push_guarded(m_state, l_reload_track_end);
+        lua_setfield(m_state, -2, "leave");
+        lua_bind_push_guarded(m_state, l_reload_track_file);
+        lua_setfield(m_state, -2, "file");
+        lua_setglobal(m_state, "_reload_track");
+
+        static const char* kRequireTrackLua
+            = "local _orig = require\n"
+              "local _t = _reload_track\n"
+              "function require(name)\n"
+              "    _t.begin(name)\n"
+              "    local ok, res = pcall(_orig, name)\n"
+              "    _t.leave()\n"
+              "    if not ok then error(res, 0) end\n"
+              "    return res\n"
+              "end\n";
+        if (luaL_dostring(m_state, kRequireTrackLua) != LUA_OK) {
+            LOG_ERROR("Failed to install require tracker: %s",
+                      lua_tostring(m_state, -1));
+            lua_pop(m_state, 1);
+        }
     }
 
     // 扫描脚本目录树，建立 文件名 -> 完整路径 映射
@@ -282,6 +339,12 @@ void CLuaEngine::shutdown()
     }
     m_scripts.clear();
     m_script_default_flag.clear();
+    // 依赖登记随状态一并作废：边与模块基线描述的是本 lua_State 里的装载
+    // 关系，换状态后按旧边重载只会指向不存在的脚本
+    m_load_ctx.clear();
+    m_required_by.clear();
+    m_node_kind.clear();
+    m_module_files.clear();
 }
 
 std::string CLuaEngine::get_script_dir(LuaScriptType type)
@@ -837,7 +900,12 @@ int CLuaEngine::load_script(const char* name, LuaScriptType type)
     }
 
     // 执行脚本，得到返回的 table
-    if (lua_pcall(m_state, 0, 1, 0) != LUA_OK) {
+    // 压入加载上下文：chunk 顶层的 require 归属本脚本（依赖登记）
+    m_load_ctx.push_back(compositeKey);
+    m_node_kind[compositeKey] = LoadNodeKind::Script;
+    const int first_load_rc   = lua_pcall(m_state, 0, 1, 0);
+    m_load_ctx.pop_back();
+    if (first_load_rc != LUA_OK) {
         const char* err = lua_tostring(m_state, -1);
         LOG_ERROR("Lua pcall failed [%s]: %s", name, err ? err : "unknown");
         LOG_ERROR("[Lua] %s: %s", name, err ? err : "unknown runtime error");
@@ -987,7 +1055,12 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
         return script.ref;  // 语法错误，保留旧版本
     }
 
-    if (lua_pcall(m_state, 0, 1, 0) != LUA_OK) {
+    // 压入加载上下文：重跑 chunk 顶层的 require 归属本脚本（依赖登记）
+    m_load_ctx.push_back(compositeKey);
+    m_node_kind[compositeKey] = LoadNodeKind::Script;
+    const int reload_rc       = lua_pcall(m_state, 0, 1, 0);
+    m_load_ctx.pop_back();
+    if (reload_rc != LUA_OK) {
         // 运行错误，记录错误状态，保留旧版本
         const char* err  = lua_tostring(m_state, -1);
         script.hasError  = true;
@@ -1033,29 +1106,188 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
     return script.ref;
 }
 
-// 按 bareName 搜索并重载所有匹配的脚本（供 wizard reload 命令调用）
-// 复合 key 格式 "type_dir/bareName"，遍历 m_scripts 匹配 bareName 部分。
+//---------------------------------------------------------
+// 共享模块依赖跟踪：require 包装（init 安装）与 chunk 执行上下文共同维护
+// 「谁 require 了谁」的边表，闭包重载据此反查依赖。
+// 机制与理由见 docs/design/lua-hot-reload.md
+//---------------------------------------------------------
+void CLuaEngine::track_require_begin(const char* modname)
+{
+    if (!modname || !modname[0]) return;
+    // 记边：当前加载者 require 了本模块（空上下文 = 无归属执行，不记边）
+    if (!m_load_ctx.empty()) m_required_by[modname].insert(m_load_ctx.back());
+    // 切换到本模块上下文：模块 chunk 执行期间的嵌套 require 归属本模块
+    m_load_ctx.push_back(modname);
+    m_node_kind[modname] = LoadNodeKind::Module;
+}
+
+void CLuaEngine::track_require_end()
+{
+    if (!m_load_ctx.empty()) m_load_ctx.pop_back();
+}
+
+void CLuaEngine::track_module_file(const char* modname, const char* path)
+{
+    if (!modname || !modname[0] || !path || !path[0]) return;
+    // 基线只记首见：文件的后续变化由心跳按基线判变，重登记会把基线冲到
+    // 最新、让当次变化漏检
+    if (m_module_files.count(modname)) return;
+
+    ModuleFileState mod;
+    mod.path           = path;
+    FileFingerprint fp = get_file_fingerprint(path);
+    mod.mtime          = fp.mtime;
+    mod.size           = fp.size;
+    mod.content_hash   = get_file_hash(path);
+    // 默认根是随引擎发行的生产基线：模块与实例脚本同规则，不参与自动重载
+    mod.from_default = !m_default_script_root.empty()
+                       && mod.path.compare(0, m_default_script_root.size(),
+                                           m_default_script_root)
+                              == 0
+                       && mod.path.size() > m_default_script_root.size()
+                       && mod.path[m_default_script_root.size()] == '/';
+    m_module_files[modname] = mod;
+}
+
+// 从 start 模块沿反向 require 边（谁需要它）BFS：模块节点收进清缓存集合，
+// m_scripts 在册的实例脚本节点收进重跑集合。边表只增不减：过期边最多让
+// 闭包多重跑一个消费方（无害），漏边才会让消费方停在旧版本。
+void CLuaEngine::collect_module_closure(const std::string& start,
+                                        std::set<std::string>& modules,
+                                        std::set<std::string>& scripts)
+{
+    std::vector<std::string> queue;
+    std::set<std::string> visited;
+    queue.push_back(start);
+    visited.insert(start);
+
+    for (size_t head = 0; head < queue.size(); head++) {
+        const std::string& id = queue[head];
+
+        // 角色判定：require 名（点号）与复合键（斜杠）是两套命名，正常不相交
+        std::map<std::string, LoadNodeKind>::iterator kind
+            = m_node_kind.find(id);
+        if (kind != m_node_kind.end() && kind->second == LoadNodeKind::Module)
+            modules.insert(id);
+        if (m_scripts.count(id)) scripts.insert(id);
+
+        std::map<std::string, std::set<std::string>>::iterator rev
+            = m_required_by.find(id);
+        if (rev == m_required_by.end()) continue;
+        for (std::set<std::string>::iterator it = rev->second.begin();
+             it != rev->second.end(); ++it) {
+            if (visited.insert(*it).second) queue.push_back(*it);
+        }
+    }
+}
+
+// 摘除模块的 require 缓存条目：require 读 registry["_LOADED"]，脚本读
+// package.loaded（正常两引用同表，reload all 换表时也成对换）。两个读口
+// 都置 nil——同表时第二口是空操作，真被拆开时缺一个就清不干净。
+void CLuaEngine::clear_package_loaded(const std::set<std::string>& modules)
+{
+    if (!m_state || modules.empty()) return;
+
+    lua_getfield(m_state, LUA_REGISTRYINDEX, "_LOADED");  // stack: reg
+    const bool reg_is_table = lua_istable(m_state, -1);
+    if (reg_is_table) {
+        for (std::set<std::string>::const_iterator it = modules.begin();
+             it != modules.end(); ++it) {
+            lua_pushnil(m_state);
+            lua_setfield(m_state, -2, it->c_str());
+        }
+    }
+
+    lua_getglobal(m_state, "package");  // stack: reg, pkg
+    if (lua_istable(m_state, -1)) {
+        lua_getfield(m_state, -1, "loaded");  // stack: reg, pkg, loaded
+        const bool same = reg_is_table && lua_istable(m_state, -1)
+                          && lua_rawequal(m_state, -1, -3);
+        if (lua_istable(m_state, -1) && !same) {
+            for (std::set<std::string>::const_iterator it = modules.begin();
+                 it != modules.end(); ++it) {
+                lua_pushnil(m_state);
+                lua_setfield(m_state, -2, it->c_str());
+            }
+        }
+        lua_pop(m_state, 1);  // stack: reg, pkg
+    }
+    lua_pop(m_state, 1);  // stack: (empty)
+}
+
+// 按 bareName 重载（供 wizard reload 命令经 lua_reload_script
+// 调用），两路合并：
+//  1) 实例脚本：复合 key 格式 "type_dir/bareName"，遍历 m_scripts 匹配
+//     bareName 部分（既有语义）；
+//  2) 共享模块：require 名全名或末段命中 bareName 的依赖闭包——清闭包
+//     模块缓存 + 重跑闭包实例脚本。
 // 返回是否有条目重载成功：回执如实上报靠它，不以 ref 真值代替成败
 // （失败保留的旧 ref ≥0 恒为真，会把失败谎报成成功）。
-bool CLuaEngine::reload_script_by_name(const char* bareName)
+bool CLuaEngine::reload_script_by_name(const char* bareName, int* failed,
+                                       std::vector<std::string>* reloadedKeys)
 {
+    if (failed) *failed = 0;
     if (!bareName || !bareName[0]) return false;
 
     // 重载前重扫：扫描树只在启动时建立，启动后新增（含子目录）的文件
     // 不重扫就进不了映射表，按名重载永远找不到它们
     scan_script_tree();
 
-    bool any_reloaded = false;
+    // 1) 实例脚本匹配
+    std::set<std::string> scripts;
     std::map<std::string, LuaScript>::iterator it;
     for (it = m_scripts.begin(); it != m_scripts.end(); ++it) {
         const char* key   = it->first.c_str();
         const char* slash = strchr(key, '/');
         const char* name  = slash ? slash + 1 : key;
-        if (strcmp(name, bareName) == 0) {
-            bool ok = false;
-            reload_script(it->first.c_str(), &ok);
-            if (ok) any_reloaded = true;
+        if (strcmp(name, bareName) == 0) scripts.insert(it->first);
+    }
+
+    // 2) 共享模块闭包匹配：require 名全名相等，或末段（点号之后）相等
+    std::set<std::string> modules;
+    for (std::map<std::string, std::set<std::string>>::iterator dep
+         = m_required_by.begin();
+         dep != m_required_by.end(); ++dep) {
+        const std::string& modname = dep->first;
+        if (modname != bareName) {
+            const size_t dot = modname.rfind('.');
+            if (dot == std::string::npos
+                || modname.compare(dot + 1, std::string::npos, bareName) != 0)
+                continue;
         }
+        collect_module_closure(modname, modules, scripts);
+    }
+
+    if (scripts.empty()) return false;
+
+    bool any_reloaded = false;
+    for (std::set<std::string>::iterator s = scripts.begin();
+         s != scripts.end(); ++s) {
+        // 每个消费方重载前重清闭包缓存：require 失败可能在缓存里留下
+        // 不完整占位条目，不清会让后续消费方 require 到残缺值而假成功
+        clear_package_loaded(modules);
+        bool ok = false;
+        reload_script(s->c_str(), &ok);
+        if (ok) {
+            any_reloaded = true;
+            if (reloadedKeys) reloadedKeys->push_back(*s);
+        }
+        else if (failed) {
+            (*failed)++;
+        }
+    }
+
+    // 手动重载同步模块观测基线（成败都同步，与实例脚本单发落观测态同一
+    // 口径）：文件没再变就不再触发一次多余的自动闭包重载与重复播报
+    for (std::set<std::string>::iterator m = modules.begin();
+         m != modules.end(); ++m) {
+        std::map<std::string, ModuleFileState>::iterator st
+            = m_module_files.find(*m);
+        if (st == m_module_files.end()) continue;
+        FileFingerprint fp      = get_file_fingerprint(st->second.path.c_str());
+        st->second.mtime        = fp.mtime;
+        st->second.size         = fp.size;
+        st->second.content_hash = get_file_hash(st->second.path.c_str());
     }
     return any_reloaded;
 }
@@ -1133,6 +1365,84 @@ static void broadcast_auto_reload(const char* text, const char* bareName)
     g_channel.do_channel(&g_channel, 0, "sys", msg);
 }
 
+// 心跳的模块文件检查：与实例脚本同一判变口径（mtime+size 快筛 → 内容哈希
+// 确认），变化即触发依赖闭包重载（清闭包模块缓存 + 重跑在册消费方）。
+// 观测态先前进：失败也不重试、不按心跳节拍刷屏，文件再变化才重新触发。
+int CLuaEngine::check_module_files(const std::set<std::string>& announced)
+{
+    if (!m_state) return 0;
+
+    int reloaded = 0;
+    for (std::map<std::string, ModuleFileState>::iterator it
+         = m_module_files.begin();
+         it != m_module_files.end(); ++it) {
+        ModuleFileState& mod = it->second;
+        if (mod.from_default) continue;  // 默认根是生产基线，不参与自动重载
+
+        // 快速过滤：指纹没变则文件肯定没变（不读文件，开销极小）
+        FileFingerprint fp = get_file_fingerprint(mod.path.c_str());
+        if (fp.mtime == mod.mtime && fp.size == mod.size) continue;
+
+        // 指纹变化，读内容算哈希确认（避免 mtime 精度导致的误判）
+        unsigned long hash = get_file_hash(mod.path.c_str());
+        if (hash == mod.content_hash) {
+            mod.mtime = fp.mtime;
+            mod.size  = fp.size;
+            continue;
+        }
+        // 观测态先前进（失败沿用本次观测值，文件不再变化前不重试）
+        mod.mtime        = fp.mtime;
+        mod.size         = fp.size;
+        mod.content_hash = hash;
+
+        std::set<std::string> modules;
+        std::set<std::string> scripts;
+        collect_module_closure(it->first, modules, scripts);
+        if (scripts.empty()) continue;  // 无在册消费方：无重载面，静默
+
+        int failed = 0;
+        std::vector<std::string> reloaded_keys;
+        for (std::set<std::string>::iterator s = scripts.begin();
+             s != scripts.end(); ++s) {
+            // 每个消费方重载前重清闭包缓存：require 失败可能留下不完整
+            // 占位条目，不清会让后续消费方 require 到残缺值而假成功
+            clear_package_loaded(modules);
+            bool ok = false;
+            reload_script(s->c_str(), &ok);
+            if (ok)
+                reloaded_keys.push_back(*s);
+            else
+                failed++;
+        }
+        for (size_t i = 0; i < reloaded_keys.size(); i++) {
+            const char* key   = reloaded_keys[i].c_str();
+            const char* slash = strchr(key, '/');
+            const char* bare  = slash ? slash + 1 : key;
+            lua_npc_notify_reload(bare);
+            lua_item_notify_reload(bare);
+            lua_room_notify_reload(bare);
+            release_script_state_caches(bare);
+        }
+        reloaded += (int)reloaded_keys.size();
+
+        // 播报名取 require 名末段（与按名重载的匹配口径一致）
+        std::string bare_mod = it->first;
+        const size_t dot     = bare_mod.rfind('.');
+        if (dot != std::string::npos) bare_mod = bare_mod.substr(dot + 1);
+        // 双角色文件（同名实例脚本路径已播过）本轮不重复播报
+        if (announced.count(bare_mod)) continue;
+        if (failed > 0) {
+            broadcast_auto_reload("Lua 脚本自动重载失败，保留旧版本：",
+                                  bare_mod.c_str());
+        }
+        else {
+            LOG_INFO("Lua auto-reload: %s", bare_mod.c_str());
+            broadcast_auto_reload("Lua 脚本自动重载完成：", bare_mod.c_str());
+        }
+    }
+    return reloaded;
+}
+
 // 检查所有已加载脚本是否有变化，自动重载（供心跳调用）
 // 返回重载的脚本数量
 // 优化：先用文件指纹快速过滤（不读文件），指纹变化才读内容算哈希确认
@@ -1141,6 +1451,9 @@ int CLuaEngine::check_for_reload()
     if (!m_state) return 0;
 
     int reloaded = 0;
+    // 本轮已尝试重载的 bareName：双角色文件（同名实例脚本与共享模块）
+    // 两路都会触发，模块路径仍做闭包重载，但播报归实例路径、只出一条
+    std::set<std::string> announced;
     std::map<std::string, LuaScript>::iterator it;
     for (it = m_scripts.begin(); it != m_scripts.end(); ++it) {
         LuaScript& script = it->second;
@@ -1159,6 +1472,7 @@ int CLuaEngine::check_for_reload()
             const char* compositeKey = it->first.c_str();
             const char* slash        = strchr(compositeKey, '/');
             const char* bareName     = slash ? slash + 1 : compositeKey;
+            announced.insert(bareName);
 
             // 失败沿错误状态转换只广播一次：失败尝试会落观测态（见
             // record_observed_file_state），文件不再变化就不重试；连续写坏
@@ -1188,6 +1502,9 @@ int CLuaEngine::check_for_reload()
             script.file_size = fp.size;
         }
     }
+
+    // 共享模块：文件变化触发依赖闭包重载（清模块缓存 + 重跑在册消费方）
+    reloaded += check_module_files(announced);
 
     // 有脚本重载，房间脚本的中文地名可能变化，刷新索引
     if (reloaded > 0) load_room_index();
@@ -1647,25 +1964,36 @@ bool CLuaEngine::get_beast_combat_action(const char* verb, std::string& action,
     return !action.empty();
 }
 
-// 手动重载单个脚本（供 reload 命令调用）
-// bareName: 脚本文件名（不含 .lua），如 "hammer"
-// 搜索所有匹配的复合 key（如 "item/hammer"、"skill/hammer"）并逐个重载。
-// 返回是否重载成功——供回执如实上报；只在成功时通知实例与清理缓存，
-// 失败时旧版本原地不动，通知只会让实例拿旧版本白白重建。
-bool lua_reload_script(const char* name)
+// 手动按名重载（供 wizard reload 命令调用）：
+// bareName 既可命中实例脚本（脚本文件名，不含 .lua，如 "hammer"——搜索
+// 所有匹配的复合 key 如 "item/hammer"、"skill/hammer"），也可命中共享模块
+// （require 名全名或末段，如 "zhangmen_base"——按依赖闭包清缓存 + 重跑
+// 消费方，见 docs/design/lua-hot-reload.md）。
+// 返回是否有条目重载成功——供回执如实上报；failed 回传失败条目数。
+// 只在成功时通知实例与清理缓存：失败的条目旧版本原地不动，通知只会让
+// 实例拿旧版本白白重建。
+bool lua_reload_script(const char* name, int* failed)
 {
+    if (failed) *failed = 0;
     if (!name || !name[0]) return false;
 
-    bool ok = g_LuaEngine->reload_script_by_name(name);
+    std::vector<std::string> reloaded_keys;
+    bool ok = g_LuaEngine->reload_script_by_name(name, failed, &reloaded_keys);
     if (ok) {
-        // 通知所有使用此脚本的已有实例刷新
-        lua_npc_notify_reload(name);
-        lua_item_notify_reload(name);
-        lua_room_notify_reload(name);
+        for (size_t i = 0; i < reloaded_keys.size(); i++) {
+            const char* key   = reloaded_keys[i].c_str();
+            const char* slash = strchr(key, '/');
+            const char* bare  = slash ? slash + 1 : key;
 
-        // 状态缓存与自动重载共用同一摘除出口（技能/condition 持旧脚本引用
-        // 会导致改了脚本行为不生效）；连带摘除继承技能防归属指针悬垂
-        release_script_state_caches(name);
+            // 通知所有使用此脚本的已有实例刷新
+            lua_npc_notify_reload(bare);
+            lua_item_notify_reload(bare);
+            lua_room_notify_reload(bare);
+
+            // 状态缓存与自动重载共用同一摘除出口（技能/condition 持旧脚本引用
+            // 会导致改了脚本行为不生效）；连带摘除继承技能防归属指针悬垂
+            release_script_state_caches(bare);
+        }
 
         // 单个 reload 也可能换掉房间脚本的中文地名：reload all 与自动重载
         // 成功后都会重建索引，手动单发同样要建——否则改了 name 后
