@@ -115,6 +115,8 @@ void CItem::get_info(char* str, CChar* me)
 
     if (query_attr(CAN_USE)) strcat(tmp, "f=1&");
 
+    if (querymap("skill")) strcat(tmp, "bk=1&");  // 可读的书
+
     if (query_attr(CAN_EQUIPPED)) {
         snprintf(msg, 40, "w=" MAPPING_VALUE_FMT "&", query("wield_position"));
         strcat(tmp, msg);

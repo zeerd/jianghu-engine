@@ -156,8 +156,6 @@ void CChar::get_info(char* str, CChar* me)
     if (query_attr(IS_VENDOR)) strcat(tmp, "v=1&");
     if (query_attr(IS_BANKER)) strcat(tmp, "b=1&");
 
-    if (querymap("skill")) strcat(tmp, "bk=1&");  // 可读的书
-
     if (query_attr(IS_CHAR)
         && (me->is_apprentice_of(this) || recognize_apprentice(me)))
         strcat(tmp, "m=1&");
