@@ -180,6 +180,7 @@
     <ClCompile Include="src\dbg.cc" />
     <ClCompile Include="src\game_state.cc" />
     <ClCompile Include="src\game_state_info.cc" />
+    <ClCompile Include="src\game_state_menu.cc" />
     <ClCompile Include="src\game_state_question.cc" />
     <ClCompile Include="src\game_state_target.cc" />
     <ClCompile Include="src\input.cc" />

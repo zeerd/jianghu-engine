@@ -56,29 +56,18 @@ int CFightRoom::can_join(int team, CChar* me)
     return ret;
 }
 
-void CFightRoom::get_info(char* str, CChar* me)
+// 战斗房间是物品（CItem）的一种：公共段与物品字段走基类实现，本类只补
+// 队伍字段（F/TA/TB），字段归属见 docs/protocol.md §6.5。
+void CFightRoom::get_info(CChar* me, std::string& out)
 {
     try {
-        char tmp[512], msg[255];
-        snprintf(tmp, 255,
-                 "N=%s&I=%s&P=" MAPPING_VALUE_FMT "&a=" MAPPING_VALUE_FMT
-                 "&U=%d&W=" MAPPING_VALUE_FMT "&",
-                 name(), id(), query("icon"), query_amount(),
-                 query_attr(CChar::UPDATE), weight());
-
-        if (EQUALSTR(querystr("status"), "locked")) {
-            strcat(tmp, snprintf(msg, 40, "l=%s&", querystr("reason")));
-        }
-
-        strcat(tmp, snprintf(msg, 40, "t=%s&", title()));
-        strcat(tmp, "F=1&");
-        get_team_msg(tmp, 0);
-        get_team_msg(tmp, 1);
-
-        strcat(str, tmp);
+        CItem::get_info(me, out);
+        append_info(out, "F=1&");
+        get_team_msg(out, 0);
+        get_team_msg(out, 1);
     } catch (...) {
-        LOG_ERROR("CFightRoom::GetInfo:str-%s:me-%s:%s", str, me->name(),
-                  current_what());
+        LOG_ERROR("CFightRoom::GetInfo:str-%s:me-%s:%s", out.c_str(),
+                  me ? me->name() : "-", current_what());
     }
     return;
 }
@@ -110,28 +99,27 @@ int CFightRoom::do_flee(CChar* me)
     return ret;
 }
 
-char* CFightRoom::get_team_msg(char* msg, int team)
+void CFightRoom::get_team_msg(std::string& out, int team)
 {
     try {
-        char tmp[512];
-        bool bng = false;
-        snprintf(tmp, 255, "T%c=Team %d：", team == 0 ? 'A' : 'B', team);
-        int n = 0;
-        for (n = 0; n < MAXFIGHTERS; n++) {
-            if (m_Team[team].obj[n] != NULL) {
-                if (bng) strcat(tmp, ";");
-                strcat(tmp, m_Team[team].obj[n]->name());
-                bng = true;
-            }
-        }
-        strcat(tmp, "&");
-        strcat(msg, tmp);
+        const char tag = (team == 0) ? 'A' : 'B';
+        append_info(out, "T%c=Team %d：", tag, team);
 
+        bool first = true;
+        for (int n = 0; n < MAXFIGHTERS; n++) {
+            CChar* member = m_Team[team].obj[n];
+            if (member == NULL) continue;
+            if (first)
+                append_info(out, "%s", member->name());
+            else
+                append_info(out, ";%s", member->name());
+            first = false;
+        }
+        append_info(out, "&");
     } catch (...) {
-        LOG_ERROR("CFightRoom::GetTeamMsg:msg-%s:team-%ld:%s", msg, team,
-                  current_what());
+        LOG_ERROR("CFightRoom::GetTeamMsg:msg-%s:team-%ld:%s", out.c_str(),
+                  team, current_what());
     }
-    return msg;
 }
 
 // 队伍成员选择

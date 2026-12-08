@@ -26,7 +26,7 @@
 按 script_root → default_script_root 回退加载）。涂毒
 （`item/poison_base.lua` 的 `do_mo`）以 `query_skill("poison") > 0` 为准入，
 没有它涂毒只会把毒抹到自己手上；等级同时是毒效时效（登记 `remove_effect`
-的拍数）。本世界未设毒术师父，技能由巫师授予。
+的拍数）。
 
 ## 共享模块（require）
 
@@ -46,8 +46,6 @@ common.say_long(self, me)
 self:AddMenuItem("闯入山寨", "$0enter_fb $1", me)
 self:SendMenu(me)
 ```
-
-参照真实代码库的 `room.changan.changan_room_common`（100+ 个房间共用）。
 
 ### 物品公共模块
 
@@ -178,8 +176,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 **师父机制**（参照 `lua/npc/class` 下的NPC）：
 - 使用 `create_family()` 创建门派
 - 使用 `recognize_apprentice()` 判断收徒条件
-- 使用 `DownLoad()` 自动教授师父会的技能
-- 师父会什么就教什么，不使用预定义列表
+- 师父会什么就教什么，没有专门的可教授技能列表
 
 **镜像NPC机制**（行为来自 `lua-default/npc/mirror_base.lua`，无引擎类型）：
 - 镜像NPC 就是普通脚本 NPC：脚本自己 `require("npc.mirror_base")`，并在文件

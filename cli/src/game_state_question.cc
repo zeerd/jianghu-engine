@@ -69,6 +69,19 @@ static std::string resolve_menu_cmd(const std::string& raw_cmd, int64_t npc_id)
     return result;
 }
 
+std::vector<std::string> render_menu_lines(const std::vector<MenuItem>& items)
+{
+    std::vector<std::string> out;
+    out.push_back(color::convert("$YEL========= 菜单 =========$COM"));
+    for (size_t i = 0; i < items.size(); ++i) {
+        out.push_back("  [" + std::to_string(i + 1) + "] "
+                      + color::convert(items[i].text));
+    }
+    out.push_back(color::convert("$YEL==========================$COM"));
+    out.push_back("输入数字选择菜单项，或输入 0 取消菜单。");
+    return out;
+}
+
 std::vector<std::string> GameState::handle_question(const GameMessage& msg)
 {
     std::vector<std::string> out;
@@ -103,14 +116,7 @@ std::vector<std::string> GameState::handle_question(const GameMessage& msg)
             return out;
         }
 
-        out.push_back(color::convert("$YEL========= 菜单 =========$COM"));
-        for (size_t i = 0; i < menu_state_.items.size(); ++i) {
-            out.push_back("  [" + std::to_string(i + 1) + "] "
-                          + color::convert(menu_state_.items[i].text));
-        }
-        out.push_back(color::convert("$YEL==========================$COM"));
-        out.push_back("输入数字选择菜单项，或输入 0 取消菜单。");
-        return out;
+        return render_menu_lines(menu_state_.items);
     }
 
     // Menu item: has s= (text) and c= (cmd)

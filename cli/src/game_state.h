@@ -142,6 +142,12 @@ public:
     // Cancel/close the current menu or dialog.
     void cancel_menu();
 
+    // 按对象能力标志**本地**拼一份对象菜单：服务端只下发 g=/bk=/f=/w=，菜单项
+    // 由客户端按标志拼（拼装规则见 game_state_menu.cc）。拼装结果落在既有菜单
+    // 状态上，`wait menu` / `menu <文本>` / `menuitem` 都照常可用。
+    // 返回 false = 无菜单可开（对象不存在 / 不是物品 / 一项都拼不出来）。
+    bool open_object_menu(ObjectID obj_id);
+
     void map_changed();
 
 private:

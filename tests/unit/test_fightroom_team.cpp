@@ -80,17 +80,17 @@ TEST_F(FightRoomTeamTest, GetTeamMsgPrefixesBothTeams)
     PlaceTeam(0, &alpha);
     PlaceTeam(1, &beta);
 
-    char msg[512] = "";
+    std::string msg;
     fr.get_team_msg(msg, 0);
-    EXPECT_NE(std::strstr(msg, "TA=Team 0"), nullptr);
-    EXPECT_NE(std::strstr(msg, "alpha"), nullptr);
-    EXPECT_EQ(std::strstr(msg, "TB="), nullptr);
+    EXPECT_NE(std::strstr(msg.c_str(), "TA=Team 0"), nullptr);
+    EXPECT_NE(std::strstr(msg.c_str(), "alpha"), nullptr);
+    EXPECT_EQ(std::strstr(msg.c_str(), "TB="), nullptr);
 
-    char msgB[512] = "";
+    std::string msgB;
     fr.get_team_msg(msgB, 1);
-    EXPECT_NE(std::strstr(msgB, "TB=Team 1"), nullptr);
-    EXPECT_NE(std::strstr(msgB, "beta"), nullptr);
-    EXPECT_EQ(std::strstr(msgB, "TA="), nullptr);
+    EXPECT_NE(std::strstr(msgB.c_str(), "TB=Team 1"), nullptr);
+    EXPECT_NE(std::strstr(msgB.c_str(), "beta"), nullptr);
+    EXPECT_EQ(std::strstr(msgB.c_str(), "TA="), nullptr);
 }
 
 // getTeamList: team 非法时按 target 所在队伍解析；target 不在任何队伍返回空
@@ -307,9 +307,8 @@ TEST_F(FightRoomTeamTest, GetInfoLockedStatus)
 {
     fr.set("status", "locked");
     fr.set("reason", "pk");
-    char buf[1024] = "";
-    fr.get_info(buf, nullptr);
-    std::string s(buf);
+    std::string s;
+    fr.get_info(nullptr, s);
     EXPECT_NE(s.find("l=pk&"), std::string::npos);
 }
 

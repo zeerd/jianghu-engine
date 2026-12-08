@@ -120,6 +120,10 @@ static void ensure_level_exp_loaded()
     if (g_LuaEngine) {
         lua_State* L = g_LuaEngine->get_state();
         if (L) {
+            // 栈纪律：进出深度一致。本函数可能在裸 C++ 栈上被调到（如房间
+            // 声明键遍历），清到 0 会把调用方的栈值一并抹掉。
+            const int base = lua_gettop(L);
+
             // require("data.level_exp")
             lua_getglobal(L, "require");
             if (lua_isfunction(L, -1)) {
@@ -135,7 +139,7 @@ static void ensure_level_exp_loaded()
                     }
                     loaded = true;
                 }
-                lua_settop(L, 0);
+                lua_settop(L, base);
             }
             else {
                 lua_pop(L, 1);

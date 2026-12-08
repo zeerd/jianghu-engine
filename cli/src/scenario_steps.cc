@@ -31,6 +31,22 @@ bool CScenarioRunner::eval_cond(const std::string& cond, std::string& detail,
     if (key == "always") return true;
     if (key == "login") return st.is_logged_in() && st.player_id() != 0;
     if (key == "menu") return st.in_menu();
+    // 菜单**内容**条件：只读不发。与 `menu <文本>` 的分工——`menu` 是选中，会
+    // 消费掉菜单并把命令发出去；这两个只读不发，一次开菜单可连续断多条
+    // 「有 / 无」。菜单未开时 items 恒空，故两者都返回假。
+    if (key == "menuitem" || key == "nomenuitem") {
+        if (val.empty()) {
+            detail = key + " condition needs a needle";
+            return false;
+        }
+        if (!st.in_menu()) return false;
+        for (const auto& item : st.menu_items()) {
+            if (item.text.find(val) != std::string::npos) {
+                return key == "menuitem";
+            }
+        }
+        return key == "nomenuitem";
+    }
     if (key == "dialog") return st.in_dialog();
     if (key == "battle") return st.in_battle();
     if (key == "battle_end") return !st.in_battle();

@@ -4,6 +4,11 @@ return {
     type = "room",
     name = "山脚茶棚",
 
+    -- 连接回山脚
+    doors = {
+        { "青云山山脚", "青云山山脚", "山脚茶棚" },
+    },
+
     create = function(self)
         self:set_name("山脚茶棚")
 
@@ -14,9 +19,6 @@ return {
         -- 茶棚是营业场所，装一壶茶收 10 文茶钱（fee>0 时 liquid_base.do_fill
         -- 从客人的钱庄存款扣费，分文没有的客人装不了水）
         self:set("resource/fee", 10)
-
-        -- 连接回山脚
-        self:add_object("door", "青云山山脚", "青云山山脚", "山脚茶棚")
 
         self:set(
             "long",

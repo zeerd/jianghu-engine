@@ -4,6 +4,8 @@
 // 无谓脚本加载的 ERROR 行、回溯打出的真实行号），用法：断言前后各
 // count_log_hits 一次比较差值，或 read_log_content 后 find 关键子串。
 // 日志文件 = <log 路径>/M-D[-runid].txt，runid 由 TestEnvironment 统一设置。
+// 日志文件恒为 UTF-8（Logger 落盘前做 GBK→UTF-8），中文 needle 一律写成
+// u8 字面量——窄字面量按 /execution-charset:gbk 落字节，永远匹配不上。
 #pragma once
 
 #include <ctime>

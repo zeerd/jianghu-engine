@@ -282,6 +282,7 @@
     <ClCompile Include="src\object\Global.cpp" />
     <ClCompile Include="src\object\CObject.cpp" />
     <ClCompile Include="src\object\Mapping.cpp" />
+    <ClCompile Include="src\interfaces\IClientObject.cpp" />
     <!-- game -->
     <ClCompile Include="src\engine\Channel.cpp" />
     <ClCompile Include="src\engine\ChatChannel.cpp" />
@@ -359,6 +360,7 @@
     <ClCompile Include="src\room\FBRoom.cpp" />
     <ClCompile Include="src\item\FightRoom.cpp" />
     <ClCompile Include="src\room\Room.cpp" />
+    <ClCompile Include="src\room\RoomDecl.cpp" />
     <ClCompile Include="src\room\Box.cpp" />
     <ClCompile Include="src\room\Door.cpp" />
     <ClCompile Include="src\room\RoomInterface.cpp" />

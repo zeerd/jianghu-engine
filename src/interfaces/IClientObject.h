@@ -5,9 +5,21 @@
 
 #pragma once
 
+#include <sal.h>
+
+#include <cstddef>
 #include <cstdint>
+#include <string>
 
 class CChar;
+class CContainer;
+
+/**
+ * 单条协议消息的长度上限：与 CUser::send_command 的接收缓冲对齐。
+ * 拼装侧不受此限（std::string 自然增长），下发侧按它收口——超限即截断
+ * 并告警，避免发送缓冲静默砍断报文。
+ */
+constexpr size_t kMaxProtoMsg = 1024;
 
 /**
  * @brief 客户端序列化接口。
@@ -27,10 +39,14 @@ public:
 
     /**
      * @brief 将物件属性序列化到字符串。
-     * @param str  输出缓冲区（追加模式）
-     * @param me   请求查看的玩家
+     *
+     * 各实现先调 append_base_fields 写公共段，再按字段归属表追加本类型
+     * 专属字段（见 docs/protocol.md §6.5）。
+     *
+     * @param me  请求查看的玩家（可为 null：观察者相关字段按无观察者省略）
+     * @param out 输出串（追加模式）
      */
-    virtual void get_info(char* str, CChar* me) = 0;
+    virtual void get_info(CChar* me, std::string& out) = 0;
 
     /**
      * @brief 玩家查看此物件时的响应。
@@ -54,3 +70,30 @@ public:
      */
     virtual bool has_client() { return false; }
 };
+
+/**
+ * @brief 向输出串追加一段格式化文本。
+ *
+ * 按格式化结果的实际长度增长，不设字段级上限；截断只发生在下发收口处
+ * （kMaxProtoMsg）。
+ */
+void append_info(std::string& out, _Printf_format_string_ const char* fmt, ...);
+
+/**
+ * @brief DOWNOBJECT 公共段：N/I/P/a/U/W。
+ *
+ * 所有 get_info 实现的首段；类型专属字段与 l=/t= 由各实现按协议顺序
+ * 自行追加（字段归属见 docs/protocol.md §6.5）。
+ *
+ * @param self 序列化主体（各实现均为 CContainer）
+ */
+void append_base_fields(CContainer* self, std::string& out);
+
+/**
+ * @brief 下发 DOWNOBJECT：拼装 obj 的信息串，按 kMaxProtoMsg 收口后
+ * 投递给观看者。三个 download 实现共用此流程。
+ *
+ * @param obj 下载主体
+ * @param to  接收方（null 时无操作）
+ */
+void download_object(CContainer* obj, CChar* to);

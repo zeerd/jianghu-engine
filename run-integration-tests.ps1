@@ -120,7 +120,7 @@ param(
     # + L9 巫师服务道（账号自举、不注册）+ L10 练功道（N4 自 L3 拆出）；
     # 配对与依附关系都必须同时启用），每道一个账号，同时注册、同时开跑；
     # 调小会缩短并行度并丢掉未启用道的覆盖。
-    [int]$Workers = 11,
+    [int]$Workers = 12,
     # 耗时监控：本次剧本执行总耗时较前次同类通过运行增加超过该秒数时，
     # 归因是否新增场景导致，并探索拆分（移道 / 新增道）的可能性。
     # （Δ 归因是纯诊断；通过与否看下面的绝对预算）
@@ -260,7 +260,12 @@ $Lanes = @(
     @{ Id = 10; Desc = "练功"; Script = "lane_train.sce"; WizardId = 9 },
     # L11 NK 击杀经验：全新账号的零历练基线钉 nk_gain 折算定值入账（道头注
     # 写明为什么必须单开道），重伤山贼钉给本道；无巫师/配对依赖，自包含。
-    @{ Id = 11; Desc = "NK击杀经验"; Script = "lane_nk.sce" }
+    @{ Id = 11; Desc = "NK击杀经验"; Script = "lane_nk.sce" },
+    # L12 对象菜单：`.menu` 是**客户端本地状态**，`menuitem`/`nomenuitem` 读到的
+    # 是那一刻的全部菜单项——挂进既有道会被该道自己的服务器菜单（组队邀请、
+    # look 箱子、NPC 询问）串进断言，故独立成道；采购自购自用，无 peer/witness/
+    # wizard 依赖。设计依据与隔离理由见 lane_menu.sce 头注（design §2.1/§2.5）。
+    @{ Id = 12; Desc = "对象菜单"; Script = "lane_menu.sce" }
 )
 
 if ($Workers -lt 1) { $Workers = 1 }

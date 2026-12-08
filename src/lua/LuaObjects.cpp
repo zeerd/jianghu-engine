@@ -243,7 +243,8 @@ std::unique_ptr<CRoom> create_room(string room_name)
                 r->set("save_table", save_table.c_str());
             }
             if (!r->load()) {
-                LOG_WARN("没有该房间%s，替换成标准房间。", room_name.c_str());
+                // 首建时库中尚无该实例的存档行，属正常初始态而非引用断裂，
+                // 不告警；查询失败与坏缓冲分别由 db_load_container、load 层报。
                 string msg = "fail";
                 msg += room_name;
                 r->set_name(msg.c_str());

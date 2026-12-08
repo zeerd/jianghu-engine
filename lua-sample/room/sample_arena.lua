@@ -11,11 +11,16 @@ return {
     type = "room",
     name = "山脚演武场",
 
+    npcs = {
+        "sample_arena_master",
+    },
+
+    doors = {
+        { "青云山山脚", "青云山山脚", "山脚演武场" },
+    },
+
     create = function(self)
         self:set_name("山脚演武场")
-        self:add_object("npc", "sample_arena_master")
-        self:add_object("door", "青云山山脚", "青云山山脚", "山脚演武场")
-
         self:set(
             "long",
             "山脚西侧一片夯实的黄土场，四周立着兵器架与草靶，"

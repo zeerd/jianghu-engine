@@ -82,7 +82,8 @@ public:
         return base_valid_leave_impl(has_valid_leave<T>(), me, dir);
     }
 
-    // 刷新脚本引用并调用 Lua reset(self) 回调（热重载用）
+    // 刷新脚本引用、按 doors 声明重建出口，再调用 Lua reset(self) 回调
+    // （热重载与 wiz update 的共用入口）
     // 返回 1 表示脚本定义了 reset 并已调用；0 表示未加载/未定义
     int reload_script();
 

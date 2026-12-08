@@ -71,41 +71,41 @@ int CChar::handle_action(char* comm, CChar* me, char* arg, char* target)
 
 void CChar::send_menu(CChar* me)
 {
-    char msg[512];
+    std::string msg;
 
-    snprintf(msg, 512, "&C=%d&N=%d&e=1&", QUESTION, object_id());
-    me->send_command(msg, SEND_WAIT_BUFFERED);
+    append_info(msg, "&C=%d&N=%d&e=1&", QUESTION, object_id());
+    me->send_command(msg.c_str(), SEND_WAIT_BUFFERED);
 
     m_begin_menu = 0;
 }
 
 void CChar::add_menu_item(string show, string cmd, CChar* me)
 {
-    char msg[512];
+    std::string msg;
 
-    snprintf(msg, 512, "&C=%d&N=%d&s=%s&c=%s&", QUESTION, object_id(),
-             show.c_str(), cmd.c_str());
+    append_info(msg, "&C=%d&N=%d&s=%s&c=%s&", QUESTION, object_id(),
+                show.c_str(), cmd.c_str());
     if (m_begin_menu) {
-        strcat(msg, "b=1&");
+        msg += "b=1&";
         m_begin_menu = 0;
     }
 
-    me->send_command(msg, SEND_WAIT_BUFFERED);
+    me->send_command(msg.c_str(), SEND_WAIT_BUFFERED);
 }
 
 int CChar::say(const char* arg, CChar* me, const char* tips)
 {
-    char msg[512];
-
     if (!me) {
         const std::string chat = truncated_copy(arg, 400);
-        snprintf(msg, 512, "%s说：%s", name(), chat.c_str());
-        message_vision_room(this, "chat", msg);
+        std::string msg;
+        append_info(msg, "%s说：%s", name(), chat.c_str());
+        message_vision_room(this, "chat", msg.c_str());
     }
     else {
-        me->send_command(snprintf(msg, 512, "&C=%d&N=%d&n=%s&m=%s&", QUESTION,
-                                  object_id(), tips ? tips : name(), arg),
-                         SEND_WAIT_BUFFERED);
+        std::string msg;
+        append_info(msg, "&C=%d&N=%d&n=%s&m=%s&", QUESTION, object_id(),
+                    tips ? tips : name(), arg);
+        me->send_command(msg.c_str(), SEND_WAIT_BUFFERED);
     }
 
     return 1;
@@ -115,60 +115,38 @@ int CChar::say(const char* arg, CChar* me, const char* tips)
 //  IClientObject
 // ========================================================================
 
-void CChar::download(CChar* me)
+void CChar::download(CChar* me) { download_object(this, me); }
+
+// 角色侧只发角色语义的字段：物品字段（x/f/bk/w）由 CItem::get_info 承载，
+// 角色对它们恒判不真，字段归属见 docs/protocol.md §6.5。
+void CChar::get_info(CChar* me, std::string& out)
 {
-    char str[512];
+    append_base_fields(this, out);
 
-    snprintf(str, 512, "&C=%d&O=%d&", DOWNOBJECT, object_id());
-    get_info(str, me);
-
-    me->send_command(str, SEND_WAIT_BUFFERED);
-}
-
-void CChar::get_info(char* str, CChar* me)
-{
-    char tmp[512], msg[255];
-
-    snprintf(tmp, 255,
-             "N=%s&I=%s&P=" MAPPING_VALUE_FMT "&a=" MAPPING_VALUE_FMT
-             "&U=%d&W=" MAPPING_VALUE_FMT "&",
-             name(), id(), query("icon"), query_amount(),
-             query_attr(CChar::UPDATE), weight());
-
-    // NPC角色传活动范围坐标
+    // NPC 角色传活动范围坐标
     if (query_attr(IS_CHAR) && !query_attr(IS_USER)) {
-        snprintf(msg, 255,
-                 "bx=" MAPPING_VALUE_FMT "&by=" MAPPING_VALUE_FMT
-                 "&ex=" MAPPING_VALUE_FMT "&ey=" MAPPING_VALUE_FMT
-                 "&dr=" MAPPING_VALUE_FMT "&ac=" MAPPING_VALUE_FMT "&",
-                 query("map/bx"), query("map/by"), query("map/ex"),
-                 query("map/ey"), query("map/dir"), query("map/active"));
-        strcat(tmp, msg);
+        append_info(out,
+                    "bx=" MAPPING_VALUE_FMT "&by=" MAPPING_VALUE_FMT
+                    "&ex=" MAPPING_VALUE_FMT "&ey=" MAPPING_VALUE_FMT
+                    "&dr=" MAPPING_VALUE_FMT "&ac=" MAPPING_VALUE_FMT "&",
+                    query("map/bx"), query("map/by"), query("map/ex"),
+                    query("map/ey"), query("map/dir"), query("map/active"));
     }
 
-    if (query_attr(CAN_GET)) strcat(tmp, "g=1&");
-    if (query_attr(IS_BOX)) strcat(tmp, "x=1&");
+    if (query_attr(CAN_GET)) append_info(out, "g=1&");
 
-    if (EQUALSTR(querystr("status"), "locked")) {
-        strcat(tmp, snprintf(msg, 40, "l=%s&", querystr("reason")));
-    }
+    if (EQUALSTR(querystr("status"), "locked"))
+        append_info(out, "l=%s&", querystr("reason"));
 
-    if (query_attr(IS_VENDOR)) strcat(tmp, "v=1&");
-    if (query_attr(IS_BANKER)) strcat(tmp, "b=1&");
+    if (query_attr(IS_VENDOR)) append_info(out, "v=1&");
+    if (query_attr(IS_BANKER)) append_info(out, "b=1&");
 
-    if (query_attr(IS_CHAR)
+    // 师徒字段按观察者判定：无观察者时无从谈起
+    if (me && query_attr(IS_CHAR)
         && (me->is_apprentice_of(this) || recognize_apprentice(me)))
-        strcat(tmp, "m=1&");
-    if (query_attr(CAN_USE)) strcat(tmp, "f=1&");
+        append_info(out, "m=1&");
 
-    if (query_attr(CAN_EQUIPPED)) {
-        snprintf(msg, 40, "w=" MAPPING_VALUE_FMT "&", query("wield_position"));
-        strcat(tmp, msg);
-    }
-
-    strcat(tmp, snprintf(msg, 40, "t=%s&", title()));
-
-    strcat(str, tmp);
+    append_info(out, "t=%s&", title());
 }
 
 void CChar::send_command(const char* msg, int wait) {}

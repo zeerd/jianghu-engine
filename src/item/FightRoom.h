@@ -51,8 +51,8 @@ public:
 
     //---------- 查询 / 协议输出 ----------
     int32_t query_attr(int attr) override;
-    void get_info(char* str, CChar* me) override;
-    char* get_team_msg(char* msg, int team);
+    void get_info(CChar* me, std::string& out) override;
+    void get_team_msg(std::string& out, int team);
     virtual void on_leave(CContainer* me);
 
     //---------- 对外可观测状态 ----------

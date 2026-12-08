@@ -133,9 +133,8 @@ TEST_F(BindFightRoomTest, ConstructorInitializesState)
 // GetInfo 输出协议串：N/I/P/a/U/W 字段齐全且值为可解析的整数
 TEST_F(BindFightRoomTest, GetInfoProtocolFields)
 {
-    char buf[1024] = "";
-    fr.get_info(buf, nullptr);
-    std::string s(buf);
+    std::string s;
+    fr.get_info(nullptr, s);
     EXPECT_NE(s.find("N="), std::string::npos);
     EXPECT_NE(s.find("&P="), std::string::npos);
     EXPECT_NE(s.find("&a="), std::string::npos);

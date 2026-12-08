@@ -98,6 +98,20 @@ TEST_F(SetupObjectsTest, CreateRoom_ReturnsOwnedPointer)
     EXPECT_EQ(room->query_attr(CChar::IS_ROOM), 1);
 }
 
+// 兜底房（无脚本、无存档行）= 引用不达意，照旧告警（room-naming.md §3.1 第 6
+// 步）；与动态实例房「首建无行」的静默口径成对钉住，两侧同改才算改口径。
+TEST_F(SetupObjectsTest, CreateRoom_UnresolvedReferenceStillWarns)
+{
+    const char* needle = u8"没有该房间no_such_room_zzz";
+    const int before   = count_log_hits(needle);
+
+    std::unique_ptr<CRoom> room = create_room("no_such_room_zzz");
+    ASSERT_NE(room, nullptr);
+
+    EXPECT_EQ(count_log_hits(needle), before + 1)
+        << "兜底分支解析不到引用仍要告警";
+}
+
 TEST_F(SetupObjectsTest, CreateSkill_ReturnsOwnedPointer)
 {
     std::unique_ptr<CSkill> sk = create_skill("no_such_skill_zzz");

@@ -7,6 +7,12 @@ return {
     type = "fbroom",
     name = "黑风寨庭院",
 
+    -- 副本门：通向大厅。第三个参数是大厅一侧的出口名（来路出口），
+    -- 进门时经 init_door 告知客户端。
+    doors = {
+        { "聚义大厅", "黑风寨大厅", "庭院大门" },
+    },
+
     create = function(self)
         self:set_name("黑风寨庭院")
         self:set("no_renwu", 1)
@@ -14,10 +20,6 @@ return {
             "long",
             "这是黑风寨的庭院，黄土铺地，两侧的木桩上插着几把生锈的钢刀。北面聚义大厅里传来山贼的喝骂声。"
         )
-
-        -- 副本门：通向大厅。第三个参数是大厅一侧的出口名（来路出口），
-        -- 进门时经 init_door 告知客户端。
-        self:add_object("door", "聚义大厅", "黑风寨大厅", "庭院大门")
     end,
 
     init = function(self, me)

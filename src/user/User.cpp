@@ -53,7 +53,7 @@ void CUser::set_connection_handle(CConnectionHandleManager::Handle handle)
 
 void CUser::send_command(const char* msg, int wait)
 {
-    static char mem[1024];
+    static char mem[kMaxProtoMsg];
     int comm;
 
     if (!has_client()) return;
@@ -101,8 +101,8 @@ void CUser::send_command(const char* msg, int wait)
         }
     }
 
-    strncpy(mem, msg, 1024);
-    mem[1023] = 0;
+    strncpy(mem, msg, kMaxProtoMsg);
+    mem[kMaxProtoMsg - 1] = 0;
 
     decode_str(mem);
 

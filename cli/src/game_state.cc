@@ -46,6 +46,23 @@ void merge_object_info(std::map<ObjectID, ObjectInfo>& table,
     merge_object_info(it->second, src);
 }
 
+// DOWNOBJECT(17) 回填：把详情与能力标志并进既有条目（条目由 ADDOBJECT 先建）。
+// 能力标志只由 DOWNOBJECT 赋值、不在 ADDOBJECT 的合并里被覆盖——服务端重发
+// ADDOBJECT（改名等）不带标志，覆盖掉会让对象菜单凭空少项。
+void fill_object_detail(ObjectInfo& dst, const ObjectInfo& src)
+{
+    dst.name        = src.name;
+    dst.internal_id = src.internal_id;
+    dst.title       = src.title;
+    dst.qty         = src.qty;
+    dst.weight      = src.weight;
+    dst.updated     = src.updated;
+    dst.can_get     = src.can_get;
+    dst.can_study   = src.can_study;
+    dst.can_use     = src.can_use;
+    dst.can_equip   = src.can_equip;
+}
+
 }  // namespace
 
 std::vector<std::string> GameState::handle_message(const GameMessage& msg)
@@ -274,39 +291,27 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
             info.active      = static_cast<int>(msg.get_int("ac"));
             info.title       = msg.get("t");
 
+            // 能力标志位（存在即为真，协议 6.5）：对象菜单（.menu）按它们
+            // 决定出哪些项，故须随 DOWNOBJECT 一并回填。
+            info.can_get   = msg.has("g");
+            info.can_study = msg.has("bk");
+            info.can_use   = msg.has("f");
+            info.can_equip = msg.has("w");
+
             // Search for AddObject entry and fill in name
             for (auto& [container, objs] : room_objects_) {
                 for (auto& o : objs) {
-                    if (o.id == obj_id) {
-                        o.name        = info.name;
-                        o.internal_id = info.internal_id;
-                        o.title       = info.title;
-                        o.qty         = info.qty;
-                        o.weight      = info.weight;
-                        o.updated     = info.updated;
-                    }
+                    if (o.id == obj_id) fill_object_detail(o, info);
                 }
             }
             for (auto& [container, o] : objects_) {
-                if (o.id == obj_id) {
-                    o.name        = info.name;
-                    o.internal_id = info.internal_id;
-                    o.title       = info.title;
-                    o.qty         = info.qty;
-                    o.weight      = info.weight;
-                    o.updated     = info.updated;
-                }
+                if (o.id == obj_id) fill_object_detail(o, info);
             }
 
             // Sync to player inventory as well
             for (auto& inv_item : inventory_) {
                 if (inv_item.id == obj_id) {
-                    inv_item.name        = info.name;
-                    inv_item.internal_id = info.internal_id;
-                    inv_item.title       = info.title;
-                    inv_item.qty         = info.qty;
-                    inv_item.weight      = info.weight;
-                    inv_item.updated     = info.updated;
+                    fill_object_detail(inv_item, info);
                     break;
                 }
             }

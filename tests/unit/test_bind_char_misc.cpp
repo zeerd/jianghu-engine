@@ -394,12 +394,33 @@ TEST_F(BindCharMiscTest, ItemAddMenuAndLockedInfo)
     // get_info：status=locked → 附带锁定原因(112-113)
     item->set("status", "locked");
     item->set("reason", "被官府封了");
-    char info[512];
-    info[0] = 0;
-    item->get_info(info, &viewer);
-    EXPECT_NE(strstr(info, "l="), nullptr) << "锁定原因随信息带出(112-113)";
+    std::string info;
+    item->get_info(&viewer, info);
+    EXPECT_NE(info.find("l="), std::string::npos)
+        << "锁定原因随信息带出(112-113)";
 
     viewer.move(nullptr);
     item->move(nullptr);
     delete item;
+}
+
+// ---- add_menu_item：show 撑满定长报文后，b=1& 仍须附着且报文不残缺 ----
+TEST_F(BindCharMiscTest, LongMenuItemCarriesBeginFlagIntact)
+{
+    StateRecordingUser viewer;
+    viewer.set_name("看客", "ii_long_viewer");
+    viewer.move(&env);
+
+    viewer.clear();
+    // show 超过 512 定长：截断后仍要带首次标记，报文不得截在字段中间
+    const std::string long_show(600, 's');
+    me.add_menu_item(long_show, "look", &viewer);
+
+    ASSERT_EQ(1u, viewer.msgs.size()) << "菜单项已投递";
+    const std::string& m = viewer.msgs[0];
+    EXPECT_NE(m.find("&s="), std::string::npos) << "报文携带展示名";
+    EXPECT_NE(m.find("b=1&"), std::string::npos) << "首次菜单项带开始标记";
+    EXPECT_EQ(m.back(), '&') << "报文以 & 收尾，未截在字段中间";
+
+    viewer.move(nullptr);
 }

@@ -78,7 +78,7 @@ public:
 
     // === IClientObject ===
     void download(CChar* me) override;
-    void get_info(char* str, CChar* me) override;
+    void get_info(CChar* me, std::string& out) override;
     int do_look(CChar* me) override;
     void send_command(const char* msg, int wait = SEND_WAIT_NONE) override;
 

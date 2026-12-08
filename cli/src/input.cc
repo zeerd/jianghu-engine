@@ -127,6 +127,8 @@ void InputProcessor::show_help_text()
     ui_.add_line(".chars   — list all characters (NPCs + players)");
     ui_.add_line(".doors    — 查看所处区域及明显的出口信息。");
     ui_.add_line(".items    — list items on the ground");
+    ui_.add_line(
+        ".menu [<对象>] — 按对象能力标志本地弹出对象菜单（缺省取 /t 目标）");
     ui_.add_line("Target:   /t <id> — set, /t — show, /t 0 — clear");
     ui_.add_line("Channels: .tune — show current, .tune <name> to switch");
     ui_.add_line("Give:     /give <item_name> [amount] — give item to target");
@@ -330,6 +332,29 @@ void InputProcessor::process_cli_cmd(const std::string& input)
         // 本地切频道：纯客户端状态，不下发任何 wire
         std::string tune_args = (input == ".tune") ? "" : input.substr(6);
         cmd_handler_.process("__tune__" + tune_args);
+    }
+    else if (input == ".menu" || input.rfind(".menu ", 0) == 0) {
+        // 对象菜单：按已下载的对象能力标志**本地**拼装，不下发任何 wire
+        // （拼装规则见 game_state_menu.cc）。缺省取当前 /t
+        // 目标，带参则重新定位。
+        std::string key = (input == ".menu") ? "" : trim_ws(input.substr(6));
+        ObjectID obj
+            = key.empty() ? state_.target_id() : state_.find_target(key);
+        if (obj == 0) {
+            ui_.add_line(color::convert(
+                "$REDMenu target not found: "
+                + (key.empty() ? std::string("(no /t target)") : key)
+                + "$COM"));
+        }
+        else if (!state_.open_object_menu(obj)) {
+            ui_.add_line(color::convert("$YEL这个对象没有可展示的菜单。$COM"));
+        }
+        else {
+            // 与服务端 QUESTION 菜单同一份渲染（render_menu_lines）
+            for (const auto& line : render_menu_lines(state_.menu_items())) {
+                ui_.add_line(line);
+            }
+        }
     }
     else {
         ui_.add_line(

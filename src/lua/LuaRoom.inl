@@ -6,6 +6,7 @@
 #include "LuaBind.h"
 #include "LuaEngine.h"
 #include "LuaRoom.h"
+#include "RoomDecl.h"
 
 #include <lua.hpp>
 #include <vector>
@@ -16,6 +17,36 @@ template <typename T>
 static void c_lua_room_t_reload_bridge(void* p)
 {
     static_cast<CLuaRoomT<T>*>(p)->reload_script();
+}
+
+// 声明键消费的标签分派：房间系（T 派生自 CRoom）展开 npcs/doors；
+// CFB 系（CFB 是副本总控、不是房间）没有声明键，零开销。
+template <typename T>
+static void c_lua_room_t_consume_decl(std::true_type, lua_State* L, T* self,
+                                      const char* script_name)
+{
+    consume_room_decl(L, static_cast<CRoom*>(self), script_name);
+}
+
+template <typename T>
+static void c_lua_room_t_consume_decl(std::false_type, lua_State*, T*,
+                                      const char*)
+{
+}
+
+// 出口重建的标签分派：房间系（T 派生自 CRoom）按 doors 声明重建出口；
+// CFB 系（CFB 是副本总控、不是房间）没有出口，零开销。
+template <typename T>
+static void c_lua_room_t_rebuild_doors(std::true_type, lua_State* L, T* self,
+                                       const char* script_name)
+{
+    rebuild_room_doors(L, static_cast<CRoom*>(self), script_name);
+}
+
+template <typename T>
+static void c_lua_room_t_rebuild_doors(std::false_type, lua_State*, T*,
+                                       const char*)
+{
 }
 
 template <typename T>
@@ -32,7 +63,7 @@ CLuaRoomT<T>::~CLuaRoomT()
     CLuaRoomInstanceRegistry::unregister(this);
 }
 
-// 调用 Lua 脚本的 create(self)
+// 调用 Lua 脚本的 create(self)，随后展开 npcs / doors 声明键
 template <typename T>
 void CLuaRoomT<T>::create()
 {
@@ -52,19 +83,26 @@ void CLuaRoomT<T>::create()
         CLuaActiveRefGuard _guard(m_script_ref);
         lua_rawgeti(L, LUA_REGISTRYINDEX, m_script_ref);
         lua_getfield(L, -1, "create");
-        if (!lua_isfunction(L, -1)) {
-            lua_pop(L, 2);
+        const bool has_create = lua_isfunction(L, -1) != 0;
+        if (has_create) {
+            // 栈: [table][func]，压入 self (C++ 房间对象)
+            lua_bind_push_object(L, this);
+            if (lua_pcall(L, 1, 0, 0) != LUA_OK) {
+                LOG_ERROR("Lua room create failed [%s]: %s",
+                          m_script_name.c_str(), lua_tostring(L, -1));
+                lua_pop(L, 1);
+            }
+        }
+        else {
+            // 无 create 钩子：C++ 基类建房充当这一步，栈回到 [table]
+            lua_pop(L, 1);
             T::create();
-            break;
         }
 
-        // 栈: [table][func]，压入 self (C++ 房间对象)
-        lua_bind_push_object(L, this);
-        if (lua_pcall(L, 1, 0, 0) != LUA_OK) {
-            LOG_ERROR("Lua room create failed [%s]: %s", m_script_name.c_str(),
-                      lua_tostring(L, -1));
-            lua_pop(L, 1);
-        }
+        // 声明键在 create 之后展开（脚本只声明 npcs/doors、不写 create 时
+        // 照样生效）；缺键零开销，畸形条目跳过不中断房间创建
+        c_lua_room_t_consume_decl(std::is_base_of<CRoom, T>(), L, this,
+                                  m_script_name.c_str());
         lua_pop(L, 1);  // 弹出 table
     } while (0);
     LOG_TRACE("OUT");
@@ -149,7 +187,8 @@ void CLuaRoomT<T>::reset()
     if (!reload_script()) T::reset();
 }
 
-// 刷新脚本引用并调用 Lua reset(self) 回调（热重载/wiz update 共用）
+// 刷新脚本引用，按 doors 声明重建出口，再调用 Lua reset(self) 回调
+// （热重载/wiz update 共用）
 // 返回 1 表示脚本定义了 reset 并已调用；0 表示未加载/未定义
 template <typename T>
 int CLuaRoomT<T>::reload_script()
@@ -168,6 +207,12 @@ int CLuaRoomT<T>::reload_script()
     lua_State* L = g_LuaEngine->get_state();
     CLuaActiveRefGuard _guard(m_script_ref);
     lua_rawgeti(L, LUA_REGISTRYINDEX, m_script_ref);
+
+    // 声明 doors 的房间以声明为出口全集：重载/更新按它重建一次，脚本里
+    // 删掉的门消失、新增的门落地；未声明的房间出口不动
+    c_lua_room_t_rebuild_doors(std::is_base_of<CRoom, T>(), L, this,
+                               m_script_name.c_str());
+
     lua_getfield(L, -1, "reset");
     if (!lua_isfunction(L, -1)) {
         lua_pop(L, 2);

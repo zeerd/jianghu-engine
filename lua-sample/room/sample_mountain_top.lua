@@ -9,17 +9,21 @@ local M = {}
 M.type = "room"
 M.name = "青云山山顶"
 
-M.create = function(self)
-    self:set_name("青云山山顶")
-    self:add_object("door", "青云山半山腰", "青云山半山腰", "青云山山顶")
-
+M.npcs = {
     -- 练级青蛇：1级，不会还手；击杀由 data/hooks.lua 的 kill_bonus 挂点
     -- 奖励 10000 经验并掉落蛇胆，死后随房间 reset 自动补充
-    self:add_object("npc", "sample_qingshe")
-
+    "sample_qingshe",
     -- 黑风寨总教头：判师改投的去处（见 npc/sample_heifeng_master.lua）
-    self:add_object("npc", "sample_heifeng_master")
+    "sample_heifeng_master",
+}
 
+-- 出口四元组的四个名字见 sample_mountain_foot.lua 的出口列表注释
+M.doors = {
+    { "青云山半山腰", "青云山半山腰", "青云山山顶" },
+}
+
+M.create = function(self)
+    self:set_name("青云山山顶")
     self:set(
         "long",
         "这里是青云山的山顶，可以俯瞰整个山谷。前方隐约可见一座山寨，那是山贼的老巢。"

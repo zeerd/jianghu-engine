@@ -5,6 +5,22 @@ return {
     type = "fbroom",
     name = "黑风寨大厅",
 
+    npcs = {
+        {
+            -- 添加副本管理员
+            name = "sample_fb_manager",
+            setup = function(self)
+                self:set_name("黑风寨小头目", "xiao tou mu")
+                self:set("title", "副本管理员")
+            end,
+        },
+    },
+
+    -- 副本门：退回庭院。第三个参数是庭院一侧的出口名（来路出口）。
+    doors = {
+        { "庭院大门", "黑风寨庭院", "聚义大厅" },
+    },
+
     create = function(self)
         self:set_name("黑风寨大厅")
         self:set("no_renwu", 1)
@@ -12,16 +28,6 @@ return {
             "long",
             "这是黑风寨的大厅，四周挂满了刀枪剑戟。几个山贼正在大厅里巡逻。"
         )
-
-        -- 副本门：退回庭院。第三个参数是庭院一侧的出口名（来路出口）。
-        self:add_object("door", "庭院大门", "黑风寨庭院", "聚义大厅")
-
-        -- 添加副本管理员
-        local npc = self:add_object("npc", "sample_fb_manager")
-        if npc then
-            npc:set_name("黑风寨小头目", "xiao tou mu")
-            npc:set("title", "副本管理员")
-        end
     end,
 
     init = function(self, me)

@@ -102,7 +102,15 @@ struct ObjectInfo {
     std::string title;           // NPC title
     int fight_flag = 0;          // combat flag
     std::string team_a, team_b;  // team info
-    int wield = 0;               // equipped slot (WIELD_*)
+    // 已装备槽位（RTNITEM 的 E=，0=未装备）。与下面的 can_equip 是两回事：
+    // 前者是「此刻戴在哪」，后者是「这东西能不能戴」（DOWNOBJECT 的 w=）。
+    int wield = 0;
+    // 对象能力标志（DOWNOBJECT 6.5 的标志位，存在即为真）。对象菜单
+    // （`.menu`）按它们决定出哪些项——服务端漏发标志，菜单上就少一项。
+    bool can_get   = false;  // g= 可拾取
+    bool can_study = false;  // bk= 可研读（带 skill 映射的书）
+    bool can_use   = false;  // f= 可使用
+    bool can_equip = false;  // w= 可装备（值为装备位）
     // State tracking
     int tea = 0;  // 战斗团队标志 (tea=, 见协议 6.16)
     int ap  = 0;  // 当前气值 (ap=, 见协议 6.16)

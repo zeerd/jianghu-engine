@@ -56,6 +56,7 @@ libmysql.dll.zip
 /Debug
 /packages
 /x64/Debug
+/build/
 /coverage_report*
 /coverage_history*
 /crash_dumps/

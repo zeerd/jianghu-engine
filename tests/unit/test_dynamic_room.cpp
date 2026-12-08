@@ -6,6 +6,8 @@
 //   2) 前缀房间的存档恢复时序：load() 早于 create()；can_save 字段使
 //      query_attr(CAN_SAVE) 在 create 之前即为真，从而 load() 读取 t_room，
 //      命中记录则恢复 dbase，未命中则置 fail_ob。
+//   3) 未命中存档 = 首建常态（存档行由首次存盘产生）：工厂静默回退，
+//      不记「没有该房间」告警。
 // 夹具 fixture_prefix_room.lua 位于 lua-tests（测试根），prefix="fxroom"。
 //
 //
@@ -20,6 +22,7 @@
 #include "Room.h"
 #include "RoomMgr.h"
 #include "mock/mock_database.h"
+#include "test_log_hits.h"
 #include "test_scoped_room.h"
 #include "test_lua_env.h"
 
@@ -96,6 +99,21 @@ TEST_F(DynamicRoomDbTest, PrefixRoomMissingArchive_FailsOb)
     EXPECT_NE(room->query("fail_ob"), 0) << "无存档应置 fail_ob";
     EXPECT_NE(dynamic_cast<CLuaRoom*>(room), nullptr)
         << "即便无存档仍是脚本实例";
+}
+
+// 2c) 首建无行不记「没有该房间」告警；fail_ob 照置，首建语义不变。
+TEST_F(DynamicRoomDbTest, PrefixRoomMissingArchiveStaysSilent)
+{
+    const char* needle = u8"没有该房间";
+    const int before   = count_log_hits(needle);
+
+    const char* base_name = "fxroom00004";
+    ScopedRoom guard(base_name);
+
+    CRoom* room = guard.get();
+    ASSERT_NE(room, nullptr);
+    EXPECT_NE(room->query("fail_ob"), 0) << "首建无存档仍置 fail_ob";
+    EXPECT_EQ(count_log_hits(needle), before) << "首建无行是常态，不该记告警";
 }
 
 // ====================================================================

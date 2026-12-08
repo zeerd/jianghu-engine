@@ -49,34 +49,34 @@ int CItem::handle_action(char* comm, CChar* me, char* arg, char* target)
 
 void CItem::send_menu(CChar* me)
 {
-    char msg[512];
+    std::string msg;
 
-    snprintf(msg, 512, "&C=%d&N=%d&e=1&", QUESTION, object_id());
-    me->send_command(msg, SEND_WAIT_BUFFERED);
+    append_info(msg, "&C=%d&N=%d&e=1&", QUESTION, object_id());
+    me->send_command(msg.c_str(), SEND_WAIT_BUFFERED);
 }
 
 void CItem::add_menu_item(string show, string cmd, CChar* me)
 {
-    char msg[512];
+    std::string msg;
 
-    snprintf(msg, 512, "&C=%d&N=%d&s=%s&c=%s&", QUESTION, object_id(),
-             show.c_str(), cmd.c_str());
-    me->send_command(msg, SEND_WAIT_BUFFERED);
+    append_info(msg, "&C=%d&N=%d&s=%s&c=%s&", QUESTION, object_id(),
+                show.c_str(), cmd.c_str());
+    me->send_command(msg.c_str(), SEND_WAIT_BUFFERED);
 }
 
 int CItem::say(const char* arg, CChar* me, const char* tips)
 {
-    char msg[512];
-
     if (!me) {
         const std::string chat = truncated_copy(arg, 400);
-        snprintf(msg, 512, "%s说：%s", name(), chat.c_str());
-        message_vision_room(this, "chat", msg);
+        std::string msg;
+        append_info(msg, "%s说：%s", name(), chat.c_str());
+        message_vision_room(this, "chat", msg.c_str());
     }
     else {
-        me->send_command(snprintf(msg, 512, "&C=%d&N=%d&n=%s&m=%s&", QUESTION,
-                                  object_id(), tips ? tips : name(), arg),
-                         SEND_WAIT_BUFFERED);
+        std::string msg;
+        append_info(msg, "&C=%d&N=%d&n=%s&m=%s&", QUESTION, object_id(),
+                    tips ? tips : name(), arg);
+        me->send_command(msg.c_str(), SEND_WAIT_BUFFERED);
     }
 
     return 1;
@@ -86,45 +86,27 @@ int CItem::say(const char* arg, CChar* me, const char* tips)
 //  IClientObject
 // ========================================================================
 
-void CItem::download(CChar* me)
+void CItem::download(CChar* me) { download_object(this, me); }
+
+void CItem::get_info(CChar* me, std::string& out)
 {
-    char str[512];
+    append_base_fields(this, out);
 
-    snprintf(str, 512, "&C=%d&O=%d&", DOWNOBJECT, object_id());
-    get_info(str, me);
+    if (query_attr(CAN_GET)) append_info(out, "g=1&");
+    if (query_attr(IS_BOX)) append_info(out, "x=1&");
 
-    me->send_command(str, SEND_WAIT_BUFFERED);
-}
+    if (EQUALSTR(querystr("status"), "locked"))
+        append_info(out, "l=%s&", querystr("reason"));
 
-void CItem::get_info(char* str, CChar* me)
-{
-    char tmp[512], msg[255];
+    if (query_attr(CAN_USE)) append_info(out, "f=1&");
 
-    snprintf(tmp, 255,
-             "N=%s&I=%s&P=" MAPPING_VALUE_FMT "&a=" MAPPING_VALUE_FMT
-             "&U=%d&W=" MAPPING_VALUE_FMT "&",
-             name(), id(), query("icon"), query_amount(),
-             query_attr(CChar::UPDATE), weight());
-
-    if (query_attr(CAN_GET)) strcat(tmp, "g=1&");
-    if (query_attr(IS_BOX)) strcat(tmp, "x=1&");
-
-    if (EQUALSTR(querystr("status"), "locked")) {
-        strcat(tmp, snprintf(msg, 40, "l=%s&", querystr("reason")));
-    }
-
-    if (query_attr(CAN_USE)) strcat(tmp, "f=1&");
-
-    if (querymap("skill")) strcat(tmp, "bk=1&");  // 可读的书
+    if (querymap("skill")) append_info(out, "bk=1&");  // 可读的书
 
     if (query_attr(CAN_EQUIPPED)) {
-        snprintf(msg, 40, "w=" MAPPING_VALUE_FMT "&", query("wield_position"));
-        strcat(tmp, msg);
+        append_info(out, "w=" MAPPING_VALUE_FMT "&", query("wield_position"));
     }
 
-    strcat(tmp, snprintf(msg, 40, "t=%s&", title()));
-
-    strcat(str, tmp);
+    append_info(out, "t=%s&", title());
 }
 
 void CItem::send_command(const char* msg, int wait) {}

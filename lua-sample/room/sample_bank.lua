@@ -6,9 +6,9 @@
 -- （山脚钱庄 / 钱庄）——寻址走长名，抬头看短名。
 --
 -- 【注册名】顶层 name = "山脚钱庄"（全服唯一）
---   · 房间名索引按它建立：别的房间把目标房写成 add_object("door",
---     "山脚钱庄", "山脚钱庄", …)，第二参 next_room 由 load_room 解析回本脚本；
---     load("room", …) 与全局房间表 global_room_name(i) 同样按它查；
+--   · 房间名索引按它建立：别的房间把目标房写成 doors 声明四元组的第二参
+--     next_room（如 { "山脚钱庄", "山脚钱庄", … }），load_room 按它解析回
+--     本脚本；load("room", …) 与全局房间表 global_room_name(i) 同样按它查；
 --   · 重名会撞索引：两间房共用一个注册名时索引只留其中一个，
 --     另一个的中文名会解析到错误的脚本（数据集侧由房间引用校验拦重名）。
 --
@@ -29,11 +29,17 @@ return {
     type = "room",
     name = "山脚钱庄",
 
+    npcs = {
+        "sample_banker",
+    },
+
+    doors = {
+        { "青云山山脚", "青云山山脚", "山脚钱庄" },
+    },
+
     create = function(self)
         -- 显示名（短名）：与顶层注册名不同值，进房抬头看到的是它
         self:set_name("钱庄")
-        self:add_object("npc", "sample_banker")
-        self:add_object("door", "青云山山脚", "青云山山脚", "山脚钱庄")
         self:set("no_fight", 1)
 
         self:set(

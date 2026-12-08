@@ -219,6 +219,33 @@ TEST_F(ScenarioStepsTest, EvalCondMenuAndDialog)
     EXPECT_TRUE(runner.eval_cond("dialog", detail));
 }
 
+// 菜单**内容**断言：只读不发，与 `menu <文本>`（选中即消费、把命令发出去）
+// 分工——一次开菜单可连续断多条「有 / 无」，这正是「书的菜单要有研读」的写法。
+TEST_F(ScenarioStepsTest, EvalCondMenuItemChecksContentsWithoutConsuming)
+{
+    auto runner = make_runner();
+    std::string detail;
+
+    // 菜单未开：两个条件恒假
+    EXPECT_FALSE(runner.eval_cond("menuitem 购买", detail));
+    EXPECT_FALSE(runner.eval_cond("nomenuitem 购买", detail));
+
+    open_menu("$1 buy 1", "购买武器");
+    EXPECT_TRUE(runner.eval_cond("menuitem 武器", detail));
+    EXPECT_TRUE(runner.eval_cond("nomenuitem 防具", detail));
+    EXPECT_FALSE(runner.eval_cond("menuitem 防具", detail));
+    EXPECT_FALSE(runner.eval_cond("nomenuitem 武器", detail));
+    EXPECT_TRUE(core_->state().in_menu()) << "断言内容不得消费菜单";
+
+    // 空 needle 是剧本笔误，按 text 同口径报 detail 而非静默成真
+    EXPECT_FALSE(runner.eval_cond("menuitem", detail));
+    EXPECT_NE(detail.find("needle"), std::string::npos);
+
+    core_->state().cancel_menu();
+    EXPECT_FALSE(runner.eval_cond("menuitem 武器", detail))
+        << "菜单关掉后不得残留为真";
+}
+
 TEST_F(ScenarioStepsTest, EvalCondRoomMatchesNameMapOrId)
 {
     core_->state().handle_message(make_msg(

@@ -222,7 +222,7 @@ vars 计算，DSL 无算术）→ 段 2 断言喊话是「第 `${expect_n}` 个�
 | `-Simple` | 冒烟模式：单条道验证起服→登录→look→行走→关服；仅供人类快速确认，AI/Agent 禁用于验收 |
 | `-StepTimeout <ms>` | 单步 wait/assert 超时（默认 20000） |
 | `-ServerReadyTimeoutSec <sec>` | 服务器就绪等待上限（默认 180） |
-| `-Workers <n>` | 并行账号（道）数，默认 11；按前 N 条启用，依赖缺半启动即报错（见 §2） |
+| `-Workers <n>` | 并行账号（道）数，默认 12；按前 N 条启用，依赖缺半启动即报错（见 §2） |
 | `-DurationBudgetSec <sec>` | 剧本执行总耗时的绝对预算（默认 420s），超限告警不判 FAIL（见 §2.5） |
 | `-DurationRegressionSec <sec>` | 前次对比的 Δ 归因阈值（默认 10s），纯诊断不参与判定（见 §2.5） |
 
@@ -230,7 +230,7 @@ vars 计算，DSL 无算术）→ 段 2 断言喊话是「第 `${expect_n}` 个�
 
 ## 2. 道模型（lane）与并行机制
 
-一次运行**同时创建 N 个账号**（`-Workers`，默认 11）：先并行注册，再并行开跑各自的道。
+一次运行**同时创建 N 个账号**（`-Workers`，默认 12）：先并行注册，再并行开跑各自的道。
 按 `$Lanes` 前 N 条启用；**依赖缺半启动即报错**（PeerId/WitnessId/WizardId 三类校验，
 L2 起声明 `WizardId=9`）——故实际可用值为 1（仅 L1）或 ≥9。
 每道 = 一个独立账号 + 一个 `lane_*.sce`（用 `include` 串起若干功能片段）。L1~L4 **彼此
@@ -239,7 +239,8 @@ L2 起声明 `WizardId=9`）——故实际可用值为 1（仅 L1）或 ≥9。
 L3（黑风寨错峰的握手信号，见 §2.4）。L9 巫师服务道（账号自举、不注册）接受
 L1/L2/L3/L4/L5/L8/L10 的**单向服务请求**（`/t 1` + `tell` → 固定顺序 wait → 私发回执，
 见 §2.6）；L10 练功道自包含（N4 自 L3 拆出的五段练功链，见 §2.1）；L11 击杀经验道
-自包含（零历练基线的击杀结算，无服务请求，见 §2.1）。
+自包含（零历练基线的击杀结算，无服务请求，见 §2.1）；L12 对象菜单道自包含
+（菜单是客户端本地状态，零跨道依赖，见 §2.1）。
 
 **执行顺序**：`register.sce` 先并行注册出各道的 `acct`，随后各道并行跑自己的片段链。
 墙钟时间约为最长的一道而非各道之和。
@@ -259,6 +260,7 @@ L1/L2/L3/L4/L5/L8/L10 的**单向服务请求**（`/t 1` + `tell` → 固定顺�
 | L9 | `lane_wizard.sce` | 巫师服务（N4 新增，账号自举不注册）：巫师一号（cc_id=1）随服启动自举，按**固定 wait 顺序**收各需求道的 `/t 1` + `tell` 服务请求 → 执行 → 私发回执——服务面：收徒资格（`call set recruit_exp`，L5）/ NPC 师徒家门查询（`call query family/user`，回执带值，L4）/ 冲级（`call set level`，L5）/ 毒术+内力（`set_skill poison`+`call set mp`，L4）/ 山贼技能+内力（`set_skill`+`call set`，L8 两段）/ 偷袭（`set_skill throwing`+`call set mp`，L3）/ 组合（`set_skill` 四技能，L2）/ 练功（`call set max_mp`，L10）/ 卸力（`set_skill parry`+`set_skill parry_adv`+`call set`，L1）。请求词与 capture 标记全服唯一，服务段全程不 clear（§2.6） |
 | L10 | `lane_train.sce` | 练功道（N4 自 L3 拆出）：upgrade 门槛链（`levelup_heal`）/ force 链（`force_for_exercise`）/ 两轮收工打坐（`exercise_max_mp`）/ halt 保 mp（`halt_exercise`）/ 收工不抬升补全（`exercise_no_raise`，L9 供大上限）/ throwing 链（`learn_throwing`，棋子自购自 wield）——原 L3 的练功/学习任务唯一覆盖源 |
 | L11 | `lane_nk.sce` | NK 击杀经验：全新账号的**零历练基线** → 半山腰一击放倒重伤山贼 → 断言 `nk_gain` 档位×`times` 的定值入账（私发精确回执 + `attr combat_exp` 状态 + 尸体钉标准死亡链 `CChar::die → make_corpse`），同时走 `hooks.kill_bonus` 的**缺席支**（不配 `nk_bonus` 按 C++ 算出的值入账） |
+| L12 | `lane_menu.sce` | 对象菜单（客户端按 DOWNOBJECT 能力标志**本地**拼装）：书的菜单**有**「研读」**无**「使用」/ 可用药有「使用」无「研读」/ 地面物只有「拾起」/ 可装备物按槽位「装备 ⇄ 卸下」，并各选中一项钉菜单命令的路由——`use`/`wield` 验目标解析、`study` 在**半山腰**验真读入（山脚 `no_fight=1` 的房间拒绝发生在解析目标之前，验不出书有没有被读）。菜单是客户端本地状态，混进别的道会被该道自己的服务器菜单串断言，故独立成道 |
 
 ### 2.2 配对互动道（L5/L6）的 peer 机制
 
@@ -530,6 +532,8 @@ SnoopSystem/AutoFight）与 E2E 差异是**有意的**：被测对象不同—�
 | `login` | 登录成功（收到欢迎/大厅） |
 | `room <名\|id>` | 进入指定房间 |
 | `menu` | 出现菜单 |
+| `menuitem <文本>` | 当前菜单**含**该文本项（子串匹配，与 `menu <文本>` 同口径）。只读不发——与 `menu`（选中即消费、把命令发出去）分工，一次开菜单可连断多条「有 / 无」；菜单未开恒假 |
+| `nomenuitem <文本>` | 当前菜单**不含**该项。只断「有」看不出拼装写过头，正反两条成对用；菜单未开恒假 |
 | `dialog` | 出现对话框 |
 | `text <子串\|或…>` | 输出中包含指定文本（支持 `\|` 分隔多选） |
 | `notext <子串\|或…>` | **反向监视**：出现即失败，到期无出现才通过 |
