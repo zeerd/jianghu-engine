@@ -267,7 +267,9 @@ static bool prelude_run_script(lua_State* L, const char* root)
         LOG_ERROR("[LuaBind] read %s failed", path.c_str());
         return true;
     }
-    if (luaL_loadbuffer(L, gbk.c_str(), gbk.size(), path.c_str()) != LUA_OK) {
+    const std::string chunkname = "@" + path;
+    if (luaL_loadbuffer(L, gbk.c_str(), gbk.size(), chunkname.c_str())
+        != LUA_OK) {
         LOG_ERROR("[LuaBind] load %s failed: %s", path.c_str(),
                   lua_tostring(L, -1));
         lua_pop(L, 1);

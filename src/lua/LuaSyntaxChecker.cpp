@@ -2895,8 +2895,10 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
             continue;
         }
 
-        // 防线 1：语法（编译即校验；通过后丢弃 chunk，不执行）
-        if (luaL_loadbuffer(L, gbk.c_str(), gbk.size(), files[i].c_str())
+        // 防线 1：语法（编译即校验；通过后丢弃 chunk，不执行）。chunkname
+        // 带 @：报错按文件名格式化，全路径原样带出
+        const std::string chunkname = "@" + files[i];
+        if (luaL_loadbuffer(L, gbk.c_str(), gbk.size(), chunkname.c_str())
             != LUA_OK) {
             o.syntax_err
                 = lua_tostring(L, -1) ? lua_tostring(L, -1) : "syntax error";
@@ -3085,8 +3087,9 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
                     ++definition_root_failed;
                     continue;
                 }
+                const std::string chunkname = "@" + extra[i];
                 if (luaL_loadbuffer(L, gbk.c_str(), gbk.size(),
-                                    extra[i].c_str())
+                                    chunkname.c_str())
                     != LUA_OK) {
                     const char* err = lua_tostring(L, -1);
                     printf("FAIL: %s\n  %s (definition root)\n",

@@ -636,9 +636,8 @@ TEST_F(CmdStandardLifeTest, SleepForcedAloneTakesElseBranch)
 }
 TEST_F(CmdStandardLifeTest, SleepTargetedGuardsWalkthrough)
 {
-    // 定向同睡守卫链：158 找人 → 160 非玩家 → 168 性别 → 171 存活 →
-    // 178 血量 → 181 自身 condition → 186 对方 condition → 191 对方装备 →
-    // 195 自身装备。每步消息互异，防止被更早守卫静默拦截而断言失真。
+    // 定向同睡守卫链：找人 → 非玩家 → 性别 → 存活 → 血量 → 带状态放行 →
+    // 对方装备 → 自身装备。每步消息互异，防止被更早守卫静默拦截而断言失真。
     int saved_time = g_current_time;
     g_current_time = 1000000;
     room->set("sleep_room", 1);
@@ -703,35 +702,25 @@ TEST_F(CmdStandardLifeTest, SleepTargetedGuardsWalkthrough)
     snprintf(prev_msg, sizeof(prev_msg), "%s", g_notify_fail_msg);
     me->set("hp", saved_hp);
 
-    // 181: 自身带 condition 且无 wc_poison
+    // 非毒状态不拦同睡：同睡资格不看身上挂了什么
     me->set("condition/cold", (long)1);
-    g_notify_fail_msg[0] = '\0';
-    EXPECT_EQ(0, CallSleep(me, target.object_id(), (char*)""))
-        << "自身带状态(181)";
-    ASSERT_NE(g_notify_fail_msg[0], '\0');
-    EXPECT_STRNE(g_notify_fail_msg, prev_msg) << "命中 181";
-    snprintf(prev_msg, sizeof(prev_msg), "%s", g_notify_fail_msg);
-    me->del("condition/cold");
-    me->del("condition");
-
-    // 186: 对方带 condition（自身已清）
     target.set("condition/cold", (long)1);
     g_notify_fail_msg[0] = '\0';
-    EXPECT_EQ(0, CallSleep(me, target.object_id(), (char*)""))
-        << "对方带状态(186)";
-    ASSERT_NE(g_notify_fail_msg[0], '\0');
-    EXPECT_STRNE(g_notify_fail_msg, prev_msg) << "命中 186 而非残留的 181";
-    snprintf(prev_msg, sizeof(prev_msg), "%s", g_notify_fail_msg);
+    EXPECT_EQ(1, CallSleep(me, target.object_id(), (char*)""))
+        << "带状态仍可同睡";
+    me->del("condition/cold");
+    me->del("condition");
     target.del("condition/cold");
     target.del("condition");
+    me->delete_temp("pending/sleep");
 
     // 191: 对方穿着装备
     target.set_temp("apply/index", (long)1);
     g_notify_fail_msg[0] = '\0';
     EXPECT_EQ(0, CallSleep(me, target.object_id(), (char*)""))
-        << "对方穿着装备(191)";
+        << "对方穿着装备拦下同睡";
     ASSERT_NE(g_notify_fail_msg[0], '\0');
-    EXPECT_STRNE(g_notify_fail_msg, prev_msg) << "命中 191";
+    EXPECT_STRNE(g_notify_fail_msg, prev_msg) << "命中对方装备守卫";
     snprintf(prev_msg, sizeof(prev_msg), "%s", g_notify_fail_msg);
     target.delete_temp("apply/index");
 
@@ -739,9 +728,9 @@ TEST_F(CmdStandardLifeTest, SleepTargetedGuardsWalkthrough)
     me->set_temp("apply/index", (long)1);
     g_notify_fail_msg[0] = '\0';
     EXPECT_EQ(0, CallSleep(me, target.object_id(), (char*)""))
-        << "自身穿着装备(195)";
+        << "自身穿着装备拦下同睡";
     ASSERT_NE(g_notify_fail_msg[0], '\0');
-    EXPECT_STRNE(g_notify_fail_msg, prev_msg) << "命中 195";
+    EXPECT_STRNE(g_notify_fail_msg, prev_msg) << "命中自身装备守卫";
     me->delete_temp("apply/index");
 
     // 收尾：栈对象先出房再析构（CContainer 析构不摘环境条目，残留悬垂

@@ -178,16 +178,6 @@ int CCmdStandard::Sleep(CChar* me, int32_t target, char* arg)
     if (me->query("hp") * 100 / me->query("max_hp") < 50)
         return notify_fail("你现在是心有余而力不足。");
 
-    if (me->querymap("condition") && !me->query_condition("wc_poison"))
-        return notify_fail(
-            "你的呼吸慢慢变的急促起来，但现在中毒在身，看起来是心有余而力不"
-            "足。");
-
-    if (obj->querymap("condition") && !obj->query_condition("wc_poison"))
-        return notify_fail(
-            "对方的呼吸慢慢变的急促起来，但对方看起来象是中毒在身，实在是心"
-            "有余而力不足。");
-
     if (obj->query_temp("apply/index"))
         return notify_fail(
             "对方穿的这么整齐，好象是要打算出门去的吧，现在还有空睡觉吗？");
@@ -276,9 +266,6 @@ void CCmdStandard::wakeup2(CContainer* ob, int32_t param1, int32_t param2)
 
     while (me->environment()->is_character())
         me->move((me->environment())->environment());
-
-    // sleep后,春毒自解
-    me->apply_condition("wc_poison", 0);
 
     if (EQUALSTR(me->querystr("gender"), "男性")) {
         message_vision("$HIY$N醒了过来，似乎还沉浸在幸福之中。", me);

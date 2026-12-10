@@ -237,9 +237,10 @@ TEST_F(LuaDataScriptTest, BeastCombatActionUnknownVerbMisses)
     EXPECT_EQ(0, damage);
 }
 
-// 契约：load_script 装出来的 chunk，其 source 就是脚本文件的相对路径。
-// 复合 key（data/login）与裸名（login）都定位不到文件，回溯与覆盖率归因
-// 会一起失效——两者消费的是同一个字符串。
+// 契约：load_script 装出来的 chunk，其 source 是 @ 前缀的脚本文件相对路径。
+// @ 是 Lua 的文件来源标记——错误消息与回溯剥掉 @ 按文件名显示全路径，
+// debug.getinfo 的 source 原样保留。复合 key（data/login）与裸名（login）
+// 都定位不到文件，回溯与覆盖率归因会一起失效——两者消费的是同一个字符串。
 TEST_F(LuaDataScriptTest, LoadScriptChunkNameIsFileRelativePath)
 {
     lua_State* L = ensure_lua_env();
@@ -255,5 +256,5 @@ TEST_F(LuaDataScriptTest, LoadScriptChunkNameIsFileRelativePath)
     lua_pushnil(L);
     lua_setglobal(L, "__chunkname_probe");
 
-    EXPECT_EQ(source, "tests/unit/lua-tests/data/login.lua");
+    EXPECT_EQ(source, "@tests/unit/lua-tests/data/login.lua");
 }

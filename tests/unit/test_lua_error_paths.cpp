@@ -792,8 +792,8 @@ TEST_F(LuaErrorPathTest, ReloadFailures_LogAndKeepOldVersion)
                                               LUA_SCRIPT_ITEM, "marker"))
         << "成功重载后新内容必须生效";
 
-    // reload 装出来的 chunk 与 load 同口径：source 是文件路径而非复合 key
-    // 或裸名。回溯定位与覆盖率按文件归因消费的都是这个字符串。
+    // reload 装出来的 chunk 与 load 同口径：source 是 @ 前缀的文件路径而非
+    // 复合 key 或裸名。回溯定位与覆盖率按文件归因消费的都是这个字符串。
     ASSERT_NE(reloaded_ref, LUA_NOREF);
     lua_rawgeti(L, LUA_REGISTRYINDEX, reloaded_ref);
     lua_setglobal(L, "__chunkname_probe");
@@ -801,7 +801,7 @@ TEST_F(LuaErrorPathTest, ReloadFailures_LogAndKeepOldVersion)
         L, "debug.getinfo(__chunkname_probe.create, 'S').source");
     lua_pushnil(L);
     lua_setglobal(L, "__chunkname_probe");
-    EXPECT_EQ(source, path);
+    EXPECT_EQ(source, "@" + path);
 
     std::remove(path.c_str());
 }
@@ -1078,4 +1078,62 @@ TEST_F(LuaErrorPathTest, LoadScript_SameContentRewriteKeepsRefAndRefreshesMtime)
         << "记录指纹未随同内容改写刷新：命中快筛退化成每次整文件读盘";
 
     std::remove(path.c_str());
+}
+
+// ====================================================================
+// 错误信息的文件路径不被省略（chunkname 带 @，按文件名格式化）
+// ====================================================================
+
+// 运行期错误必须带可对照的完整文件路径：chunkname 以 @ 标记文件来源，
+// Lua 按文件名格式化错误；字符串式 chunkname 会按固定缓冲把路径截成
+// 前缀加 "..."，日志里无从定位到具体文件。夹具路径长于旧截断阈值，
+// 整段路径必须原样出现。
+TEST_F(LuaErrorPathTest, LoadScriptLongPathError_KeepsFullPathInLog)
+{
+    const std::string dir  = "tests/unit/lua-tests/item/t_lp";
+    const std::string path = dir + "/t_long_path_item.lua";
+    ASSERT_GT(path.size(), 45u) << "夹具路径必须长于旧截断阈值";
+    std::filesystem::create_directories(dir);
+    write_file(path, "error(\"long path boom\")\nreturn {}\n");
+
+    const std::string name   = "t_lp/t_long_path_item";
+    const std::string anchor = "Lua pcall failed [" + name + "]";
+    const int anchor_before  = count_log_hits(anchor.c_str());
+
+    CLuaEngine* engine = CLuaEngine::instance();
+    EXPECT_EQ(engine->load_script(name.c_str(), LUA_SCRIPT_ITEM), LUA_NOREF);
+    EXPECT_EQ(count_log_hits(anchor.c_str()), anchor_before + 1);
+    EXPECT_GT(count_log_hits(path.c_str()), 0) << "报错日志必须带完整路径";
+    EXPECT_EQ(count_log_hits(("[string \"" + path).c_str()), 0)
+        << "文件 chunk 不得按字符串包装报错";
+
+    std::remove(path.c_str());
+    std::filesystem::remove(dir);
+}
+
+// require 装载的语法错误同样带全路径：GBK 加载器把 Lua 的错误消息原样
+// 上抛，@ 前缀让消息本身按文件名格式化，不再依赖后处理重建。
+TEST_F(LuaErrorPathTest, RequireSyntaxError_KeepsFullPathInMessage)
+{
+    const std::string dir  = "tests/unit/lua-tests/t_longmod_dir";
+    const std::string path = dir + "/t_badmod.lua";
+    ASSERT_GT(path.size(), 45u) << "夹具路径必须长于旧截断阈值";
+    std::filesystem::create_directories(dir);
+    write_file(path, "this is not valid lua(\n");
+
+    lua_State* L = ensure_lua_env();
+    ASSERT_NE(L, nullptr);
+
+    const int rc = luaL_dostring(L, "require('t_longmod_dir.t_badmod')");
+    ASSERT_NE(rc, LUA_OK) << "语法错误的模块必须装载失败";
+    const char* err = lua_tostring(L, -1);
+    ASSERT_NE(err, nullptr);
+    const std::string msg = err;
+    lua_pop(L, 1);
+
+    EXPECT_NE(msg.find(path), std::string::npos) << msg;
+    EXPECT_EQ(msg.find("[string \""), std::string::npos) << msg;
+
+    std::remove(path.c_str());
+    std::filesystem::remove(dir);
 }

@@ -179,16 +179,12 @@ int gbk_file_loader(lua_State* L)
         lua_pushfstring(L, "\tcannot open file '%s'", filepath);
         return 1;
     }
-    if (luaL_loadbuffer(L, gbk.c_str(), gbk.size(), filepath) != LUA_OK) {
-        // 语法错误：Lua 默认错误消息会截断长路径，
-        // 用完整路径重新构造错误消息
-        const char* luaErr = lua_tostring(L, -1);
-        lua_pop(L, 1);  // 弹出 Lua 截断的错误消息
-        lua_pushfstring(L, "%s: %s", filepath,
-                        luaErr ? luaErr : "unknown syntax error");
-        return 1;
-    }
-    return 1;  // 加载成功，栈顶是 chunk（函数）
+    // chunkname 带 @：Lua 将其视为文件来源，错误消息与回溯按文件名格式化，
+    // 全路径原样带出；加载失败时错误消息留在栈顶，与 chunk 同形返回，由
+    // searcher 上抛。
+    const std::string chunkname = std::string("@") + filepath;
+    luaL_loadbuffer(L, gbk.c_str(), gbk.size(), chunkname.c_str());
+    return 1;  // 成功：栈顶 chunk（函数）；失败：栈顶错误字符串
 }
 
 //---------------------------------------------------------
@@ -885,10 +881,11 @@ int CLuaEngine::load_script(const char* name, LuaScriptType type)
                                    "cannot read file");
         return LUA_NOREF;
     }
-    // chunkname 用文件路径而非复合 key：chunk 的来源就是它读进来的那个
-    // 文件，错误信息与回溯据此定位到具体文件；与 gbk_file_loader 同口径
+    // chunkname 用 @+文件路径而非复合 key：@ 是 Lua 的文件来源标记，错误
+    // 信息与回溯按文件名格式化、全路径原样带出；与 gbk_file_loader 同口径
+    const std::string chunkname = "@" + path;
     if (luaL_loadbuffer(m_state, gbkContent.c_str(), gbkContent.size(),
-                        path.c_str())
+                        chunkname.c_str())
         != LUA_OK) {
         const char* err = lua_tostring(m_state, -1);
         LOG_ERROR("Lua loadfile failed [%s]: %s", name, err ? err : "unknown");
@@ -1030,9 +1027,11 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
         return script.ref;  // 文件缺失，保留旧版本
     }
 
-    // chunkname 用文件路径：与 load_script 同口径，chunk 来源即可定位到文件
+    // chunkname 用 @+文件路径：与 load_script 同口径，错误消息按文件名
+    // 格式化、全路径原样带出，chunk 来源即可定位到文件
+    const std::string reload_chunkname = "@" + script.file;
     if (luaL_loadbuffer(m_state, gbkContent.c_str(), gbkContent.size(),
-                        script.file.c_str())
+                        reload_chunkname.c_str())
         != LUA_OK) {
         // 语法错误，记录错误状态，保留旧版本
         const char* err  = lua_tostring(m_state, -1);
@@ -1544,7 +1543,8 @@ RootScriptStatus CLuaEngine::load_root_script(const char* rel_path)
             LOG_ERROR("[LuaScript] read %s failed", path.c_str());
             return RootScriptStatus::Failed;
         }
-        if (luaL_loadbuffer(m_state, gbk.c_str(), gbk.size(), path.c_str())
+        const std::string chunkname = "@" + path;
+        if (luaL_loadbuffer(m_state, gbk.c_str(), gbk.size(), chunkname.c_str())
             != LUA_OK) {
             const char* err = lua_tostring(m_state, -1);
             LOG_ERROR("[LuaScript] load %s failed: %s", path.c_str(),

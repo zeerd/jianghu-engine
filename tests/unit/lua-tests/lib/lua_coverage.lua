@@ -59,7 +59,8 @@ function M.start(statsfile)
         -- 绝对路径占位：set_config 对相对 reportfile 会走 io.popen 取 CWD；
         -- runreport=false 故该文件不会被创建，只为跳过 popen
         reportfile = statsfile .. ".report",
-        codefromstrings = true,  -- 引擎 luaL_loadbuffer 的 chunkname 不带 @
+        codefromstrings = true,  -- 文件 chunk 带 @ 走文件归因分支；此开关
+        -- 让裸串 chunk（dostring 等）不被直接跳过，能否入分母仍由 include 裁定
         -- 分母按交付取：lua-default（默认数据集）与 lua-sample（样例世界）
         -- 都随引擎交付，都在分母里。tests/unit/lua-tests 是测试夹具，不入分母。
         -- sample 侧的用例跑在独立配置组（script_root = lua-sample），
@@ -87,6 +88,13 @@ local function write_report(statsfile, corpus, reportfile)
     end
 
     local data = stats_mod.load(statsfile) or {}
+    -- luacov 的文件归因分支按平台分隔符记键（Windows 下是反斜杠），语料
+    -- 清单是仓库相对正斜杠路径：归一到正斜杠再对表，否则命中全部落空
+    local normalized = {}
+    for k, v in pairs(data) do
+        normalized[k:gsub("\\", "/")] = v
+    end
+    data = normalized
     local out, err = io.open(reportfile, "w")
     if not out then
         fail("report: cannot write ", reportfile, ": ", tostring(err))

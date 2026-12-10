@@ -178,7 +178,9 @@ static bool hook_run_script(lua_State* L, const char* root, const char* name)
         LOG_ERROR("[LuaHook] read %s failed", path.c_str());
         return false;
     }
-    if (luaL_loadbuffer(L, gbk.c_str(), gbk.size(), path.c_str()) != LUA_OK) {
+    const std::string chunkname = "@" + path;
+    if (luaL_loadbuffer(L, gbk.c_str(), gbk.size(), chunkname.c_str())
+        != LUA_OK) {
         LOG_ERROR("[LuaHook] load %s failed: %s", path.c_str(),
                   lua_tostring(L, -1));
         lua_pop(L, 1);
