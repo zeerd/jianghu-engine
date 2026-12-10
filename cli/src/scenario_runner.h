@@ -61,6 +61,8 @@ protected:
     bool eval_cond(const std::string& cond, std::string& detail,
                    TextHit* hit = nullptr);
     bool eval_attr_cond(const std::string& val, std::string& detail);
+    // `skill <技能> <op> <等级>`：技能等级断言，未收录的技能按 0 级判。
+    bool eval_skill_cond(const std::string& val, std::string& detail);
     // 取单个属性的当前值（未知名返回 false）。eval_attr_cond 与超时诊断共用
     // 同一份属性名单，避免两处各写一份而漂移。
     bool attr_value(const std::string& name, long long& out) const;

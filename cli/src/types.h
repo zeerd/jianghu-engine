@@ -151,7 +151,15 @@ inline std::string wield_position_name(int pos)
         case 14:
             return "鞋子";
         case 15:
+            return "披风";
+        case 16:
+            return "护手";
+        case 17:
+            return "双手";
+        case 18:
             return "戒指";
+        case 19:
+            return "衣服";
         default:
             return "未知";
     }

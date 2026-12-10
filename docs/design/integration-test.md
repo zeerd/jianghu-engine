@@ -541,7 +541,8 @@ SnoopSystem/AutoFight）与 E2E 差异是**有意的**：被测对象不同—�
 | `item <名>` | 背包/身上出现指定物品 |
 | `battle` / `battle_end` | 进入/结束战斗 |
 | `busy` / `not_busy` | 等待忙碌起止：`busy`=等到进入忙碌，`not_busy`=等到忙碌结束（拍数走完/中断放行）。两者都由服务端 STATE 的翻转推送驱动。**分段到达**：动作回执（命令中途发送）与 STATE（命令末 `CUser::execute_command` 尾 `send_off`，`User.cpp:426`）分两段到达 CLI——`wait text` 命中回执时起始 STATE 可能仍在途，紧接的 `wait not_busy` 会拿旧快照误判「不忙」立即通过（由此拒绝回执的下一条命令被 `is_busy()` 拒）。判别三种姿势：① **单分支必 busy 点**（回执只有成功文案、`start_busy` 必发生）→ 回执后 `wait busy` 收下起始（轮询天然容忍在途）再 `wait not_busy`，零盲等；② **双分支点**（成功/拒绝回执，拒绝支不产生 busy、`wait busy` 必卡超时）→ 回执后 `sleep 500` 跳过在途间隙（间隙上界=命令剩余执行+网络，毫秒级，500ms 裕量充足）再 `wait not_busy`；③ `wait text` 等到的是**更晚的服务端消息**（下一条命令的回执、`battle_end` 等——同 TCP 有序流 ⟹ 起始 STATE 必已到达）或前有秒级等待 → 直接 `wait not_busy` |
-| `attr <名> <op> <值>` | 属性断言，支持 `hp` `max_hp` `eff_hp` `mp` `max_mp` `level` `exp` `combat_exp` `shen` `str` `con` `int` `dex` `damage`（四维与 damage 是 RTNINFO 的合成值，含 `apply/*` 装备修正与技能加成；如 `attr eff_hp >= 531`、`attr str == 24`） |
+| `attr <名> <op> <值>` | 属性断言，支持 `hp` `max_hp` `eff_hp` `mp` `max_mp` `level` `exp` `combat_exp` `shen` `str` `con` `int` `dex` `damage` `armor`（四维是 RTNINFO 的合成值，含 `apply/*` 装备修正与技能加成；`damage`/`armor` 是 `apply/damage`、`apply/armor` 的原值；如 `attr eff_hp >= 531`、`attr str == 24`、`attr armor == 1`） |
+| `skill <名> <op> <值>` | 技能等级断言，按技能 id（`base_name`）或显示名匹配 RTNSKILL 同步进来的技能表（与 `.skills` 面板同源）；未收录的技能按 0 级判，「授予到 N 级」与「回退到基线」共用一条语法，如 `wait skill kuihua_xinfa == 130` |
 | `wield <物品> <槽位>` | 该物品真的装备在指定槽位（如 `wield 铁剑 右手`），槽位名与 `.info` 一致 |
 
 ### 7.2 变量机制

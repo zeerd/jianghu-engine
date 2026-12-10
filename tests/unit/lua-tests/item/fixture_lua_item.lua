@@ -26,6 +26,18 @@ return {
         return 1
     end,
 
+    -- 返回值即战报消息，三种返回形态各走一条回读分支：非空串回读、
+    -- 空串与非串按无消息处理。以 damage_bonus 选形态，避免再开夹具。
+    hit_ob = function(self, me, victim, damage_bonus)
+        if damage_bonus == 0 then
+            return ""
+        end
+        if damage_bonus < 0 then
+            return nil
+        end
+        return "li_hit_msg"
+    end,
+
     query_autoload = function(self)
         return 1
     end,

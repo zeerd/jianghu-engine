@@ -427,8 +427,9 @@ TEST_F(ScenarioStepsTest, EvalAttrCondComparesAllOperators)
     EXPECT_TRUE(runner.eval_attr_cond("shen >= 0", detail));
 }
 
-// 四维与 damage 来自 RTNINFO 的 E/F/G/H/J（四维是含 apply/* 装备修正的
-// 合成值）：注册四维落点与装备临时属性的断言都读这里，值与字段必须对得上。
+// 四维、damage 与 armor 来自 RTNINFO 的 E/F/G/H/J/L（四维是含 apply/*
+// 装备修正的合成值，damage/armor 是装备临时修正的原值）：注册四维落点与
+// 装备临时属性的断言都读这里，值与字段必须对得上。
 TEST_F(ScenarioStepsTest, EvalAttrCondFourDimAndDamage)
 {
     auto& a  = core_->state().mutable_player_attr();
@@ -437,6 +438,7 @@ TEST_F(ScenarioStepsTest, EvalAttrCondFourDimAndDamage)
     a.intel  = 22;
     a.dex    = 21;
     a.damage = 10;
+    a.armor  = 7;
 
     auto runner = make_runner();
     std::string detail;
@@ -445,10 +447,41 @@ TEST_F(ScenarioStepsTest, EvalAttrCondFourDimAndDamage)
     EXPECT_TRUE(runner.eval_attr_cond("int == 22", detail));
     EXPECT_TRUE(runner.eval_attr_cond("dex == 21", detail));
     EXPECT_TRUE(runner.eval_attr_cond("damage == 10", detail));
+    EXPECT_TRUE(runner.eval_attr_cond("armor == 7", detail));
     EXPECT_FALSE(runner.eval_attr_cond("str == 23", detail));
+    EXPECT_FALSE(runner.eval_attr_cond("armor == 8", detail));
 
     EXPECT_EQ(runner.attr_snapshot("attr str == 24"), "str=24");
     EXPECT_EQ(runner.attr_snapshot("attr damage >= 1"), "damage=10");
+    EXPECT_EQ(runner.attr_snapshot("attr armor >= 1"), "armor=7");
+}
+
+// 技能等级断言：技能表随 RTNSKILL 推进客户端（.skills 面板同源），条件按
+// 技能 id 或显示名匹配，未收录按 0 级判——套装「授予到 N」与「回退到基线」
+// 共用同一条断言。
+TEST_F(ScenarioStepsTest, EvalSkillCondMatchesLevelAndTreatsAbsentAsZero)
+{
+    login();
+    core_->state().handle_message(
+        make_msg(13, {{"T", "5001"}, {"S", "kuihua_xinfa"}, {"L", "130"}}));
+
+    auto runner = make_runner();
+    std::string detail;
+    EXPECT_TRUE(runner.eval_cond("skill kuihua_xinfa == 130", detail));
+    EXPECT_TRUE(runner.eval_cond("skill kuihua_xinfa >= 100", detail));
+    EXPECT_TRUE(runner.eval_cond("skill kuihua_xinfa > 129", detail));
+    EXPECT_FALSE(runner.eval_cond("skill kuihua_xinfa == 100", detail));
+    EXPECT_FALSE(runner.eval_cond("skill kuihua_xinfa <= 129", detail));
+
+    // 未收录的技能按 0 级判，回滚断言与授予断言同一条语法
+    EXPECT_TRUE(runner.eval_cond("skill pixie_jian == 0", detail));
+    EXPECT_FALSE(runner.eval_cond("skill pixie_jian > 0", detail));
+    EXPECT_TRUE(runner.eval_cond("skill pixie_jian != 30", detail));
+
+    EXPECT_FALSE(runner.eval_cond("skill kuihua_xinfa ~~ 1", detail));
+    EXPECT_NE(detail.find("unknown skill operator"), std::string::npos);
+    EXPECT_FALSE(runner.eval_cond("skill 130", detail));
+    EXPECT_NE(detail.find("skill condition syntax"), std::string::npos);
 }
 
 // eff_hp（有效气血上限）与 max_hp 是两回事：升级只抬 max_hp，eff_hp 会滞后，

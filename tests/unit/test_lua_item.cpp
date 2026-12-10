@@ -2,7 +2,7 @@
 //
 // 覆盖目标：
 //   - 各成员的脚本结果回读（do_use/do_look/Can_Use/Can_Equip/
-//     query_autoload/handle_action×2/do_action）
+//     query_autoload/handle_action×2/do_action/hit_ob）
 //   - can_combine_in_box 的脚本分支
 //   - reload_script 的缓存 ref 支
 //   - create(flag) 的缺脚本/空脚本双兜底
@@ -48,6 +48,39 @@ TEST_F(LuaItemTest, HookResultsReadBackAcrossMembers)
     EXPECT_EQ(1, item.handle_action((char*)"act", &me, (char*)"", (char*)""))
         << "handle_action4 回读(369-370)";
     EXPECT_EQ(1, item.do_action(0, &me)) << "do_action 回读(438-439)";
+}
+
+// ---- hit_ob 的伤讯回读 ----
+// 物品/武器的成长提示由脚本返回值承载：回读被丢掉，玩家就看不到该看的战报。
+TEST_F(LuaItemTest, HitObReadsBackScriptMessage)
+{
+    CLuaItem item("fixture_lua_item");
+    item.set_name("测试道具", "li_hit");
+    item.create(0);
+
+    CChar me;
+    me.set_name("攻击者", "li_hit_attacker");
+    CChar victim;
+    victim.set_name("受击者", "li_hit_victim");
+
+    const char* msg = item.hit_ob(&me, &victim, 7);
+    ASSERT_NE(msg, nullptr) << "脚本返回字符串 → 原样回读";
+    EXPECT_STREQ("li_hit_msg", msg);
+}
+
+TEST_F(LuaItemTest, HitObTreatsNonMessageAsNull)
+{
+    CLuaItem item("fixture_lua_item");
+    item.set_name("测试道具", "li_hit_null");
+    item.create(0);
+
+    CChar me;
+    me.set_name("攻击者", "li_hit_attacker2");
+    CChar victim;
+    victim.set_name("受击者", "li_hit_victim2");
+
+    EXPECT_EQ(item.hit_ob(&me, &victim, 0), nullptr) << "空串 = 无消息";
+    EXPECT_EQ(item.hit_ob(&me, &victim, -1), nullptr) << "非串 = 无消息";
 }
 
 // ---- can_use 的可用性判定 ----

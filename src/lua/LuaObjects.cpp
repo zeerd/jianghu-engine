@@ -45,8 +45,7 @@ std::unique_ptr<CCondition> create_condition(string base_name)
 bool is_cpp_item_type(const std::string& item_name)
 {
     return item_name == "coin" || item_name == "box"
-           || item_name == "fight_room" || item_name == "corpse_ob"
-           || item_name.compare(0, 9, "s_weapon_") == 0;
+           || item_name == "fight_room" || item_name == "corpse_ob";
 }
 
 std::unique_ptr<CContainer> create_item(string item_name, string unique_id = "")
@@ -64,11 +63,6 @@ std::unique_ptr<CContainer> create_item(string item_name, string unique_id = "")
             t = std::make_unique<CFightRoom>();
         else if (item_name == "corpse_ob")
             t = std::make_unique<CCorpse>();
-        else {  // s_weapon_*
-            t = std::make_unique<CLuaEquip>("ssword");
-            t->set("base_name", item_name.c_str());
-            t->del("equipped");
-        }
     }
 
     // 该名字是否有 item 脚本：决定 C++ 基类来源，也决定是否允许

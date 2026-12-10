@@ -8,6 +8,8 @@
 #include "LuaItem.h"
 
 #include <lua.hpp>
+
+#include <cstdio>
 #include <vector>
 
 // Item 实例注册表的非模板实现见 LuaReload.cpp
@@ -273,8 +275,17 @@ const char* CLuaItemT<T>::hit_ob(CChar* me, CChar* victim,
         return T::hit_ob(me, victim, damage_bonus);
     }
 
+    // 返回值是给玩家看的伤讯（武器成长提示）；数字/nil 等价于无消息。
+    // lua_pop 会让 lua_tostring 的指针失效，先拷贝再弹栈。
+    if (lua_type(L, -1) == LUA_TSTRING) {
+        static char buf[256];
+        snprintf(buf, sizeof(buf), "%s", lua_tostring(L, -1));
+        lua_pop(L, 2);
+        if (!buf[0]) return NULL;
+        return buf;
+    }
     lua_pop(L, 2);
-    return "";
+    return NULL;
 }
 
 // 调用 Lua 脚本的 query_autoload 函数

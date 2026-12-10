@@ -131,6 +131,8 @@ bool CScenarioRunner::eval_cond(const std::string& cond, std::string& detail,
 
     if (key == "attr") return eval_attr_cond(val, detail);
 
+    if (key == "skill") return eval_skill_cond(val, detail);
+
     // wield <物品> <槽位>：等待某物品真的被装备到指定槽位（如 wield 铁剑
     // 右手）。 只断言「回执文本提到装备」是不够的——回执不说明落在哪个槽位；
     // 物品名子串匹配（同 item/object），槽位按 .info
@@ -195,6 +197,8 @@ bool CScenarioRunner::attr_value(const std::string& name, long long& out) const
         out = a.dex;
     else if (name == "damage")  // RTNINFO J=：apply/damage 临时修正
         out = a.damage;
+    else if (name == "armor")  // RTNINFO L=：apply/armor 临时修正
+        out = a.armor;
     else
         return false;
     return true;
@@ -238,6 +242,38 @@ bool CScenarioRunner::eval_attr_cond(const std::string& val,
     if (op == ">") return have > want;
     if (op == "<") return have < want;
     detail = "unknown attr operator: " + op;
+    return false;
+}
+
+// `skill <技能> <op> <等级>`：技能等级断言。技能表随 RTNSKILL 全量重推
+// 同步进客户端（与 .skills 面板同一份数据），按技能 id（base_name）或显示名
+// 匹配；未收录的技能按 0 级判——「授予到 N 级」与「回退到基线」共用同一条件。
+bool CScenarioRunner::eval_skill_cond(const std::string& val,
+                                      std::string& detail)
+{
+    std::istringstream iss(val);
+    std::string name, op;
+    long long want = 0;
+    if (!(iss >> name >> op >> want)) {
+        detail = "skill condition syntax: skill <name> <op> <value>";
+        return false;
+    }
+
+    long long have = 0;
+    for (const auto& s : core_.state().skills()) {
+        if (s.base_name == name || s.skill_name == name) {
+            have = s.level;
+            break;
+        }
+    }
+
+    if (op == "==") return have == want;
+    if (op == "!=") return have != want;
+    if (op == ">=") return have >= want;
+    if (op == "<=") return have <= want;
+    if (op == ">") return have > want;
+    if (op == "<") return have < want;
+    detail = "unknown skill operator: " + op;
     return false;
 }
 

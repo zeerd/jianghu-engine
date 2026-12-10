@@ -29,6 +29,7 @@
 std::unique_ptr<CSkill> create_skill(string skill_name);
 std::unique_ptr<CCondition> create_condition(string base_name);
 std::unique_ptr<CContainer> create_item(string base_name, string unique_id);
+bool is_cpp_item_type(const std::string& item_name);
 std::unique_ptr<CNpc> create_npc(string base_name);
 std::unique_ptr<CRoom> create_room(string base_name);
 std::unique_ptr<CFB> create_fb(string fb_name);
@@ -73,6 +74,21 @@ TEST_F(SetupObjectsTest, CreateItem_SpecialTypesSkipScriptLookup)
     std::unique_ptr<CContainer> box = create_item("box", "");
     ASSERT_NE(box, nullptr);
     EXPECT_EQ(count_log_hits(box_needle), box_before);
+}
+
+// C++ 特型名单只列引擎自有类型：数据集的脚本名/实例前缀不得进名单。进了名单，
+// 引擎就会替数据集做一半的事——照它构造，却没人做实例存档恢复，跨重启读不回
+// 存档。
+TEST_F(SetupObjectsTest, CppItemTypesAreEngineOwnedOnly)
+{
+    EXPECT_TRUE(is_cpp_item_type("coin"));
+    EXPECT_TRUE(is_cpp_item_type("box"));
+    EXPECT_TRUE(is_cpp_item_type("fight_room"));
+    EXPECT_TRUE(is_cpp_item_type("corpse_ob"));
+
+    EXPECT_FALSE(is_cpp_item_type("ssword"));
+    EXPECT_FALSE(is_cpp_item_type("s_weapon_12345"));
+    EXPECT_FALSE(is_cpp_item_type("treasure_test"));
 }
 
 TEST_F(SetupObjectsTest, CreateItem_FallbackIsOwned)

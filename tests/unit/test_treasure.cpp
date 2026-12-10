@@ -216,6 +216,35 @@ TEST_F(TreasureRouteTest, PlainItemStillRoutesToTItemByBaseName)
 }
 
 // ====================================================================
+// 恢复时序：create_item 必须在返回前把实例存档读进 dbase。load_item 拿到它
+// 之后才跑 create()，恢复晚于 create 会把实例身份覆盖回脚本默认值。
+// ====================================================================
+TEST_F(TreasureRouteTest, CreateItemRestoresSavedataBeforeCreate)
+{
+    // 存档行 = 落盘时的整份 dbase（load() 全量替换 _M），故带存盘路由三件套
+    CMapping saved;
+    saved.set("save_table", "t_treasure");
+    saved.set("save_key", "unique_id");
+    saved.set("can_save", (mapping_value_t)1);
+    saved.set("unique_id", "uuid-restore-1");
+    saved.set("name", "存盘回来的宝刀");
+
+    db.SetQueryResultMatching(
+        "select obj_data from t_treasure",
+        MockDatabase::MakeSingleRow({saved.get_buffer()}));
+
+    std::unique_ptr<CContainer> t
+        = create_item("treasure_test", "uuid-restore-1");
+    ASSERT_NE(t, nullptr);
+
+    EXPECT_STREQ("存盘回来的宝刀", t->querystr("name"))
+        << "存档行在 load_item 调用 create() 之前就读回；晚于它，名字会被脚本"
+           "默认值覆盖";
+    EXPECT_EQ(1, t->query_attr(CMainObject::CAN_SAVE))
+        << "load() 全量替换 _M，行里必须带着存盘路由";
+}
+
+// ====================================================================
 // 箱子析构：声明专属表的箱内物件被 purge
 // ====================================================================
 TEST_F(TreasureRouteTest, BoxDestructPurgesRoutedItem)

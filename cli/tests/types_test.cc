@@ -81,7 +81,11 @@ TEST(WieldPositionName, MapsEverySlotAndUnknownFallback)
     EXPECT_EQ(wield_position_name(12), "铠甲");
     EXPECT_EQ(wield_position_name(13), "腰带");
     EXPECT_EQ(wield_position_name(14), "鞋子");
-    EXPECT_EQ(wield_position_name(15), "戒指");
-    EXPECT_EQ(wield_position_name(16), "未知");
+    EXPECT_EQ(wield_position_name(15), "披风");
+    EXPECT_EQ(wield_position_name(16), "护手");
+    EXPECT_EQ(wield_position_name(17), "双手");
+    EXPECT_EQ(wield_position_name(18), "戒指");
+    EXPECT_EQ(wield_position_name(19), "衣服");
+    EXPECT_EQ(wield_position_name(20), "未知");
     EXPECT_EQ(wield_position_name(-1), "未知");
 }
