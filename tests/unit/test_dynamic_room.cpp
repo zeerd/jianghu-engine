@@ -1,6 +1,6 @@
 // test_dynamic_room.cpp — 动态实例房间机制（前缀→共享脚本 + 构造期 CAN_SAVE）
 //
-// 契约（通用房间机制，corps_base/house 等动态实例共用）：
+// 契约（通用房间机制，house_ 等动态实例共用）：
 //   1) base_name 命中某房间脚本声明的 prefix 字段 → 工厂实例化该脚本
 //      （CLuaRoom），而非 C++ 兜底；脚本 create 生效。
 //   2) 前缀房间的存档恢复时序：load() 早于 create()；can_save 字段使

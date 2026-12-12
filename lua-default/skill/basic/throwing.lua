@@ -93,7 +93,7 @@ return {
                     target
                 )
                 if poi > 0 then
-                    target:apply_condition("feng_poison", sp - dp)
+                    target:apply_condition("snake_poison", sp - dp)
                 end
             else
                 target:kill_ob(me)

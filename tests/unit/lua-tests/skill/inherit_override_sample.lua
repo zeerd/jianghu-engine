@@ -4,9 +4,7 @@
 --       本技能声明可当投掷用，并自带一个「偷袭」，该实现必须压过
 --       基本投掷继承来的「偷袭」。
 return {
-    valid_enable = function(self, usage)
-        return (usage == "throwing") and 1 or 0
-    end,
+    usages = { "throwing" },
 
     create = function(self)
         self:set_name("覆盖投掷")

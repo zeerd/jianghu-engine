@@ -1,13 +1,11 @@
 // test_attack.cpp - CAttack 攻击管线行为基线
 //
-// 一、直驱 resolve_parry / calculate_damage（AttackTestPeer friend 入口），为
-// Attack.cpp 中 4 块 taozhuang 特效建立行为锚点：
-//   1. 明教乾坤：招架成立 -> qiankun/dodge +50
-//   2. 古墓金丝手套：招架失败 + 攻击方持武 -> 夺武器（damage = -1）
-//   3. 姑苏慕容斗转星移：招架失败 -> 还击 + busy（damage = -1）
-//   4. 明教乾坤：伤害结算后 -> qiankun/damage 累积 apply/damage 快照
-// 另覆盖：无套装时 else-if 链落回伤害结算（不被拦截）；
-//        armed 持武分支 / pp>1e6 缩放 / 招架消息回落 / 招架经验 /
+// 一、直驱 resolve_parry / calculate_damage（AttackTestPeer friend 入口），锚定
+// 套装特效分派器与管线的接线（特效内容本身是数据集钩子脚本，引擎只分派）：
+//   1. 招架成立 → 分派 parry_landed 阶段；
+//   2. 招架失败 → 分派 parry_missed 阶段，脚本未接管时落回伤害结算；
+//   3. 伤害结算 → 分派 post_damage 阶段。
+// 另覆盖：armed 持武分支 / pp>1e6 缩放 / 招架消息回落 / 招架经验 /
 //        防御循环 / 双方战斗经验 / hit_ob 消息拼接。
 //
 // 二、直驱 validate_force + apply_ratio_rules，锚定招式倍率的规则窗口：
@@ -24,8 +22,6 @@
 // 随机门控说明（确定性策略）：
 //   - 招架判定 urandom(ap+pp) < pp：ap=0 恒成立（招架成功）；
 //     ap=1e12 仅 rand()==0（1/32768）时意外成功 -> 循环重试
-//   - 套装触发 !g_utils.random(5)：1/5 概率 -> 循环重试，1000 轮失败概率 <
-//   10^-90
 //   - 倍率放大 random(daily)：daily=1 恒为 0（确定性不变）；daily=50 时
 //     200 轮内至少放大一次
 //
@@ -146,6 +142,40 @@ protected:
     static void MapParry(CChar* ch, const char* skill)
     {
         ch->query_skill_map()->set("parry", skill);
+    }
+
+    // 套装分派捕获钩子：按调用序记下阶段名，返回 nil（不接管，管线照常推进）
+    static void InstallPhaseCapture()
+    {
+        EXPECT_EQ(luaL_dostring(CLuaEngine::instance()->get_state(),
+                                "__orig_se = hooks.set_effect;"
+                                "_G.__se_seen = '';"
+                                "hooks.set_effect = function(phase, ...)"
+                                "  _G.__se_seen = _G.__se_seen .. phase .. ';'"
+                                "end"),
+                  LUA_OK);
+    }
+
+    static void ResetPhaseCapture()
+    {
+        luaL_dostring(CLuaEngine::instance()->get_state(), "_G.__se_seen = ''");
+    }
+
+    static std::string CapturedPhases()
+    {
+        lua_State* L = CLuaEngine::instance()->get_state();
+        lua_getglobal(L, "__se_seen");
+        const char* s   = lua_tostring(L, -1);
+        std::string seq = s ? s : "";
+        lua_pop(L, 1);
+        return seq;
+    }
+
+    static void RestorePhaseCapture()
+    {
+        luaL_dostring(CLuaEngine::instance()->get_state(),
+                      "hooks.set_effect = __orig_se;"
+                      "__orig_se = nil; _G.__se_seen = nil");
     }
 
     // 构造一次招架结算上下文；ap 控制成败（0=必成，1e12≈必败）
@@ -441,51 +471,64 @@ TEST_F(RatioRulesTest, RunsAfterForceValidation_SeesEngineAdjustedRatio)
 }
 
 // ====================================================================
-// 招架成立 + 无套装：damage = -2，无任何 qiankun 累积
+// 招架成立：管线分派 parry_landed 阶段（套装特效接入点），damage 定格
 // ====================================================================
-TEST_F(FamilySetTest, ParryLanded_NoSet_LeavesNoTrace)
+TEST_F(FamilySetTest, ParryLanded_DispatchesSetEffectPhase)
 {
-    AttackContext ctx = MakeParryCtx(0.0);
+    InstallPhaseCapture();
+
+    AttackContext ctx = MakeParryCtx(0.0);  // ap=0 → 招架必成
     AttackTestPeer::call_resolve_parry(attack, ctx);
 
     EXPECT_EQ(ctx.damage, kResultParry);
-    EXPECT_EQ(victim.query_temp("qiankun/dodge"), 0);
-    EXPECT_EQ(ctx.result.find("抢攻"), std::string::npos);
+    EXPECT_EQ(CapturedPhases(), "parry_landed;");
+
+    RestorePhaseCapture();
 }
 
 // ====================================================================
-// 招架失败 + 无套装：else-if 链不拦截，落回伤害结算
+// 招架失败：分派 parry_missed 阶段；脚本未接管 → else-if 链不拦截，
+// 落回伤害结算（并分派 post_damage）
 // ====================================================================
-TEST_F(FamilySetTest, ParryMissed_NoSet_FallsThroughToDamage)
+TEST_F(FamilySetTest, ParryMissed_Unhandled_FallsThroughToDamage)
 {
+    InstallPhaseCapture();
+
     bool damaged = false;
     for (int i = 0; i < 100 && !damaged; i++) {
+        ResetPhaseCapture();
         AttackContext ctx = MakeParryCtx(1e12);
         AttackTestPeer::call_resolve_parry(attack, ctx);
         if (ctx.damage > 0) {
             damaged = true;
             EXPECT_NE(ctx.result.find("点的伤害"), std::string::npos)
-                << "无套装时应正常落回 calculate_damage";
+                << "未接管时应正常落回 calculate_damage";
+            EXPECT_EQ(CapturedPhases(), "parry_missed;post_damage;")
+                << "失败支先分派 parry_missed，落回伤害结算再分派 post_damage";
         }
     }
     EXPECT_TRUE(damaged) << "me str=20 下伤害应 > 0（ap=1e12 招架几乎必败）";
-    EXPECT_EQ(me.query_temp("qiankun/dodge"), 0);
+
+    RestorePhaseCapture();
 }
 
 // ====================================================================
-// 伤害结算 + 无套装：不追踪 qiankun/damage、无明教文案
+// 伤害结算：管线分派 post_damage 阶段（套装特效接入点）
 // ====================================================================
-TEST_F(FamilySetTest, CalculateDamage_NoSet_TracksNothing)
+TEST_F(FamilySetTest, CalculateDamage_DispatchesPostDamagePhase)
 {
+    InstallPhaseCapture();
+
     AttackContext ctx;
     ctx.me     = &me;
     ctx.victim = &victim;
     ctx.ap     = 1e12;
     AttackTestPeer::call_calculate_damage(attack, ctx);
 
-    EXPECT_EQ(victim.query_temp("qiankun/damage"), 0);
-    EXPECT_EQ(ctx.result.find("凌厉的光芒"), std::string::npos);
     EXPECT_GT(ctx.damage, 0);
+    EXPECT_EQ(CapturedPhases(), "post_damage;");
+
+    RestorePhaseCapture();
 }
 
 // ====================================================================
@@ -828,8 +871,9 @@ TEST_F(AttackDeepTest, ExplicitBaseSkill_ApScaledByThatSkill)
 
 TEST_F(AttackDeepTest, ExplicitBaseSkill_DamageScaledByThatSkill)
 {
-    // leg 是空手种类但不在 query_unarmed 的取大集合里：力道 bonus 因而为 0，
-    // 伤害只可能来自「基数 = query_skill(攻击位)/4」这条链——正是本条要锚的
+    // leg 是空手种类但申报 str_bonus = false（不计入 str 加成）：力道 bonus
+    // 因而为 0， 伤害只可能来自「基数 =
+    // query_skill(攻击位)/4」这条链——正是本条要锚的
     me.set_skill("leg", 400);
 
     AttackContext ctx;

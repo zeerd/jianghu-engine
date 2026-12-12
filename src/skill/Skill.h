@@ -6,6 +6,8 @@
 #pragma once
 
 #include <memory>
+#include <string>
+#include <vector>
 
 #include "Char.h"
 #include "Combatd.h"
@@ -57,7 +59,15 @@ public:
     int check_cast_force(CChar* me);
     virtual int valid_combine(string combo);
     virtual int practice_skill(CChar* me);
-    virtual int valid_enable(string usage);
+    // 本技能可 enable 到 usage 指定的技能种类：种类清单由脚本以
+    // usages = { "sword", "parry" } 静态声明，成员资格由引擎判定。
+    bool can_enable(const std::string& usage) const;
+    // 脚本表字段申报的种类特性（加载期读入，非 dbase 状态）：
+    // unarmed = 本种类算空手（prepare 反查 / cast 空手支问它）；
+    // str_bonus = 本技能等级计入 str 加成（query_unarmed 取大问它）。
+    // 未申报一律 false。
+    bool is_unarmed() const { return m_unarmed; }
+    bool has_str_bonus() const { return m_str_bonus; }
     virtual const char* query_parry_msg(CContainer* weapon);
     virtual const char* query_dodge_msg(CChar* me);
     virtual const char* type();
@@ -119,4 +129,11 @@ protected:
 
     typedef map<string, std::unique_ptr<Magic_t>, less<string> > CastList_t;
     CastList_t m_magic_list;  // 法术列表
+
+    // 本技能可 enable 的技能种类（脚本 usages 声明，保持声明序）：
+    // 种类即同名基础技能名，法术继承与 query_action / hit_ob 回落以它为族谱
+    std::vector<std::string> m_usages;
+    // 脚本表字段申报的种类特性，见 is_unarmed / has_str_bonus
+    bool m_unarmed   = false;
+    bool m_str_bonus = false;
 };

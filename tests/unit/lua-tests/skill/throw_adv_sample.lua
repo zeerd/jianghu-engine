@@ -4,9 +4,7 @@
 --       本技能声明可当投掷用，自带一个「飞星连珠」，同时继承基本投掷的
 --       「偷袭」。
 return {
-    valid_enable = function(self, usage)
-        return (usage == "throwing") and 1 or 0
-    end,
+    usages = { "throwing" },
 
     create = function(self)
         self:set_name("样本高级投掷")

@@ -4,9 +4,7 @@
 --       本技能声明可当内功用，自带一个「自疗术」，同时继承基本内功的
 --       「复元术」。
 return {
-    valid_enable = function(self, usage)
-        return (usage == "force") and 1 or 0
-    end,
+    usages = { "force" },
 
     create = function(self)
         self:set_name("样本高级内功")

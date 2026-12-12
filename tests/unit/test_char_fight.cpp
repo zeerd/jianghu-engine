@@ -58,6 +58,28 @@ TEST_F(CharFightTest, QueryUnarmed_MaxOfSkills)
     EXPECT_EQ(ch->query_unarmed(), 30);
 }
 
+// 计入与否由技能脚本的 str_bonus 声明判定，引擎不持有种类清单：
+// 清单外但已声明的技能照样计入
+TEST_F(CharFightTest, QueryUnarmed_StrBonusDeclaredOutsideLegacyList)
+{
+    ch->set_skill("str_bonus_sample", 500);
+    EXPECT_EQ(ch->query_unarmed(), 500);
+}
+
+// 未声明的技能等级不计入
+TEST_F(CharFightTest, QueryUnarmed_NoStrBonusDeclarationIgnored)
+{
+    ch->set_skill("blade", 500);
+    EXPECT_EQ(ch->query_unarmed(), 0);
+}
+
+// 腿法属空手种类但显式不计加成：例外由脚本声明，不靠清单缺项表达
+TEST_F(CharFightTest, QueryUnarmed_LegStrBonusFalseIgnored)
+{
+    ch->set_skill("leg", 500);
+    EXPECT_EQ(ch->query_unarmed(), 0);
+}
+
 // ---------------- query_action ----------------
 TEST_F(CharFightTest, QueryAction_Human)
 {

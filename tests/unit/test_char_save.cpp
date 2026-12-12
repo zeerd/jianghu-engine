@@ -6,6 +6,7 @@
 #include <string>
 #include "Char.h"
 #include "User.h"
+#include "Item.h"  // auto_load 只登记随身物：角色要从登记项里排除
 #include "Mapping.h"
 #include "test_char_common.h"
 #include "test_lua_env.h"
@@ -116,6 +117,55 @@ TEST_F(CharSaveTest, GetSaveData_Populates)
     delete u;
 }
 
+TEST_F(CharSaveTest, GetSaveData_SkipsCharacters)
+{
+    CUser* u = MakeUser("s8b");
+
+    // 角色能进别人背包只是暂存：记进 auto_load 会在对方下次上线时被当作物品
+    // 装载回来，故登记项只收随身物。
+    CChar* passenger = new CChar();
+    passenger->set_name("乘客", "s8b_passenger");
+    passenger->set("base_name", "s8b_passenger");
+    passenger->move(u);
+
+    CItem* gear = new CItem();
+    gear->set_name("佩剑", "s8b_sword");
+    gear->set("base_name", "s8b_sword");
+    gear->move(u);
+
+    // 前置：两者确在随身物里，否则下面的登记断言是空转
+    int carried = 0;
+    for (auto* o : *u->get_item_list()) {
+        (void)o;
+        ++carried;
+    }
+    ASSERT_EQ(2, carried) << "角色与随身物都在身上";
+
+    CMapping save;
+    EXPECT_EQ(u->get_save_data(&save), 1);
+
+    CMapping* auto_load = save.querymap("auto_load");
+    ASSERT_NE(auto_load, nullptr);
+
+    CVector keys;
+    auto_load->keys(keys);
+    bool has_passenger = false;
+    bool has_sword     = false;
+    for (int i = 0; i < keys.count(); i++) {
+        const char* k = keys[i];
+        if (strstr(k, "s8b_passenger")) has_passenger = true;
+        if (strstr(k, "s8b_sword")) has_sword = true;
+    }
+    EXPECT_FALSE(has_passenger) << "角色不进 auto_load";
+    EXPECT_TRUE(has_sword) << "随身物照常登记";
+
+    passenger->move(nullptr);
+    gear->move(nullptr);
+    delete passenger;
+    delete gear;
+    delete u;
+}
+
 TEST_F(CharSaveTest, RestoreData_RoundTrip)
 {
     CUser* src = MakeUser("s9");
@@ -125,7 +175,7 @@ TEST_F(CharSaveTest, RestoreData_RoundTrip)
 
     // auto_load 分支：键无逗号 -> load_item(全键) -> set_amount -> move 回身上
     CMapping auto_load;
-    auto_load.set("sword_1", (mapping_value_t)3);
+    auto_load.set("fixture_saved_item", (mapping_value_t)3);
     save.set("auto_load", auto_load);
 
     CMockItemMgr mgr;

@@ -1,6 +1,6 @@
 -- key.lua  铜钥匙
--- 示例物品：展示「开锁的钥匙」——CBox::handle_action 的钥匙支按
--- base_name=="key" 认钥匙（Box.cpp 的硬判，故本文件必须名为 key.lua）、
+-- 教材示例物品：展示「开锁的钥匙」——CBox::handle_action 的钥匙支按脚本声明的
+-- type == "key" 认钥匙（type 词表由引擎定义、脚本填写，文件名不参与判定）、
 -- 按 password 相等认配对，所以钥匙的 password 必须与所开那把锁一致：
 -- 本钥匙开的是山脚 sample_mountain_foot.lua 的锁着的箱子
 -- （password 同为 123456）。教材世界里每把锁配一把钥匙即此意——
@@ -10,6 +10,8 @@
 -- 演示「物品经 use 对容器施加状态」的走法。
 
 return {
+    type = "key",
+
     create = function(self, nFlag)
         self:set_name("铜钥匙", "yao shi")
         self:set_weight(50)

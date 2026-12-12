@@ -8,7 +8,9 @@
 
 //   2) IClientObject::download —— 向观看者下行 DOWNOBJECT 封包；
 
-//   3) get_info —— 房间信息串拼装：基础字段 + locked 状态位 + 标题位。
+//   3) get_info —— 房间信息串拼装：基础字段 + locked 状态位 + 标题位；
+//
+//   4) Room.cpp::handle_action —— 房间自身不处理的命令转给室内物件截获。
 
 //
 
@@ -16,6 +18,7 @@
 
 #include "pch.h"
 
+#include <cstring>
 #include <string>
 
 #include "Global.h"
@@ -186,4 +189,85 @@ TEST_F(RoomInterfaceTest, QueryShortPrefersShortDesc)
     r->set("short", "一间暗室");
     EXPECT_STREQ("一间暗室", r->query_short()) << "有 short → 短描述(62-63)";
     r->del("short");
+}
+
+// ---------------- Room.cpp: handle_action →室内物件转发 ----------------
+// 房间是玩家命令的第一站：房间自身不处理的命令必须继续问房间里的每个物件，
+// 否则 NPC/物品的四参钩子（脚本 handle_action4）在命令链上无路可达。
+// 任一物件返回非 0 即吞掉命令；发令者本人不参与——他的随身物由命令分发器的
+// 目标截获（三参）负责。
+
+namespace {
+
+// 室内物件的截获替身：被房间问到四参命令时记账，并按 intercept 吞掉命令
+class InterceptingProp : public CChar {
+public:
+    int handle_action(char* comm, CChar*, char*, char*) override
+    {
+        ++asked;
+        std::strncpy(last_comm, comm ? comm : "", sizeof(last_comm) - 1);
+        last_comm[sizeof(last_comm) - 1] = '\0';
+        return intercept;
+    }
+
+    int asked          = 0;
+    int intercept      = 1;
+    char last_comm[32] = {0};
+};
+
+// 发令者替身：被房间问到四参命令即记账
+class RecordingSender : public CChar {
+public:
+    int handle_action(char*, CChar*, char*, char*) override
+    {
+        ++asked;
+        return 0;
+    }
+
+    int asked = 0;
+};
+
+}  // namespace
+
+TEST_F(RoomInterfaceTest, HandleActionForwardsToRoomContents)
+{
+    InterceptingProp prop;
+    prop.set_name("拦路石", "iface_prop");
+    prop.move(room->get());
+
+    CChar me;
+    me.set_name("路人", "iface_cmd_sender");
+
+    char comm[] = "go";
+    char arg[]  = "泰山岱宗坊";
+    char tar[]  = "";
+    EXPECT_EQ(1, room->get()->handle_action(comm, &me, arg, tar))
+        << "室内物件截获即吞掉命令";
+    EXPECT_EQ(1, prop.asked) << "房间必须把命令转给室内物件";
+    EXPECT_STREQ("go", prop.last_comm) << "命令原样转达";
+
+    prop.move(nullptr);
+}
+
+TEST_F(RoomInterfaceTest, HandleActionSkipsCommandSender)
+{
+    InterceptingProp prop;
+    prop.set_name("旁观物", "iface_onlooker");
+    prop.intercept = 0;
+    prop.move(room->get());
+
+    RecordingSender sender;
+    sender.set_name("发令者", "iface_sender");
+    sender.move(room->get());
+
+    char comm[] = "go";
+    char arg[]  = "";
+    char tar[]  = "";
+    EXPECT_EQ(0, room->get()->handle_action(comm, &sender, arg, tar))
+        << "无人截获时命令继续走";
+    EXPECT_EQ(1, prop.asked) << "室内其余物件照常被问";
+    EXPECT_EQ(0, sender.asked) << "发令者本人不参与转发";
+
+    sender.move(nullptr);
+    prop.move(nullptr);
 }

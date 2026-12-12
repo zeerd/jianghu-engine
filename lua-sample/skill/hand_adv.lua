@@ -24,9 +24,7 @@ return {
         return { action = actions[1].action }
     end,
 
-    valid_enable = function(self, usage)
-        return (usage == "hand" or usage == "parry") and 1 or 0
-    end,
+    usages = { "hand", "parry" },
 
     valid_learn = function(self, me)
         local basic = me:query_skill("hand", 1)

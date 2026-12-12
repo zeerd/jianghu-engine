@@ -342,6 +342,25 @@ int CRoom::handle_action(char* comm, CChar* me, char* arg, char* tar)
         return 1;
     }
 
+    return forward_action_to_contents(comm, me, arg, tar);
+}
+
+// 环境把命令转给室内物件：NPC/物品的四参钩子（脚本 handle_action4）挂在
+// 这条转发链上。走快照迭代——截获期间物件可能被脚本移走，快照内已离场的
+// 对象跳过。
+int CRoom::forward_action_to_contents(char* comm, CChar* me, char* arg,
+                                      char* tar)
+{
+    DTItemList search;
+    copy_list(&search, &m_item_list);
+
+    for (auto obj : search) {
+        if (obj == me) continue;
+        if (obj->environment() != this) continue;
+        IActionHandler* handler = dynamic_cast<IActionHandler*>(obj);
+        if (handler && handler->handle_action(comm, me, arg, tar)) return 1;
+    }
+
     return 0;
 }
 

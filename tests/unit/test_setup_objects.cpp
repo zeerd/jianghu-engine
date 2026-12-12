@@ -86,7 +86,7 @@ TEST_F(SetupObjectsTest, CppItemTypesAreEngineOwnedOnly)
     EXPECT_TRUE(is_cpp_item_type("fight_room"));
     EXPECT_TRUE(is_cpp_item_type("corpse_ob"));
 
-    EXPECT_FALSE(is_cpp_item_type("ssword"));
+    EXPECT_FALSE(is_cpp_item_type("fixture_not_cpp_item"));
     EXPECT_FALSE(is_cpp_item_type("s_weapon_12345"));
     EXPECT_FALSE(is_cpp_item_type("treasure_test"));
 }

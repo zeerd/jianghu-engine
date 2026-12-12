@@ -107,7 +107,8 @@ public:
     RootScriptStatus load_root_script(const char* rel_path);
 
     // 获取脚本的 type 字段（用于 Item/Room 选择基类）
-    // def 为默认值；具体取值由数据集脚本定义，C++ 不枚举其名称。
+    // def 为默认值；type/base 取值词表由引擎定义（如 "equip"/"food"），
+    // 脚本按词表填写，C++ 按词表比对选择基类。
     const char* get_script_type(const char* name, LuaScriptType type,
                                 const char* def = "item");
 

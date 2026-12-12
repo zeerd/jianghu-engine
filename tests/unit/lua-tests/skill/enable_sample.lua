@@ -7,7 +7,5 @@ return {
         self:set("type", "martial")
     end,
 
-    valid_enable = function(self, usage)
-        return (usage == "force" or usage == "unarmed") and 1 or 0
-    end,
+    usages = { "force", "unarmed" },
 }

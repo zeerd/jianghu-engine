@@ -957,20 +957,21 @@ TEST_F(CmdStandardCombatTest, Kill_Success_StartsBattle)
     delete victim;
 }
 
-TEST_F(CmdStandardCombatTest, Kill_CityGuardExempt_RuleVetoes)
+TEST_F(CmdStandardCombatTest, Kill_InvokesPreKillHook)
 {
     ensure_lua_env();
     lua_State* L = CLuaEngine::instance()->get_state();
-    EXPECT_EQ(luaL_dostring(
-                  L,
-                  "__orig_cr = hooks.combat_rule;"
-                  "hooks.combat_rule = function(phase,a,t,d)"
-                  "  if phase == 'guard_response' then return {yes=true} end"
-                  "  if __orig_cr then return __orig_cr(phase,a,t,d) end"
-                  ";end"),
-              LUA_OK);
+    EXPECT_EQ(
+        luaL_dostring(L,
+                      "__orig_cr = hooks.combat_rule;"
+                      "__pre_kill_hits = 0;"
+                      "hooks.combat_rule = function(phase,a,t,d)"
+                      "  if phase == 'pre_kill' then __pre_kill_hits = "
+                      "__pre_kill_hits + 1 end"
+                      "  if __orig_cr then return __orig_cr(phase,a,t,d) end"
+                      ";end"),
+        LUA_OK);
     g_current_time = 1000000;
-    room->set("city", 1);
 
     CUser* killer = MakeGateUser("闹市侠", "k_city1", 80);
     killer->move(room);
@@ -979,15 +980,18 @@ TEST_F(CmdStandardCombatTest, Kill_CityGuardExempt_RuleVetoes)
     CUser* victim = MakeGateUser("闹市客", "k_city_v", 80);
     victim->move(room);
     victim->delete_temp("client/loading");
-    victim->set("corps/id", "k_city_corps");
-    victim->set("corps/rank", "帮众");
 
     EXPECT_EQ(1, CallKill(killer, victim->object_id(), (char*)""))
-        << "守卫豁免规则命中则不开哨（43/45 分支）";
+        << "出手成功即 kill 成功";
 
-    EXPECT_EQ(
-        luaL_dostring(L, "hooks.combat_rule = __orig_cr; __orig_cr = nil"),
-        LUA_OK);
+    lua_getglobal(L, "__pre_kill_hits");
+    EXPECT_EQ(1, lua_tointeger(L, -1)) << "kill 成功后调用一次 pre_kill";
+    lua_pop(L, 1);
+
+    EXPECT_EQ(luaL_dostring(L,
+                            "hooks.combat_rule = __orig_cr; __orig_cr = nil; "
+                            "__pre_kill_hits = nil"),
+              LUA_OK);
 
     killer->move(nullptr);
     delete killer;
@@ -1045,6 +1049,22 @@ TEST_F(CmdStandardCombatTest, Cast_WrongWeaponType_Rejected)
     EXPECT_EQ(0, CallCast(me, 0, arg));
     EXPECT_NE(std::string::npos,
               std::string(g_notify_fail_msg).find("使用的武器不对"));
+}
+
+// 空手与否由种类脚本的 unarmed 声明判定，引擎不持有空手种类清单：
+// 清单外但已声明的种类同样走空手支（握剑 → 你必须空手，而非武器不符）
+TEST_F(CmdStandardCombatTest, Cast_KindDeclaresUnarmedOutsideLegacyList)
+{
+    me->set_skill("unarmed_decl_sample", 30);
+    me->query_skill_map()->set("unarmed_decl_sample", "test_a");
+    WieldSword(me, "sword");
+
+    g_notify_fail_msg[0] = '\0';
+    char arg[64];  // analyse_string 会原地切分，不能传字面量
+    snprintf(arg, sizeof(arg), "unarmed_decl_sample strike");
+    EXPECT_EQ(0, CallCast(me, 0, arg));
+    EXPECT_NE(std::string::npos,
+              std::string(g_notify_fail_msg).find("你必须空手"));
 }
 
 // =====================================================================

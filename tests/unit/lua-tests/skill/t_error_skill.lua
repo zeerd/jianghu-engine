@@ -24,9 +24,8 @@ return {
         error("valid_learn boom")
     end,
 
-    valid_enable = function(self, usage)
-        error("valid_enable boom")
-    end,
+    -- usages 必须是字符串数组：这里故意写成字符串，走引擎的类型校验
+    usages = "boom",
 
     practice_skill = function(self, me)
         error("practice_skill boom")

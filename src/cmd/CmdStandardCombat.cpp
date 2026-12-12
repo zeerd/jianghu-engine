@@ -38,15 +38,9 @@ int CCmdStandard::kill(CChar* me, int32_t target, char* arg)  // 记仇的
         me->set_killer(who);
         who->set_killer(me);
 
-        if (env->query("city") && is_user(who)) {
-            // 守卫反应：任一数据集规则命中则豁免召唤（如受害者已在名单中）
-            if (!combat_rule_yes("guard_response", me, who)) {
-                CNpc* guard_npc = load_npc("pub_guard");
-                guard_npc->move(env);
-                guard_npc->set("combat_exp", int(me->attr("combat_exp") * 1.5));
-                guard_npc->set("guard", atoi(who->id(1)));
-            }
-        }
+        // 击杀生效前的世界规则（城内 PK 守卫反应、案发处置等）由数据集在
+        // pre_kill 该时机实现；此时机的返回值不参与决策。
+        combat_rule_yes("pre_kill", me, who);
         if (is_user(me) && is_user(who)) static_cast<CUser*>(me)->ready_pk();
         return 1;
     }
@@ -94,18 +88,12 @@ int CCmdStandard::cast(CChar* me, int32_t target, char* arg)
 
         if (DIFFERSTR(arg, "force"))  // 非内功，则要判断武器
         {
-            char valid_types[7][10] = {"unarmed", "finger", "hand", "cuff",
-                                       "claw",    "strike", "leg"};
-            int can_use             = 0;
-            for (int i = 0; i < 7; i++) {
-                if (strcmp(arg, valid_types[i]) == 0) {
-                    // 检查武器
-                    if (!weapon
-                        || DIFFERSTR(weapon->querystr("skill_type"),
-                                     valid_types[i]))
-                        can_use = 1;
-                }
-            }
+            // 是否空手种类由种类脚本的 unarmed 声明判定，引擎不持有种类清单
+            int can_use     = 0;
+            CSkill* kind_sk = load_skill(arg);
+            if (kind_sk && kind_sk->is_unarmed()
+                && (!weapon || DIFFERSTR(weapon->querystr("skill_type"), arg)))
+                can_use = 1;
 
             if (can_use && weapon) return notify_fail("你必须空手！");
 

@@ -165,12 +165,21 @@ void CChar::is_defeated(CChar* winner, CChar* failer)
     }
 }
 
+// str 加成基数：取本角色已学技能中申报 str_bonus 者的最高等级，供
+// attr("str")、攻击结算与 max_encumbrance 取用。计入与否由技能脚本的
+// str_bonus 申报判定，引擎不持有种类清单。
 int CChar::query_unarmed()
 {
-    int improve = query_skill("unarmed", 1);
+    int improve = 0;
 
-    for (const char* skill : {"strike", "finger", "cuff", "hand", "claw"}) {
-        int level = query_skill(skill, 1);
+    CVector v;
+    skills.keys(v);
+    for (int i = 0; i < v.count(); i++) {
+        const char* skl = v[i];
+        CSkill* sk      = load_skill(skl);
+        if (!sk || !sk->has_str_bonus()) continue;
+
+        int level = query_skill(skl, 1);
         if (level >= improve) improve = level;
     }
 

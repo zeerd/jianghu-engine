@@ -238,6 +238,24 @@ void CChar::send_state(bool broadcast)
     send_command(msg.c_str(), SEND_WAIT_IMMEDIATE);
 }
 
+// 是否中毒：唯一判据是状态脚本申报的 poison 字段——「是否中毒」是状态的
+// 属性，不从状态名反推。damage_ 前缀键是条件的伤害记账项，与状态本体成对
+// 记账，不是状态。
+bool CChar::is_poisoned()
+{
+    CMapping* conditions = querymap("condition");
+    if (!conditions) return false;
+
+    CVector v;
+    conditions->keys(v);
+    for (int i = 0; i < v.count(); i++) {
+        if (!strncmp(v[i], "damage_", 7)) continue;
+        CCondition* condi = load_condition(v[i]);
+        if (condi && condi->query("poison")) return true;
+    }
+    return false;
+}
+
 void CChar::get_state_msg(std::string& msg)
 {
     char tmp[64];
@@ -274,20 +292,8 @@ void CChar::get_state_msg(std::string& msg)
     if (query_temp("net_dead"))  // 掉线了
         msg += "net=1&";
 
-    // 检查是否中毒
-    CMapping* conditions = querymap("condition");
-
-    if (conditions) {
-        CVector v;
-
-        conditions->keys(v);
-        for (int i = 0; i < v.count(); i++) {
-            if (strstr(v[i], "poison")) {
-                msg += "poi=1&";
-                break;
-            }
-        }
-    }
+    // 检查是否中毒（判定收在 is_poisoned：按状态脚本的 poison 申报字段）
+    if (is_poisoned()) msg += "poi=1&";
 
     // 检查是否发呆，战斗中不发呆。
     if (query_attr(IS_USER) && static_cast<CUser*>(this)->query_idle() > 180

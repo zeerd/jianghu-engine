@@ -16,10 +16,12 @@
 #include "CmdHandle.h"
 #include "Container.h"
 #include "IDatabase.h"
+#include "Item.h"  // into 的非活物目标
 #include "Sql.h"
 #include "lua/LuaEngine.h"
 #include "lua/LuaHook.h"
 #include "test_lua_env.h"
+#include "test_state_recorder.h"  // 被进入者收到的点名告知
 #include "mock/mock_database.h"
 
 extern char g_notify_fail_msg[512];
@@ -234,6 +236,150 @@ TEST_F(CmdLuaCommandTest, CommandDispatchEnablesCalloutOnPlainObject)
     lua_getfield(L, -1, "p2");
     EXPECT_EQ(lua_tointeger(L, -1), 22);
     lua_pop(L, 2);
+}
+
+// ====================================================================
+// 生产命令：lua-default/command/into.lua —— 免注册、按名懒加载
+// ====================================================================
+namespace {
+
+// 房间内的进入目标（默认普通玩家，巫阶低于操作者）
+CChar* MakeIntoTarget(CContainer* room, const char* name, const char* id,
+                      long grant)
+{
+    auto* target = new CChar();
+    target->set_name(name, id);
+    target->set("grant", grant);
+    target->move(room);
+    return target;
+}
+
+void FreeIntoTarget(CChar* target)
+{
+    target->move(nullptr);
+    delete target;
+}
+
+}  // namespace
+
+TEST_F(CmdLuaCommandTest, Into_GrantTooLowRejected)
+{
+    CmdLuaHarness harness;
+    EXPECT_EQ(harness.Dispatch("into", &me, 0, ""), 0);
+    EXPECT_NE(std::string(g_notify_fail_msg).find("权限"), std::string::npos);
+    EXPECT_EQ(&room, me.environment());
+}
+
+TEST_F(CmdLuaCommandTest, Into_TargetNotInRoomRejected)
+{
+    me.set("grant", (long)70);
+
+    CmdLuaHarness harness;
+    EXPECT_EQ(harness.Dispatch("into", &me, 0, ""), 0);
+    EXPECT_NE(std::string(g_notify_fail_msg).find("你要进入谁"),
+              std::string::npos);
+    EXPECT_EQ(&room, me.environment()) << "拒绝后原地不动";
+}
+
+TEST_F(CmdLuaCommandTest, Into_SelfRejected)
+{
+    me.set("grant", (long)70);
+
+    CmdLuaHarness harness;
+    EXPECT_EQ(harness.Dispatch("into", &me, me.object_id(), ""), 0);
+    EXPECT_NE(std::string(g_notify_fail_msg).find("进不去"), std::string::npos);
+    EXPECT_EQ(&room, me.environment());
+}
+
+TEST_F(CmdLuaCommandTest, Into_LivingTargetHigherGrantRejected)
+{
+    me.set("grant", (long)70);
+    CChar* senior = MakeIntoTarget(&room, "资深巫师", "senior_wiz", 300);
+
+    CmdLuaHarness harness;
+    EXPECT_EQ(harness.Dispatch("into", &me, senior->object_id(), ""), 0);
+    EXPECT_NE(std::string(g_notify_fail_msg).find("巫师等级"),
+              std::string::npos);
+    EXPECT_EQ(&room, me.environment());
+
+    FreeIntoTarget(senior);
+}
+
+TEST_F(CmdLuaCommandTest, Into_NonLivingTargetSkipsRankGate)
+{
+    me.set("grant", (long)70);
+    auto* chest = new CItem();
+    chest->set_name("木箱", "into_chest");
+    chest->set("grant", (long)300);  // 阶位再高也不是活物，不设巫阶闸
+    chest->move(&room);
+
+    CmdLuaHarness harness;
+    EXPECT_EQ(harness.Dispatch("into", &me, chest->object_id(), ""), 1);
+    EXPECT_EQ(chest, me.environment());
+
+    me.move(&room);
+    chest->move(nullptr);
+    delete chest;
+}
+
+TEST_F(CmdLuaCommandTest, Into_UserTargetMovesInNotifiesAndRestoresFlag)
+{
+    me.set("grant", (long)70);
+    auto* porter = new StateRecordingUser();
+    porter->set_name("路人", "into_porter");
+    porter->set("grant", (long)30);
+    porter->set_max_encumbrance(1000000);
+    porter->move(&room);
+    porter->delete_temp("client/loading");  // 未落地的玩家对 present() 不可见
+    porter->clear();
+
+    CmdLuaHarness harness;
+    EXPECT_EQ(harness.Dispatch("into", &me, porter->object_id(), ""), 1);
+    EXPECT_EQ(porter, me.environment()) << "进入目标背包";
+    EXPECT_EQ(0, porter->query("infinity")) << "负重闸标志进出各还原一次";
+    EXPECT_TRUE(porter->has("钻进"))
+        << "被进入者的房间视图不显示自己背包里的活人";
+
+    // 容器内容物即落入目标解析范围
+    auto* loot = new CItem();
+    loot->set_name("赃物", "into_loot");
+    loot->move(porter);
+    EXPECT_EQ(loot, get_room_object(&me, loot->object_id()))
+        << "容器内物件可被选中";
+
+    me.move(&room);
+    loot->move(nullptr);
+    delete loot;
+    porter->move(nullptr);
+    delete porter;
+}
+
+TEST_F(CmdLuaCommandTest, Into_HeavyWizardIgnoresTargetLoadGate)
+{
+    me.set("grant", (long)70);
+    CChar* carrier = MakeIntoTarget(&room, "纤弱之人", "into_carrier", 30);
+    me.set_weight(40000);  // 目标容量 0：不放开货物负重闸即拒
+
+    CmdLuaHarness harness;
+    EXPECT_EQ(harness.Dispatch("into", &me, carrier->object_id(), ""), 1);
+    EXPECT_EQ(carrier, me.environment()) << "进入是视角切换，不走货物负重闸";
+
+    me.move(&room);
+    FreeIntoTarget(carrier);
+}
+
+TEST_F(CmdLuaCommandTest, Into_KeepsPreexistingInfinityFlag)
+{
+    me.set("grant", (long)70);
+    CChar* carrier = MakeIntoTarget(&room, "免载之人", "into_inf", 30);
+    carrier->set("infinity", 1);
+
+    CmdLuaHarness harness;
+    EXPECT_EQ(harness.Dispatch("into", &me, carrier->object_id(), ""), 1);
+    EXPECT_EQ(1, carrier->query("infinity")) << "既有的免载标志不被抹掉";
+
+    me.move(&room);
+    FreeIntoTarget(carrier);
 }
 
 // ====================================================================

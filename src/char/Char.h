@@ -129,6 +129,10 @@ public:
 
     mapping_value_t query_condition(const char* cnd);
 
+    // 是否中毒：唯一判据是状态脚本申报的 poison 字段（属性归状态自身，
+    // 不从状态名反推）。send_state 的 poi 标志等消费方一律问它。
+    bool is_poisoned();
+
     int is_fighting(CContainer* enemy = NULL);
     int is_busy();
 

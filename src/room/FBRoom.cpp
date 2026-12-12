@@ -93,10 +93,11 @@ void CFBRoom::setup()
     }
 }
 
-// 副本房间拒绝一切指令动作（含 CRoom 的 "back" 返回总部——防越狱）
+// 副本房间不做 CRoom 的 "back" 返回总部（防越狱）；其余与 CRoom 一致：
+// 房间自身不处理的命令转给室内物件截获
 int CFBRoom::handle_action(char* comm, CChar* me, char* arg, char* tar)
 {
-    return 0;
+    return forward_action_to_contents(comm, me, arg, tar);
 }
 
 void CFBRoom::destructed()

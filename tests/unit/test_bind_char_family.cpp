@@ -21,11 +21,11 @@ protected:
 TEST_F(BindCharFamilyTest, CreateFamilyAndQuery)
 {
     lua_bind_push_object(L, &master);
-    lua_pushstring(L, "emei");
+    lua_pushstring(L, "fixture_family");
     lua_pushinteger(L, 1);
     lua_pushstring(L, "弟子");
     CallVoid(l_create_family, 4);
-    EXPECT_STREQ("emei", master.querystr("family/family_name"));
+    EXPECT_STREQ("fixture_family", master.querystr("family/family_name"));
 }
 
 TEST_F(BindCharFamilyTest, SetLeader)
@@ -38,7 +38,7 @@ TEST_F(BindCharFamilyTest, SetLeader)
 
 TEST_F(BindCharFamilyTest, AssignApprentice)
 {
-    master.create_family("emei", 1, "弟子");
+    master.create_family("fixture_family", 1, "弟子");
     lua_bind_push_object(L, &master);
     lua_pushstring(L, "assign");
     lua_pushstring(L, "弟子");
@@ -69,7 +69,7 @@ TEST_F(BindCharFamilyTest, IsApprenticeOf)
 
 TEST_F(BindCharFamilyTest, RecruitApprentice)
 {
-    master.create_family("emei", 1, "弟子");
+    master.create_family("fixture_family", 1, "弟子");
     lua_bind_push_object(L, &master);
     lua_pushstring(L, "recruit");
     lua_bind_push_object(L, &appr);
@@ -77,7 +77,7 @@ TEST_F(BindCharFamilyTest, RecruitApprentice)
     // 契约：收徒建立师徒链（is_apprentice_of 全链成立）
     EXPECT_EQ(1, appr.is_apprentice_of(&master));
     EXPECT_STREQ("m1", appr.querystr("family/master_id"));
-    EXPECT_STREQ("emei", appr.querystr("family/family_name"));
+    EXPECT_STREQ("fixture_family", appr.querystr("family/family_name"));
 }
 
 TEST_F(BindCharFamilyTest, RecognizeApprentice)

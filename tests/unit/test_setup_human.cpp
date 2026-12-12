@@ -3,9 +3,9 @@
 // 契约：setup_human 在拆分前后行为不变，且每个功能集遵守自己的规则：
 //   1) 未定义的先天属性按区间随机缺省，已定义的不被覆盖；
 //   2) 最大气血按年龄阶梯公式计算，并受 is_user/undefinedp 门控；
-//   3) 内功气血加成受 taoism>50、qi_age>0、全真教覆盖（xiantian_gong>0 且
-//      family=全真教 双条件）与 high_force_max_effect（取最大/求和，config.ini
-//      [server]）控制；
+//   3) 内功气血加成不在 C++ 内置：setup_human 只算基础气血，加成由
+//      hooks.setup_human 脚本侧追加（契约见
+//      data/hooks.lua），钩子缺席即无加成；
 //   4) NPC 的 max_mp/mp/unit/attitude 只在未定义时补缺省；
 //   5) 玩家的掌门称号与等级缺省；头像矩阵由 hooks.setup_human 负责，
 //      期望头像取自 Lua 规范常量（data/constants.lua）；
@@ -214,50 +214,24 @@ TEST_F(SetupHumanTest, MaxHp_TempSyncedToDbase)
 }
 
 // ---------------------------------------------------------------------------
-// 3) 内功气血加成
+// 3) 内功气血加成：由 hooks.setup_human 提供，C++ 无内置
 // ---------------------------------------------------------------------------
-TEST_F(SetupHumanTest, ForceBonus_TaoismGateClosed_NoBonus)
+TEST_F(SetupHumanTest, ForceBonus_HookAbsent_NoBonus)
 {
-    struct Case {
-        int taoism;
-        const char* label;
-    };
-    const Case cases[] = {
-        {50, "taoism=50 不过 >50 门"},
-        {51, "taoism=51 但 qi_age=25-30<0"},
-    };
+    // 钩子缺席时不追加任何内功加成：技能再高也只算基础气血
+    lua_State* L = CLuaEngine::instance()->get_state();
+    ASSERT_EQ(luaL_dostring(L,
+                            "__orig_fb = hooks.setup_human "
+                            "hooks.setup_human = nil"),
+              LUA_OK);
 
-    for (const auto& c : cases) {
-        CChar* me = MakeNpc(30);
-        me->set_skill("taoism", c.taoism);
-        me->set_skill("taiji_shengong", 60);
-        setup_human(me);
-
-        EXPECT_EQ(me->query("max_hp"), 1220) << c.label;
-        delete me;
-    }
-}
-
-TEST_F(SetupHumanTest, ForceBonus_TaoismGateOpen_NoSkills_NoBonus)
-{
-    // taoism 只是门、本身不直接加分：三项技能全 0 时加成仍为 0
     CChar* me = MakeNpc(30);
-    me->set("family/family_name", "全真教");
-    me->set_skill("taoism", 100);
+    me->set_skill("fixture_skill_a", 100);
+    me->set_skill("fixture_skill_b", 60);
     setup_human(me);
 
-    EXPECT_EQ(me->query("max_hp"), 1220);
-    delete me;
-}
-
-TEST_F(SetupHumanTest, ForceBonus_XiantianBlockedWithoutTaoismGate)
-{
-    // xiantian_gong 单修、taoism 未过门 → 零加成（加成必须整体过 taoism 门）
-    CChar* me = MakeNpc(30);
-    me->set_skill("xiantian_gong", 90);
-    setup_human(me);
-
-    EXPECT_EQ(me->query("max_hp"), 1220);
+    luaL_dostring(L, "hooks.setup_human = __orig_fb __orig_fb = nil");
+    EXPECT_EQ(me->query("max_hp"), 1220) << "缺席时无加成（仅基础 1220）";
     delete me;
 }
 
@@ -302,7 +276,7 @@ TEST_F(SetupHumanTest, NpcSetup_UnitAttitudeDefined_NotOverwritten)
 }
 
 // ---------------------------------------------------------------------------
-// 6) 玩家侧：掌门称号 / 等级缺省 / 头像矩阵
+// 5) 玩家侧：掌门称号 / 等级缺省 / 头像矩阵
 // ---------------------------------------------------------------------------
 TEST_F(SetupHumanTest, UserSetup_LevelUndefined_DefaultsToOne)
 {
@@ -446,25 +420,5 @@ TEST_F(SetupHumanTest, Direct_NpcSetup_FillsMpUnitAttitude)
     EXPECT_STREQ(me->querystr("unit"), "位");
     EXPECT_STREQ(me->querystr("attitude"), "peaceful");
     EXPECT_EQ(me->query("age"), 30) << "不应改动与本功能集无关的属性";
-    delete me;
-}
-
-// ---------------- 内功气血加成钩子缺席 ----------------
-TEST_F(SetupHumanTest, ForceBonus_HookAbsent_NoBonus)
-{
-    // 钩子缺席（dataset 未提供该能力）：只保留基础气血，不追加内功加成
-    lua_State* L = CLuaEngine::instance()->get_state();
-    ASSERT_EQ(luaL_dostring(L,
-                            "__orig_fb = hooks.setup_human "
-                            "hooks.setup_human = nil"),
-              LUA_OK);
-
-    CChar* me = MakeNpc(30);
-    me->set_skill("taoism", 100);
-    me->set_skill("taiji_shengong", 60);
-    setup_human(me);
-
-    luaL_dostring(L, "hooks.setup_human = __orig_fb __orig_fb = nil");
-    EXPECT_EQ(me->query("max_hp"), 1220) << "缺席时无加成（仅基础 1220）";
     delete me;
 }

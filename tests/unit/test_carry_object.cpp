@@ -81,10 +81,9 @@ static CContainer* mock_load_item_factory(const char* base_name)
 {
     g_load_item_call_count++;
 
-    // "yuchandan" (food/yaopin) and "kuihuazhen" (autocombineequip) are
-    // stackable
-    bool can_combine = (strcmp(base_name, "yuchandan") == 0
-                        || strcmp(base_name, "kuihuazhen") == 0);
+    // fixture_stackable_1 / fixture_stackable_2 are stackable
+    bool can_combine = (strcmp(base_name, "fixture_stackable_1") == 0
+                        || strcmp(base_name, "fixture_stackable_2") == 0);
 
     MockItem* item = new MockItem(can_combine);
     if (g_mock_count < MAX_MOCKS) g_mocks[g_mock_count++] = item;
@@ -120,8 +119,8 @@ TEST_F(CarryObjectTest, StackableItem_SingleLoad)
 {
     CNpc npc;
 
-    // yuchandan is stackable (CAN_COMBINE=1), amount=5
-    CContainer* result = npc.carry_object("yuchandan", 5);
+    // fixture_stackable_1 is stackable (CAN_COMBINE=1), amount=5
+    CContainer* result = npc.carry_object("fixture_stackable_1", 5);
 
     EXPECT_EQ(g_load_item_call_count, 1);
     EXPECT_EQ(mockItemMgr.load_item_call_count, 1);
@@ -136,8 +135,9 @@ TEST_F(CarryObjectTest, NonStackableItem_MultipleLoads)
 {
     CNpc npc;
 
-    // "caoxie" is non-stackable, amount=3 → should create 3 separate items
-    CContainer* result = npc.carry_object("caoxie", 3);
+    // fixture_plain_item is non-stackable, amount=3 → should create 3 separate
+    // items
+    CContainer* result = npc.carry_object("fixture_plain_item", 3);
 
     EXPECT_EQ(g_load_item_call_count, 3);
     EXPECT_NE(result, nullptr);
@@ -156,7 +156,7 @@ TEST_F(CarryObjectTest, NonStackableItem_Amount1_SingleLoad)
     CNpc npc;
 
     // Non-stackable with amount=1 → single item
-    CContainer* result = npc.carry_object("caoxie", 1);
+    CContainer* result = npc.carry_object("fixture_plain_item", 1);
 
     EXPECT_EQ(g_load_item_call_count, 1);
     EXPECT_NE(result, nullptr);
@@ -170,7 +170,7 @@ TEST_F(CarryObjectTest, Amount0_DefaultsTo1)
     CNpc npc;
 
     // amount=0 should default to 1
-    CContainer* result = npc.carry_object("caoxie", 0);
+    CContainer* result = npc.carry_object("fixture_plain_item", 0);
 
     EXPECT_EQ(g_load_item_call_count, 1);
     EXPECT_NE(result, nullptr);
@@ -182,7 +182,7 @@ TEST_F(CarryObjectTest, NegativeAmount_DefaultsTo1)
     CNpc npc;
 
     // Negative amount should default to 1
-    CContainer* result = npc.carry_object("caoxie", -5);
+    CContainer* result = npc.carry_object("fixture_plain_item", -5);
 
     EXPECT_EQ(g_load_item_call_count, 1);
     EXPECT_NE(result, nullptr);
@@ -194,7 +194,7 @@ TEST_F(CarryObjectTest, NonStackableItem_LargeAmount)
     CNpc npc;
 
     // Non-stackable with amount=20 → 20 items
-    CContainer* result = npc.carry_object("mandao", 20);
+    CContainer* result = npc.carry_object("fixture_plain_item", 20);
 
     EXPECT_EQ(g_load_item_call_count, 20);
     EXPECT_NE(result, nullptr);
@@ -209,8 +209,8 @@ TEST_F(CarryObjectTest, StackableItem_NotMultipleLoads)
 {
     CNpc npc;
 
-    // kuihuazhen is stackable, amount=10 → single load
-    CContainer* result = npc.carry_object("kuihuazhen", 10);
+    // fixture_stackable_2 is stackable, amount=10 → single load
+    CContainer* result = npc.carry_object("fixture_stackable_2", 10);
 
     EXPECT_EQ(g_load_item_call_count, 1);
     EXPECT_NE(result, nullptr);
@@ -223,7 +223,7 @@ TEST_F(CarryObjectTest, WithIdx_PassedToCreate)
     CNpc npc;
 
     // idx parameter should be passed to create()
-    CContainer* result = npc.carry_object("caoxie", 2, 42);
+    CContainer* result = npc.carry_object("fixture_plain_item", 2, 42);
 
     EXPECT_EQ(g_load_item_call_count, 2);
     // Each item's create() should have been called

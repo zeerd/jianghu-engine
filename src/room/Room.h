@@ -107,6 +107,11 @@ protected:
     // CRoom::reset 与 CFBRoom::reset 共用——副本房只清物、不做 NPC 复位。
     void clean_up_items();
 
+    // 环境转发：房间自身未截获的命令逐个交给室内物件（NPC/物品的四参钩子
+    // 只有这条路可达），任一物件返回非 0 即吞掉命令；发令者本人不参与——
+    // 他的随身物由命令分发器的目标截获（三参）负责。
+    int forward_action_to_contents(char* comm, CChar* me, char* arg, char* tar);
+
     DTEXITLIST m_door_list;      // 出口列表。
     DTOBJECTLIST m_object_list;  // 物件列表
 

@@ -463,22 +463,22 @@ TEST_F(ScenarioStepsTest, EvalSkillCondMatchesLevelAndTreatsAbsentAsZero)
 {
     login();
     core_->state().handle_message(
-        make_msg(13, {{"T", "5001"}, {"S", "kuihua_xinfa"}, {"L", "130"}}));
+        make_msg(13, {{"T", "5001"}, {"S", "fixture_skill_a"}, {"L", "130"}}));
 
     auto runner = make_runner();
     std::string detail;
-    EXPECT_TRUE(runner.eval_cond("skill kuihua_xinfa == 130", detail));
-    EXPECT_TRUE(runner.eval_cond("skill kuihua_xinfa >= 100", detail));
-    EXPECT_TRUE(runner.eval_cond("skill kuihua_xinfa > 129", detail));
-    EXPECT_FALSE(runner.eval_cond("skill kuihua_xinfa == 100", detail));
-    EXPECT_FALSE(runner.eval_cond("skill kuihua_xinfa <= 129", detail));
+    EXPECT_TRUE(runner.eval_cond("skill fixture_skill_a == 130", detail));
+    EXPECT_TRUE(runner.eval_cond("skill fixture_skill_a >= 100", detail));
+    EXPECT_TRUE(runner.eval_cond("skill fixture_skill_a > 129", detail));
+    EXPECT_FALSE(runner.eval_cond("skill fixture_skill_a == 100", detail));
+    EXPECT_FALSE(runner.eval_cond("skill fixture_skill_a <= 129", detail));
 
     // 未收录的技能按 0 级判，回滚断言与授予断言同一条语法
-    EXPECT_TRUE(runner.eval_cond("skill pixie_jian == 0", detail));
-    EXPECT_FALSE(runner.eval_cond("skill pixie_jian > 0", detail));
-    EXPECT_TRUE(runner.eval_cond("skill pixie_jian != 30", detail));
+    EXPECT_TRUE(runner.eval_cond("skill fixture_skill_b == 0", detail));
+    EXPECT_FALSE(runner.eval_cond("skill fixture_skill_b > 0", detail));
+    EXPECT_TRUE(runner.eval_cond("skill fixture_skill_b != 30", detail));
 
-    EXPECT_FALSE(runner.eval_cond("skill kuihua_xinfa ~~ 1", detail));
+    EXPECT_FALSE(runner.eval_cond("skill fixture_skill_a ~~ 1", detail));
     EXPECT_NE(detail.find("unknown skill operator"), std::string::npos);
     EXPECT_FALSE(runner.eval_cond("skill 130", detail));
     EXPECT_NE(detail.find("skill condition syntax"), std::string::npos);

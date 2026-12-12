@@ -625,7 +625,7 @@ TEST_F(BindGlobalTest, ItemMgrLoadFind)
 
     lua_pushstring(L, "item");
 
-    lua_pushstring(L, "hammer");
+    lua_pushstring(L, "fixture_item");
 
     int k = call(l_load, 2);
 

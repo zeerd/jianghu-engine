@@ -8,8 +8,7 @@
 //      成交前改写/否决与成交后结算走通用钩子 hooks.pre_buy /
 //      hooks.post_buy；
 //   5. carry_good 上架与同类合并；
-//   6. handle_action 的 list/buy/sell 分发与战斗中拒答；
-//   7. 贸易任务（红顶商人）在真实 dataset 钩子下的等价性（Lua 化后功能不变）。
+//   6. handle_action 的 list/buy/sell 分发与战斗中拒答。
 //
 //
 //
@@ -194,8 +193,8 @@ TEST_F(VendorTest, DoActionListForwards)
     VendorFactory f(&mgr);
     CVendor v;
     v.set_name("老板", "boss");
-    f.expect("bread", 10);
-    v.carry_good("bread", 2);
+    f.expect("fixture_bread", 10);
+    v.carry_good("fixture_bread", 2);
 
     me->clear();
     ASSERT_EQ(v.do_action(CChar::DO_LIST, me), 1);
@@ -209,11 +208,11 @@ TEST_F(VendorTest, CarryGoodMergesSameGoodAndListShowsMarkup)
     VendorFactory f(&mgr);
     CVendor v;
     v.set_name("老板", "boss");
-    f.expect("bread", 10);
+    f.expect("fixture_bread", 10);
 
-    v.carry_good("bread", 3);
-    v.carry_good("bread", 4);  // 同 base_name/index 合并为一件商品
-    v.carry_good("rice", 0);   // 数量 0 不上架
+    v.carry_good("fixture_bread", 3);
+    v.carry_good("fixture_bread", 4);  // 同 base_name/index 合并为一件商品
+    v.carry_good("fixture_rice", 0);   // 数量 0 不上架
 
     me->clear();
     ASSERT_EQ(v.do_list(me, 0), 1);
@@ -222,7 +221,7 @@ TEST_F(VendorTest, CarryGoodMergesSameGoodAndListShowsMarkup)
     std::string pkt = me->msgs[0];
     EXPECT_NE(pkt.find("st=3&"), std::string::npos) << pkt;
     EXPECT_NE(pkt.find("T=vendor&"), std::string::npos) << pkt;
-    EXPECT_NE(pkt.find("name=bread&"), std::string::npos) << pkt;
+    EXPECT_NE(pkt.find("name=fixture_bread&"), std::string::npos) << pkt;
     EXPECT_NE(pkt.find("value=12&"), std::string::npos) << pkt;
     EXPECT_NE(pkt.find("amount=7&"), std::string::npos) << pkt;
 }
@@ -231,8 +230,8 @@ TEST_F(VendorTest, DoListSecondPageEmpty)
 {
     VendorFactory f(&mgr);
     CVendor v;
-    f.expect("bread", 10);
-    v.carry_good("bread", 1);
+    f.expect("fixture_bread", 10);
+    v.carry_good("fixture_bread", 1);
 
     // 页号越界：无行可发（空表 0 包），仍返回 1
     me->clear();
@@ -253,8 +252,8 @@ TEST_F(VendorTest, DoBuyNoMoneyTellsPoor)
     VendorFactory f(&mgr);
     CVendor v;
     v.set_name("老板", "boss");
-    f.expect("bread", 100);
-    v.carry_good("bread", 1);
+    f.expect("fixture_bread", 100);
+    v.carry_good("fixture_bread", 1);
 
     // 买家身无分文 → 支付失败
     ASSERT_EQ(v.do_buy(me, 1), 1);
@@ -266,17 +265,17 @@ TEST_F(VendorTest, DoBuyRegularPrice)
     VendorFactory f(&mgr);
     CVendor v;
     v.set_name("老板", "boss");
-    f.expect("bread", 100);
-    v.carry_good("bread", 2);
+    f.expect("fixture_bread", 100);
+    v.carry_good("fixture_bread", 2);
     GiveMoney(1000);
 
     // 常规价 = value * 12 / 10 = 120
     ASSERT_EQ(v.do_buy(me, 1), 1);
 
-    CContainer* got = me->present("bread");
+    CContainer* got = me->present("fixture_bread");
     ASSERT_NE(got, nullptr);
     EXPECT_EQ(got->query_amount(), 1);
-    EXPECT_TRUE(me->has("买下了数量1的bread"));
+    EXPECT_TRUE(me->has("买下了数量1的fixture_bread"));
 
     // 剩余 1 件，仍在架
     me->clear();
@@ -292,14 +291,14 @@ TEST_F(VendorTest, DoBuyPreBuyHookOverridesPrice)
     VendorFactory f(&mgr);
     CVendor v;
     v.set_name("老板", "boss");
-    f.expect("shield", 1000);  // 默认价会是 1000*12/10=1200
-    v.carry_good("shield", 1);
+    f.expect("fixture_shield", 1000);  // 默认价会是 1000*12/10=1200
+    v.carry_good("fixture_shield", 1);
     GiveMoney(2000);
 
     ASSERT_NE(L, nullptr);
     ASSERT_EQ(luaL_dostring(L,
                             "hooks.pre_buy = function(vendor, buyer, goods)\n"
-                            "  if goods.basename == 'shield' then\n"
+                            "  if goods.basename == 'fixture_shield' then\n"
                             "    return {price = goods.price // 10}\n"
                             "  end\n"
                             "  return nil\n"
@@ -307,7 +306,7 @@ TEST_F(VendorTest, DoBuyPreBuyHookOverridesPrice)
               LUA_OK);
 
     ASSERT_EQ(v.do_buy(me, 1), 1);
-    EXPECT_NE(me->present("shield"), nullptr);
+    EXPECT_NE(me->present("fixture_shield"), nullptr);
     // 收款 120（1200 的十分之一）而非 1200：余额 2000-120=1880
     CContainer* coin = me->present_name("coin", CMainObject::IS_MONEY);
     ASSERT_NE(coin, nullptr);
@@ -320,8 +319,8 @@ TEST_F(VendorTest, DoBuyPreBuyHookCanReject)
     VendorFactory f(&mgr);
     CVendor v;
     v.set_name("老板", "boss");
-    f.expect("shield", 1000);
-    v.carry_good("shield", 1);
+    f.expect("fixture_shield", 1000);
+    v.carry_good("fixture_shield", 1);
     GiveMoney(2000);
 
     ASSERT_NE(L, nullptr);
@@ -332,7 +331,7 @@ TEST_F(VendorTest, DoBuyPreBuyHookCanReject)
               LUA_OK);
 
     EXPECT_EQ(v.do_buy(me, 1), 0);
-    EXPECT_EQ(me->present("shield"), nullptr) << "否决后不应交货";
+    EXPECT_EQ(me->present("fixture_shield"), nullptr) << "否决后不应交货";
     EXPECT_NE(std::string(g_notify_fail_msg).find("非卖品"), std::string::npos);
 
     CContainer* coin = me->present_name("coin", CMainObject::IS_MONEY);
@@ -348,8 +347,8 @@ TEST_F(VendorTest, DoBuyPostBuyHookReceivesPaidGoods)
     VendorFactory f(&mgr);
     CVendor v;
     v.set_name("老板", "boss");
-    f.expect("shield", 100);  // 常规价 100*12/10=120
-    v.carry_good("shield", 3);
+    f.expect("fixture_shield", 100);  // 常规价 100*12/10=120
+    v.carry_good("fixture_shield", 3);
     GiveMoney(2000);
 
     ASSERT_NE(L, nullptr);
@@ -372,10 +371,10 @@ TEST_F(VendorTest, DoBuyPreBuyHookCanBanByIdentity)
     VendorFactory f(&mgr);
     CVendor v;
     v.set_name("老板", "boss");
-    f.expect("shield", 1000);
-    f.expect("bread", 10);
-    v.carry_good("shield", 1);
-    v.carry_good("bread", 1);
+    f.expect("fixture_shield", 1000);
+    f.expect("fixture_bread", 10);
+    v.carry_good("fixture_shield", 1);
+    v.carry_good("fixture_bread", 1);
     GiveMoney(2000);
 
     me->set("family/family_name", "明教");
@@ -383,7 +382,7 @@ TEST_F(VendorTest, DoBuyPreBuyHookCanBanByIdentity)
     ASSERT_NE(L, nullptr);
     ASSERT_EQ(luaL_dostring(L,
                             "hooks.pre_buy = function(vendor, buyer, goods)\n"
-                            "  if goods.basename == 'shield'\n"
+                            "  if goods.basename == 'fixture_shield'\n"
                             "     and buyer:querystr('family/family_name') == "
                             "'明教' then\n"
                             "    return {reason = '本号不卖给明教弟子。'}\n"
@@ -396,16 +395,16 @@ TEST_F(VendorTest, DoBuyPreBuyHookCanBanByIdentity)
     EXPECT_EQ(v.do_buy(me, 1), 0);
     EXPECT_NE(std::string(g_notify_fail_msg).find("不卖给明教"),
               std::string::npos);
-    EXPECT_EQ(me->present("shield"), nullptr);
+    EXPECT_EQ(me->present("fixture_shield"), nullptr);
 
     // 同一买家买不受限商品 → 照常成交
     EXPECT_EQ(v.do_buy(me, 2), 1);
-    EXPECT_NE(me->present("bread"), nullptr);
+    EXPECT_NE(me->present("fixture_bread"), nullptr);
 
     // 非受限人群买同一商品 → 成交
     me->set("family/family_name", "武当");
     EXPECT_EQ(v.do_buy(me, 1), 1);
-    EXPECT_NE(me->present("shield"), nullptr);
+    EXPECT_NE(me->present("fixture_shield"), nullptr);
 }
 
 TEST_F(VendorTest, DoBuyLastOneRemovesGoodFromShelf)
@@ -413,12 +412,12 @@ TEST_F(VendorTest, DoBuyLastOneRemovesGoodFromShelf)
     VendorFactory f(&mgr);
     CVendor v;
     v.set_name("老板", "boss");
-    f.expect("bread", 100);
-    v.carry_good("bread", 1);
+    f.expect("fixture_bread", 100);
+    v.carry_good("fixture_bread", 1);
     GiveMoney(1000);
 
     EXPECT_EQ(v.do_buy(me, 1), 1);
-    EXPECT_NE(me->present("bread"), nullptr);
+    EXPECT_NE(me->present("fixture_bread"), nullptr);
 
     // 卖光后商品下架：同一 good_id 再买直接失败
     EXPECT_EQ(v.do_buy(me, 1), 0);
@@ -537,11 +536,11 @@ TEST_F(VendorTest, DoSellStackedItemSplitsOne)
     CVendor v;
     v.set_name("老板", "boss");
     // 拆分件由 load_item 出货，其 value 取自工厂计划表（>=50 才会上架）
-    f.expect("arrow", 100);
+    f.expect("fixture_arrow", 100);
     StackableThing* stack = new StackableThing();
-    stack->set("base_name", "arrow");
-    stack->set("id", "arrow");
-    stack->set("name", "arrow");
+    stack->set("base_name", "fixture_arrow");
+    stack->set("id", "fixture_arrow");
+    stack->set("name", "fixture_arrow");
     stack->set("value", 100);
     stack->set_amount(5);
     f.adopt(stack);
@@ -551,7 +550,7 @@ TEST_F(VendorTest, DoSellStackedItemSplitsOne)
     EXPECT_EQ(stack->query_amount(), 4) << "只卖掉一支，其余留在背包";
     me->clear();
     ASSERT_EQ(v.do_list(me, 0), 1);
-    EXPECT_NE(me->msgs[0].find("name=arrow&"), std::string::npos);
+    EXPECT_NE(me->msgs[0].find("name=fixture_arrow&"), std::string::npos);
 }
 
 // ---------------- handle_action ----------------
@@ -569,8 +568,8 @@ TEST_F(VendorTest, HandleActionList)
 {
     VendorFactory f(&mgr);
     CVendor v;
-    f.expect("bread", 10);
-    v.carry_good("bread", 1);
+    f.expect("fixture_bread", 10);
+    v.carry_good("fixture_bread", 1);
 
     char comm[] = "list";
     char arg[]  = "0";
@@ -601,73 +600,4 @@ TEST_F(VendorTest, HandleActionSellWithoutTargetReturnsZero)
     char comm[] = "sell";
     char arg[]  = "12345";  // 背包里没有该 object_id
     EXPECT_EQ(v.handle_action(comm, me, arg), 0);
-}
-
-// ====================================================================
-// 红顶商人贸易任务在真实 dataset 钩子下的等价性（Lua 化后功能不变）
-// 数据源头：npc/pub2/pub_xiaoer4.lua 派发 trade/obj|idx|val；
-// 规则实现：data/hooks.lua 的 pre_buy / post_buy。
-// ====================================================================
-class VendorTradeTaskTest : public ::testing::Test {
-protected:
-    CMockItemMgr mgr;
-    MockDatabase db;
-    StateRecordingUser* me = nullptr;
-    CContainer* env        = nullptr;
-
-    void SetUp() override
-    {
-        ensure_lua_env();
-        g_db = &db;
-        me   = new StateRecordingUser();
-        me->set("id", "vtrader");
-        me->set("name", "商人");
-        me->set("gender", "男性");
-        env = new CContainer();
-        env->set("name", "商店");
-        env->set("base_name", "trade_test_room");
-        me->move(env);
-    }
-
-    void TearDown() override
-    {
-        lua_State* L = CLuaEngine::instance()->get_state();
-        if (L)
-            luaL_dostring(L,
-                          "if hooks then hooks.pre_buy=nil "
-                          "hooks.post_buy=nil end");
-        me->move(nullptr);
-        delete me;
-        delete env;
-        g_db = nullptr;
-    }
-
-    void GiveMoney(int32_t amount)
-    {
-        CItem* coin = static_cast<CItem*>(VendorFactory::create("coin"));
-        static_cast<CMCoin*>(coin)->create();
-        coin->set("base_name", "coin");
-        coin->set_amount(amount);
-        coin->move(me);
-    }
-};
-
-TEST_F(VendorTradeTaskTest, TradeTaskIgnoredWhenAlreadyDone)
-{
-    VendorFactory f(&mgr);
-    CVendor v;
-    v.set_name("萧半和", "xiao");
-    f.expect("shield", 1000);
-    v.carry_good("shield", 1);
-    GiveMoney(2000);
-
-    me->set("trade/obj", "shield");
-    me->set("trade/idx", 0);
-    me->set("trade/val", 120);
-    me->set("trade/done", 1);  // 已完成 → 走常规价 1200
-
-    ASSERT_EQ(v.do_buy(me, 1), 1);
-    CContainer* coin = me->present_name("coin", CMainObject::IS_MONEY);
-    ASSERT_NE(coin, nullptr);
-    EXPECT_EQ(coin->query_amount(), 800);
 }

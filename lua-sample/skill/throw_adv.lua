@@ -50,9 +50,7 @@ return {
         return { action = actions[1].action, dodge = actions[1].dodge, damage = actions[1].damage }
     end,
 
-    valid_enable = function(self, usage)
-        return (usage == "throwing" or usage == "parry") and 1 or 0
-    end,
+    usages = { "throwing", "parry" },
 
     valid_learn = function(self, me)
         local basic = me:query_skill("throwing", 1)

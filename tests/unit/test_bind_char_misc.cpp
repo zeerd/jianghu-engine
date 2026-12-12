@@ -128,7 +128,7 @@ TEST_F(BindCharMiscTest, ReadyPk)
 {
     env.set("city", (int32_t)1);
 
-    env.set("base_name", "foshan");
+    env.set("base_name", "fixture_city");
 
     CUser u;
 
@@ -144,7 +144,7 @@ TEST_F(BindCharMiscTest, ReadyPk)
 
     // which is stored as a string and is deterministic.
 
-    EXPECT_STREQ("foshan", u.querystr_temp("pending/PK_city"));
+    EXPECT_STREQ("fixture_city", u.querystr_temp("pending/PK_city"));
 
     u.move(nullptr);
 }
@@ -370,6 +370,32 @@ TEST_F(BindCharMiscTest, DropAll_InventorySweep)
     delete eq;
 
     me.move(nullptr);  // 栈房析构前必须摘人（UAF 预防）
+}
+
+// ---- CmdHandle.cpp: drop_all（容器里的玩家不是随身物） ----
+
+TEST_F(BindCharMiscTest, DropAll_EjectsContainedUserWithoutDropMessage)
+{
+    ASSERT_NE(ensure_lua_env(), nullptr);  // drop_all→me->command 走派发链
+
+    CRoom room;
+    room.set_name("清扫间", "da_user_room");
+    room.set("max_items", (long)1000);  // count>0 → 落地支
+    me.move(&room);
+
+    StateRecordingUser stowaway;
+    stowaway.set_name("背包客", "da_stowaway");
+    stowaway.move(&me);
+    stowaway.clear();  // 入场消息不计入
+
+    drop_all(&me);
+
+    EXPECT_EQ(&room, stowaway.environment()) << "玩家抛回房间";
+    EXPECT_FALSE(stowaway.has("丢下"))
+        << "玩家不是随身物，不套「丢下物品」的文案与容量分档";
+
+    stowaway.move(nullptr);
+    me.move(nullptr);
 }
 
 // ---- ItemInterface.cpp: add_menu_item 派发(58-65) + get_info 锁定段(112-113)

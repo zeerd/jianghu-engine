@@ -49,9 +49,12 @@ void CLuaSkill::create()
         return;
     }
 
-    // 设置 base_skill（可 enable 的技能类型）。
-    // 此时脚本已加载（m_scriptRef 有效），valid_enable 可正常回调脚本逻辑。
-    setup_base_skill();
+    // 设置可 enable 的技能种类（脚本 usages 声明）。
+    // 此时脚本已加载（m_scriptRef 有效），usages 可正常读取。
+    setup_usages();
+
+    // 读取脚本申报的种类特性（unarmed / str_bonus），同为加载期静态声明
+    setup_traits();
 
     // 调用脚本的 create(self)，self 是 C++ 对象
     lua_State* L = g_LuaEngine->get_state();
@@ -80,26 +83,60 @@ void CLuaSkill::create()
     inherit_base_magics();
 }
 
-// 设置 base_skill（可 enable 的技能类型）
-void CLuaSkill::setup_base_skill()
+// 读取脚本 usages 声明，填充可 enable 的技能种类与 base_skill 串。
+// 种类即同名基础技能名：法术继承、query_action / hit_ob 回落与 enable 判定
+// 共用这一份清单——脚本只声明清单，成员资格由引擎判定。
+void CLuaSkill::setup_usages()
 {
-    char valid_types[22][10] = {
-        "music", "axe",    "leg",      "unarmed", "sword", "blade",
-        "staff", "club",   "throwing", "force",   "parry", "lingfa",
-        "dodge", "whip",   "magic",    "finger",  "hand",  "cuff",
-        "claw",  "strike", "hammer",   "dagger",
-    };
+    m_usages.clear();
 
-    m_base_usages.clear();
-    string msg = "";
-    for (int i = 0; i < 22; i++) {
-        if (valid_enable(valid_types[i])) {
-            msg += valid_types[i];
-            msg += ",";
-            m_base_usages.push_back(valid_types[i]);
+    lua_State* L = g_LuaEngine->get_state();
+    CLuaActiveRefGuard _guard(m_script_ref);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, m_script_ref);
+    lua_getfield(L, -1, "usages");
+    if (lua_istable(L, -1)) {
+        for (int i = 1;; i++) {
+            lua_rawgeti(L, -1, i);
+            if (lua_type(L, -1) != LUA_TSTRING) {
+                lua_pop(L, 1);
+                break;
+            }
+            m_usages.emplace_back(lua_tostring(L, -1));
+            lua_pop(L, 1);
         }
     }
+    else if (!lua_isnil(L, -1)) {
+        LOG_ERROR("Lua skill usages invalid [%s]: expected table",
+                  m_script_name.c_str());
+    }
+    lua_pop(L, 2);  // 弹出 usages 与 script table
+
+    string msg;
+    for (const std::string& usage : m_usages) {
+        msg += usage;
+        msg += ",";
+    }
     set("base_skill", msg.c_str());
+}
+
+// 读取脚本表字段申报的种类特性：unarmed（本种类算空手）、str_bonus（本技能
+// 等级计入 str 加成）。与 usages 同为加载期一次性读入的静态申报——是
+// 种类的固有特性，不进 dbase，运行期不可改。未申报按 false 处理。
+void CLuaSkill::setup_traits()
+{
+    lua_State* L = g_LuaEngine->get_state();
+    CLuaActiveRefGuard _guard(m_script_ref);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, m_script_ref);
+
+    lua_getfield(L, -1, "unarmed");
+    m_unarmed = lua_toboolean(L, -1) != 0;
+    lua_pop(L, 1);
+
+    lua_getfield(L, -1, "str_bonus");
+    m_str_bonus = lua_toboolean(L, -1) != 0;
+    lua_pop(L, 1);
+
+    lua_pop(L, 1);  // 弹出 script table
 }
 
 // 继承"可 enable 的技能种类"对应基础技能的法术
@@ -107,11 +144,11 @@ void CLuaSkill::setup_base_skill()
 // 仍要可用：把基础技能的法术登记进本技能，执行时转发回基础技能。
 void CLuaSkill::inherit_base_magics()
 {
-    if (m_base_usages.empty()) return;
+    if (m_usages.empty()) return;
 
     // 已在创建链上的技能名不再继承（防 A→B→A 循环）
     bool owner = s_creating_skills.insert(m_script_name).second;
-    for (const std::string& usage : m_base_usages) {
+    for (const std::string& usage : m_usages) {
         // 自己不继承自己；创建链上已存在的技能也不再继承（防循环）
         if (usage == m_script_name) continue;
         if (s_creating_skills.count(usage)) continue;
@@ -212,7 +249,7 @@ CMapping* CLuaSkill::query_action(CChar* me)
 // 避免继承链成环时递归不止。
 CMapping* CLuaSkill::base_query_action(CChar* me)
 {
-    for (const std::string& usage : m_base_usages) {
+    for (const std::string& usage : m_usages) {
         if (usage == m_script_name) continue;
         CSkill* basic = load_skill(usage.c_str());
         if (!basic || basic == this) continue;
@@ -356,35 +393,6 @@ int CLuaSkill::cast(string magic, CChar* me, CContainer* target)
         me->send_state();
     }
     return ret;
-}
-
-// 重写 valid_enable
-int CLuaSkill::valid_enable(string usage)
-{
-    if (m_script_ref == LUA_NOREF) return CSkill::valid_enable(usage);
-
-    lua_State* L = g_LuaEngine->get_state();
-    CLuaActiveRefGuard _guard(m_script_ref);
-    lua_rawgeti(L, LUA_REGISTRYINDEX, m_script_ref);
-    lua_getfield(L, -1, "valid_enable");
-    if (!lua_isfunction(L, -1)) {
-        lua_pop(L, 2);
-        return CSkill::valid_enable(usage);
-    }
-
-    lua_bind_push_object(L, this);
-    lua_pushstring(L, usage.c_str());
-
-    if (lua_pcall(L, 2, 1, 0) != LUA_OK) {
-        LOG_ERROR("Lua skill valid_enable failed [%s]: %s",
-                  m_script_name.c_str(), lua_tostring(L, -1));
-        lua_pop(L, 2);
-        return CSkill::valid_enable(usage);
-    }
-
-    int result = (int)lua_tointeger(L, -1);
-    lua_pop(L, 2);
-    return result;
 }
 
 // 重写 practice_skill
@@ -622,7 +630,7 @@ char* CLuaSkill::hit_ob(CChar* me, CChar* victim, damage_t& damage)
 // 只回落到"脚本里确实实现了 hit_ob"的基础技能，避免继承链成环时递归不止。
 char* CLuaSkill::base_hit_ob(CChar* me, CChar* victim, damage_t& damage)
 {
-    for (const std::string& usage : m_base_usages) {
+    for (const std::string& usage : m_usages) {
         if (usage == m_script_name) continue;
         CSkill* basic = load_skill(usage.c_str());
         if (!basic || basic == this) continue;

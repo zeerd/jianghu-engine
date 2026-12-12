@@ -12,7 +12,7 @@
 --                    它只把人写进追杀名单（下次进房由 CChar::init 的 hatred 分支
 --                    自动开战），所以同一句挑衅可以反复问，话一直说得下去；
 --                    名单已在 → 报出「新账旧账一起算」（is_killing 真支，读的是
---                    强人自己那一份名单，与 duanjia_sword.lua 的 target:is_killing(me) 同向）
+--                    强人自己那一份名单）
 --   do_talk「讨教」  点到为止：fight_ob 还手但不记账——这一句才真正开战，
 --                    排在所有问话之后，开战后 talk 被引擎挡掉也不影响
 --   accept_object    收受贿赂：钱到气消，双方 remove_all_killer 销账
@@ -65,8 +65,7 @@ function npc.create(self)
 end
 
 -- 问话：按话头分岔。记账的记账、还手的还手，两支都在战斗外，写下去真生效。
--- 名单方向是**强人自己那一份**——挑衅记的是「我记着你」，所以读 self 对 me，
--- 与 duanjia_sword.lua 的 target:is_killing(me) 同向。
+-- 名单方向是**强人自己那一份**——挑衅记的是「我记着你」，所以读 self 对 me。
 function npc.do_talk(self, me, ask)
     if ask == "挑衅" then
         if self:is_killing(me) then

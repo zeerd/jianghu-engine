@@ -45,8 +45,8 @@ virtual int handle_action(char* comm, CChar* me, char* arg, char* tar) = 0;
 
 四参版并非全为空：
 
-- **`CRoom::handle_action(4 参)`**（`src/room/Room.cpp`，`CRoom::handle_action`）实现帮派 `back`（返回总部）命令。
-- **`CChar::handle_action(4 参)`**（`src/char/CharInterface.cpp`，`CChar::handle_action`）遍历角色背包内的物品，逐个调用其四参 `handle_action`——这是**随身物品截获命令**的机制（例如武器截获 `kill`）。
+- **`CRoom::handle_action(4 参)`**（`src/room/Room.cpp`）实现帮派 `back`（返回总部）命令；未命中时经 `CRoom::forward_action_to_contents` 把命令转给房间里的每个物件——NPC/物品的四参钩子（脚本 `handle_action4`）只有这条链可达。`CFBRoom` 不做 `back`、只做转发（`src/room/FBRoom.cpp`）。
+- **`CChar::handle_action(4 参)`**（`src/char/CharInterface.cpp`，`CChar::handle_action`）遍历角色背包内的物品，逐个调用其四参 `handle_action`——这是**随身物品截获命令**的机制（例如武器截获 `kill`）。房间转发到角色时进入这条链。
 - 业务级准入规则（如免战保护）不在 C++ 实现：命令分发器在角色目标截获之前询问
   `hooks.combat_rule("command_gate", actor, target, comm)`，具体状态键由脚本自行约定，见下节调用顺序。
 - **居民区脚本**（`lua-default/room/resident_base.lua` 的 `handle_action`，对声明 `type = "resident"` 且脚本自调 `install` 装配的房间）处理房产命令（`enter`/`applyhouse`/…），末尾回退房间基类 `base_handle_action4`，即 `CRoom::handle_action`（`src/room/Room.cpp`）。
@@ -66,7 +66,9 @@ flowchart TD
     B -->|非普通命令| Z[跳过拦截]
     B -->|正常| C["① 环境截获<br/>where:handle_action(Comm, me, arg, Tar)  (4参)"]
     C -->|返回非0| R1[命令被吞，return 1]
-    C -->|返回0| D{"② 目标截获（有 target 时）<br/>who = where->present / me->present"}
+    C -->|返回0| C2["①a 房间转发室内物件<br/>CRoom::forward_action_to_contents  (4参)"]
+    C2 -->|任一物件返回非0| R1
+    C2 -->|全部返回0| D{"② 目标截获（有 target 时）<br/>who = where->present / me->present"}
     D -->|who 是 is_living 角色| CG["②a command_gate 询问<br/>combat_rule_reason(me, who, Comm)"]
     CG -->|"返回 {reason=文案}"| R2[message_vision 播报，return 1]
     CG -->|放行| E["who:handle_action(Comm, me, arg)  (3参)"]
@@ -89,6 +91,8 @@ flowchart TD
        return 1;
    ```
    `where = me->environment()`。注意这里调用的是**四参版**，`me` 站在哪个地图房间，就先进哪个房间的 `handle_action`。
+
+   房间自身没吞掉命令时（①a），`CRoom::forward_action_to_contents` 逐个问房间里的物件，任一返回非 0 即吞掉命令；发令者本人不参与——他的随身物由目标截获（三参）负责。商家/银行只重写了三参业务入口（名字隐藏掉四参版本），它们的四参回退落到 `CChar::handle_action(4 参)` 的随身物品转发，不接业务入口——否则房间里摆个商家，所有命令就先被当成 `list`/`buy` 处理。
 
 2. **目标对象再截获**（`CmdHandle.cpp`，`CCmdHandle::command` 内目标截获段，准入询问紧随其前）：仅当命令带 `target` 且能在房间或背包里 `present` 到对象时：
    ```cpp
@@ -268,7 +272,8 @@ end
 | 主题 | 位置 |
 |---|---|
 | 接口声明 | `src/interfaces/IActionHandler.h` |
-| 命令分发顺序 | `src/cmd/CmdHandle.cpp`（`CCmdHandle::command`：①环境截获 ②目标截获 + `command_gate` 准入询问） |
+| 命令分发顺序 | `src/cmd/CmdHandle.cpp`（`CCmdHandle::command`：①环境截获 → ①a 房间转发室内物件 → ②目标截获 + `command_gate` 准入询问） |
+| 环境转发 | `src/room/Room.cpp`（`CRoom::forward_action_to_contents`；`CFBRoom` 复用、不做 `back`） |
 | 命令准入钩子 | `src/combat/CombatRules.cpp`（`hooks.combat_rule`） |
 | Room 桥接 | `src/lua/LuaRoom.inl`（`CLuaRoomT::handle_action`）/ `src/lua/LuaRoom.h` |
 | NPC 桥接 | `src/lua/LuaNpc.inl`（`CLuaNpcT::handle_action`，3 参 / 4 参两重载，4 参字段 `handle_action4`） |

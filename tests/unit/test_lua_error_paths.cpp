@@ -588,25 +588,27 @@ TEST_F(LuaErrorPathTest, FbCallbacks_LogAndFallBackToBase)
 }
 
 // ====================================================================
-// Skill：create 与 13 个回调
+// Skill：create 与脚本回调
 // ====================================================================
 
 TEST_F(LuaErrorPathTest, SkillCallbacks_LogAndFallBackToBase)
 {
     ErrorLogProbe create_probe("Lua skill create failed [t_error_skill]");
+    ErrorLogProbe usages_probe("Lua skill usages invalid [t_error_skill]");
 
     CSkill* skill = load_skill("t_error_skill");
     create_probe.ExpectOnce();
+    usages_probe.ExpectOnce();
     ASSERT_NE(skill, nullptr);
     ScopedGlobalEntry<MAP2SKILL> guard(g_skill_list, "t_error_skill");
 
     EXPECT_STREQ(skill->name(), "报错武功");
+    EXPECT_FALSE(skill->can_enable("unarmed")) << "usages 不是表时清单按空处理";
 
     CChar* victim = new CChar();
     victim->set_name("挨打的", "lua_err_skill_victim");
     victim->move(&room);
 
-    std::string usage = "unarmed";
     std::string combo = "unarmed+unarmed";
     std::string magic = "boom";
     damage_t damage   = 5;
@@ -625,11 +627,6 @@ TEST_F(LuaErrorPathTest, SkillCallbacks_LogAndFallBackToBase)
     {
         ErrorLogProbe probe("Lua skill valid_learn failed [t_error_skill]");
         skill->valid_learn(me);
-        probe.ExpectOnce();
-    }
-    {
-        ErrorLogProbe probe("Lua skill valid_enable failed [t_error_skill]");
-        skill->valid_enable(usage);
         probe.ExpectOnce();
     }
     {

@@ -262,22 +262,24 @@ TEST_F(GameStateInfoTest, SkillsPanelEmptyShowsNotLearned)
 TEST_F(GameStateInfoTest, SkillsPanelMarksMappedAndPrepared)
 {
     login();
-    state_.handle_message(make_msg(
-        13,
-        {{"T", "1"}, {"S", "taiji_quan"}, {"L", "3"}, {"P", "1"}, {"K", "1"}}));
+    state_.handle_message(make_msg(13, {{"T", "1"},
+                                        {"S", "fixture_quan"},
+                                        {"L", "3"},
+                                        {"P", "1"},
+                                        {"K", "1"}}));
     state_.handle_message(make_msg(13, {{"T", "2"},
                                         {"S", "huashan_jianfa"},
                                         {"L", "5"},
                                         {"P", "2"},
-                                        {"M", "taiji_quan"}}));
+                                        {"M", "fixture_quan"}}));
     state_.handle_message(
-        make_msg(16, {{"S", "taiji_quan"}, {"N", "太极拳"}, {"E", "拳法"}}));
+        make_msg(16, {{"S", "fixture_quan"}, {"N", "太极拳"}, {"E", "拳法"}}));
     state_.handle_message(make_msg(
         16, {{"S", "huashan_jianfa"}, {"N", "华山剑法"}, {"E", "剑法"}}));
     conn_.clear_commands();
 
     std::string out = join(player_info_panel(state_, "skills"));
-    // taiji_quan 被 huashan_jianfa 映射 → 打 [*]；已准备 → [Y]
+    // fixture_quan 被 huashan_jianfa 映射 → 打 [*]；已准备 → [Y]
     EXPECT_NE(out.find("[*]太极拳"), std::string::npos);
     EXPECT_NE(out.find("[ ]华山剑法"), std::string::npos);
     EXPECT_NE(out.find("[Y]"), std::string::npos);

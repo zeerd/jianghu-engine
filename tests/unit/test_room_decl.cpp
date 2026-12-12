@@ -199,7 +199,7 @@ TEST_F(RoomDeclTest, EmptyNameEntrySkippedNotDefaulted)
 // setup 抛错：NPC 已建、错误只记日志，后续条目照常展开
 TEST_F(RoomDeclTest, FailingSetupKeepsRemainingEntriesRunning)
 {
-    ASSERT_NE(nullptr, find_npc_in("animal_littlebee", &room))
+    ASSERT_NE(nullptr, find_npc_in("fixture_decl_npc", &room))
         << "setup 失败前 NPC 已加载";
     EXPECT_NE(nullptr, room.present_door("t_decl_door_b"))
         << "后续门条目不受 setup 错误影响";

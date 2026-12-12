@@ -8,15 +8,12 @@
 // 2. 心跳层——脚本已加载但契约失败（缺 update_condition 字段/update 抛错）
 //    时，update_condition 返回 0 清除条件项；另覆盖正常自减的成功路径。
 //
-// 末尾一节锁定数据集（lua-sample）的条件脚本契约：样本脚本才是玩家真正
-// 挂上的那一份，引擎契约绿了但样本写错（比如不递减 duration、归零不返回 0）
-// 时，仍会表现为「毒永远不解」。
-//
-// 样本一节自成套件 LuaSampleConditionTest：它跑在 sample 配置组的分片里
-// （script_root = lua-sample，见 test_config.sample.ini），样本脚本由引擎
-// 作为脚本根直接加载，不经任何拷贝。套件与配置组的对应关系登记在
-// run-unit-tests.ps1 的 $SampleSuites——一个套件需要的根必须全部落在它
-// 所在组的配置里，否则会串根。
+// 末尾一节锁定默认根（lua-default）的条件脚本契约：生产条件（投掷淬毒
+// 施加的 snake_poison）由引擎作为脚本根直接加载，不经任何拷贝——脚本写错
+// （比如不递减 duration、归零不返回 0）时，引擎契约绿了也仍会表现为
+// 「毒永远不解」。该节跑在默认配置组（script_root = tests/unit/lua-tests，
+// default_script_root = lua-default）：夹具根先于默认根被搜索，断言落在
+// lua-default 即证明脚本没被拷进夹具根。
 //
 //
 #include "pch.h"
@@ -81,12 +78,6 @@ protected:
         return true;
     }
 };
-
-// 样本世界的条件套件：跑在 sample 配置组（script_root = lua-sample，见
-// test_config.sample.ini），与 LuaConditionTest 分属不同配置组——同一分片
-// 只许一个组，故必须自成套件。夹具沿用 LuaConditionTest：它只建 CChar、
-// 不读任何夹具脚本文件，换根后依然成立。
-class LuaSampleConditionTest : public LuaConditionTest {};
 
 // ---------------------------------------------------------------------
 // 成功路径：脚本返回表且含 update_condition，duration 每跳自减并写回
@@ -237,27 +228,28 @@ TEST_F(LuaConditionTest, LoadFailure_RecoversWhenScriptFileAppears)
 }
 
 // ---------------------------------------------------------------------
-// 样本条件脚本契约：lua-sample/condition/snake_poison.lua
+// 默认根条件脚本契约：lua-default/condition/snake_poison.lua
 //
-// 样本作为脚本根被引擎直接加载（test_config.sample.ini 的
-// script_root = lua-sample），不经任何拷贝——条件名必须与条件脚本同名，
-// 而样本正是玩家真正挂上的那一份。
+// snake_poison 是引擎投掷淬毒（lua-default/skill/basic/throwing.lua）施加的
+// 生产条件，随该依赖一并落在默认根——由 default_script_root 直接加载，
+// 不经任何拷贝；条件名必须与条件脚本同名。
 // ---------------------------------------------------------------------
 
-// 样本条件脚本：挂载即写入条件项，逐拍扣血并递减 duration，归零后引擎清除条件项
-TEST_F(LuaSampleConditionTest, SampleScript_MountsTicksAndExpires)
+// 默认根条件脚本：挂载即写入条件项，逐拍扣血并递减
+// duration，归零后引擎清除条件项
+TEST_F(LuaConditionTest, DefaultRootScript_MountsTicksAndExpires)
 {
-    // 锁住加载来源：样本必须来自 lua-sample 根。退回「拷进夹具根」的旧做法
-    // 会让本断言变红——那时覆盖率也归不到 sample 名下。
+    // 锁住加载来源：该脚本必须来自 lua-default 根。退回「拷进夹具根」的旧做法
+    // 会让本断言变红——夹具根（tests/unit/lua-tests）先于默认根被搜索。
     CLuaEngine* engine = CLuaEngine::instance();
     ASSERT_NE(engine->load_script("snake_poison", LUA_SCRIPT_CONDITION),
               LUA_NOREF)
-        << "样本条件脚本必须可从脚本根直接加载";
+        << "条件脚本必须可从脚本根直接加载";
     LuaScript* script
         = engine->get_script("snake_poison", LUA_SCRIPT_CONDITION);
     ASSERT_NE(script, nullptr);
-    EXPECT_EQ(script->file.rfind("lua-sample/", 0), 0u)
-        << "样本必须来自 lua-sample 根，实际: " << script->file;
+    EXPECT_EQ(script->file.rfind("lua-default/", 0), 0u)
+        << "必须来自 lua-default 根，实际: " << script->file;
 
     ScopedCondition guard("snake_poison");
 

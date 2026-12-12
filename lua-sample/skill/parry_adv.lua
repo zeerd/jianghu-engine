@@ -15,9 +15,7 @@ return {
         return "但是被$n巧妙地格开了。"
     end,
 
-    valid_enable = function(self, usage)
-        return (usage == "parry") and 1 or 0
-    end,
+    usages = { "parry" },
 
     valid_learn = function(self, me)
         local basic = me:query_skill("parry", 1)

@@ -1,4 +1,4 @@
-﻿# E2E 未命中函数清单（按功能分组）
+# E2E 未命中函数清单（按功能分组）
 
 > **数据**：2026-11-09 18:19 轮 E2E（pass，src 行 71.6%），原始 281 条 = 官方清单 201 + 解析漏收 80。
 > **口径与局限**见 `docs/design/integration-test.md` §5.3；**域级不测裁定**见其 §6。
@@ -76,17 +76,17 @@
 - [ ] `CReward::distribute_party_exp` — src\combat\CReward.cpp:106
 - [ ] `~CReward` — src\combat\CReward.h:25
 - [ ] `CWeaponEffect::bash_weapon` — src\combat\WeaponEffect.cpp:17
-- [ ] `CSkill::has_magic` — src\skill\Skill.cpp:47
-- [ ] `CSkill::depends_on` — src\skill\Skill.cpp:59
-- [ ] `CSkill::query_action` — src\skill\Skill.cpp:83
-- [ ] `CSkill::query_attr` — src\skill\Skill.cpp:86
-- [ ] `CSkill::reset` — src\skill\Skill.cpp:127
-- [ ] `CSkill::query_dodge_msg` — src\skill\Skill.cpp:153 | 质疑 → 方案：入口通、只落脚本支——需补教材：一门不定义 query_dodge_msg 的闪避技能映射后被打，走基类默认台词
-- [ ] `CSkill::practice_skill` — src\skill\Skill.cpp:159 | 质疑 → 方案：同样入口通只落脚本支——剧本新增一步 practice 一门未定义 practice_skill 的可 enable 技能，走基类默认增长
-- [ ] `CSkill::valid_force_pro` — src\skill\Skill.cpp:173
-- [ ] `CSkill::hit_ob` — src\skill\Skill.cpp:237 | 质疑 → 方案：dataset 只定义 hit_ob 字段、无调用且无绑定可调，虚调用全经 CLuaSkill → 基类体死码，考虑删除（保留 CLuaSkill 路径）
-- [ ] `has_hit_ob` — src\skill\Skill.h:71
-- [ ] `has_query_action` — src\skill\Skill.h:73
+- [ ] `CSkill::has_magic` — src\skill\Skill.cpp:49
+- [ ] `CSkill::depends_on` — src\skill\Skill.cpp:60
+- [ ] `CSkill::query_action` — src\skill\Skill.cpp:85
+- [ ] `CSkill::query_attr` — src\skill\Skill.cpp:87
+- [ ] `CSkill::reset` — src\skill\Skill.cpp:129
+- [ ] `CSkill::query_dodge_msg` — src\skill\Skill.cpp:149 | 质疑 → 方案：入口通、只落脚本支——需补教材：一门不定义 query_dodge_msg 的闪避技能映射后被打，走基类默认台词
+- [ ] `CSkill::practice_skill` — src\skill\Skill.cpp:160 | 质疑 → 方案：同样入口通只落脚本支——剧本新增一步 practice 一门未定义 practice_skill 的可 enable 技能，走基类默认增长
+- [ ] `CSkill::valid_force_pro` — src\skill\Skill.cpp:174
+- [ ] `CSkill::hit_ob` — src\skill\Skill.cpp:238 | 质疑 → 方案：dataset 只定义 hit_ob 字段、无调用且无绑定可调，虚调用全经 CLuaSkill → 基类体死码，考虑删除（保留 CLuaSkill 路径）
+- [ ] `has_hit_ob` — src\skill\Skill.h:73
+- [ ] `has_query_action` — src\skill\Skill.h:75
 
 ## 5. 物品与容器（item / object）（14 条）
 
@@ -141,8 +141,8 @@
 - [ ] `~CLuaActiveRefGuard` — src\lua\LuaEngine.h:367
 - [ ] `~CLuaCalloutExecGuard` — src\lua\LuaEngine.h:382
 - [ ] `lua_do_action_base` — src\lua\LuaItem.inl:526 | 质疑 → 方案：随 do_action_base 回落教材一并带出（dataset 亦在用）
-- [ ] `CLuaSkill::base_query_action` — src\lua\LuaSkill.cpp:215 | 质疑 → 方案：被问的攻击技能全带 query_action——需补教材：一门不写 query_action 的高级攻击技能，练到上场打一次
-- [ ] `CLuaSkill::has_query_action` — src\lua\LuaSkill.cpp:228 | 质疑 → 方案：只被 base_query_action 调用，随上一条同一次调用一并带出
+- [ ] `CLuaSkill::base_query_action` — src\lua\LuaSkill.cpp:227 | 质疑 → 方案：被问的攻击技能全带 query_action——需补教材：一门不写 query_action 的高级攻击技能，练到上场打一次
+- [ ] `CLuaSkill::has_query_action` — src\lua\LuaSkill.cpp:240 | 质疑 → 方案：只被 base_query_action 调用，随上一条同一次调用一并带出
 
 ## 10. 引擎 · 网络 · 基础设施（engine / net / user）（12 条）
 

@@ -59,13 +59,12 @@ protected:
 
     static lua_State* HookL() { return CLuaEngine::instance()->get_state(); }
 
-    // 组合判定所需技能面：test_a/test_b 未定义 valid_combine（默认0），
-    // 分支必然落到 can_prepare_combine 判定
-    static void MakeCombineSkills(CChar* c, long hubo = 0)
+    // 组合判定所需技能面：test_a/test_b 未定义 valid_combine（默认 0），
+    // 钩子缺席时组合必被否决
+    static void MakeCombineSkills(CChar* c)
     {
         c->set_skill("test_a", 30);
         c->set_skill("test_b", 30);
-        if (hubo > 0) c->set_skill("hubo", hubo);
         c->query_skill_map()->set("unarmed", "test_a");
         c->query_skill_map()->set("finger", "test_b");
     }
@@ -191,21 +190,11 @@ TEST_F(CmdStandardMasterTest, Prepare_NoArgs)
     EXPECT_EQ(result, 0);
 }
 
-// ---------------- can_prepare_combine 三态（两个调用点） ----------------
-TEST_F(CmdStandardMasterTest, Prepare_TwoSkill_RealHookDeniesWithoutHubo)
-{
-    MakeCombineSkills(me);
-    g_notify_fail_msg[0] = '\0';
-    char cmd[]           = "test_a test_b";
-    EXPECT_EQ(CallPrepare(me, 0, cmd), 0);
-    EXPECT_STREQ(g_notify_fail_msg, "这两种拳术技能不能组合。");
-}
-
-// 缺席时仅由 valid_combine 决定：即使 hubo 技能充足也不放行
-TEST_F(CmdStandardMasterTest, Prepare_AbsentHook_IgnoresDatasetSkill)
+// ---------------- can_prepare_combine：缺席回落 valid_combine ----------------
+TEST_F(CmdStandardMasterTest, Prepare_AbsentHook_FallsBackToValidCombine)
 {
     RemoveCombineHook();
-    MakeCombineSkills(me, 100);
+    MakeCombineSkills(me);
     g_notify_fail_msg[0] = '\0';
     char cmd[]           = "test_a test_b";
     EXPECT_EQ(CallPrepare(me, 0, cmd), 0);
@@ -213,19 +202,34 @@ TEST_F(CmdStandardMasterTest, Prepare_AbsentHook_IgnoresDatasetSkill)
     EXPECT_STREQ(g_notify_fail_msg, "这两种拳术技能不能组合。");
 }
 
-TEST_F(CmdStandardMasterTest, Prepare_SingleSkill_SiteTwoFalseIsFinal)
+// 第二调用点（单技能补位）的前后对照：fixture_combine_ok 的 valid_combine
+// 恒放行——钩子缺席 → 放行；注入 false → 否决（钩子返回覆盖 valid_combine，
+// 只有 nil 才回落）
+TEST_F(CmdStandardMasterTest, Prepare_SingleSkill_HookFalseVetoesValidCombine)
 {
-    MakeCombineSkills(me);
+    me->set_skill("test_a", 30);
+    me->set_skill("fixture_combine_ok", 30);
+    me->query_skill_map()->set("unarmed", "test_a");
+    me->query_skill_map()->set("finger", "fixture_combine_ok");
+
     char first[] = "test_a";
     ASSERT_EQ(CallPrepare(me, 0, first), 1);
     ASSERT_EQ(me->query_skill_prepare()->get_count(), 1);
 
-    // 注入恒 false：能力判定以脚本返回为准
+    // 钩子缺席：fixture_combine_ok 的 valid_combine 放行 → 组合成立
+    char second[] = "fixture_combine_ok";
+    ASSERT_EQ(CallPrepare(me, 0, second), 1);
+    ASSERT_EQ(me->query_skill_prepare()->get_count(), 2);
+
+    // 复位到单技能在场，再注入恒 false：能力判定以脚本返回为准
+    char none[] = "none";
+    ASSERT_EQ(CallPrepare(me, 0, none), 1);
+    ASSERT_EQ(CallPrepare(me, 0, first), 1);
     luaL_dostring(HookL(),
                   "hooks.can_prepare_combine = function() return false end");
     g_notify_fail_msg[0] = '\0';
-    char second[]        = "test_b";
-    EXPECT_EQ(CallPrepare(me, 0, second), 0);
+    char third[]         = "fixture_combine_ok";
+    EXPECT_EQ(CallPrepare(me, 0, third), 0);
     RestoreCombineHook();
     EXPECT_STREQ(g_notify_fail_msg, "这种技能不能於你现有技能组合。");
 }
@@ -334,11 +338,13 @@ TEST_F(CmdStandardMasterTest, Enable_ListsMappedSkills)
 
 TEST_F(CmdStandardMasterTest, Enable_UnknownTypeRejected)
 {
+    // 种类合法性由技能脚本的 usages 清单判定：enable_sample 只认
+    // force/unarmed，未知种类 nope 在此被拒。
+    me->set_skill("enable_sample", 30);
     char arg[32]         = "nope enable_sample";
     g_notify_fail_msg[0] = '\0';
     EXPECT_EQ(CallEnable(me, 0, arg), 0);
-    EXPECT_STREQ(g_notify_fail_msg,
-                 "没有这个技能种类，用 enable ? 可以查看有哪些种类。");
+    EXPECT_STREQ(g_notify_fail_msg, "这个技能不能当成这种用途。");
 }
 
 TEST_F(CmdStandardMasterTest, Enable_UnlearnedSkillRejected)
@@ -424,6 +430,20 @@ TEST_F(CmdStandardMasterTest, Prepare_RejectsSkillNeverEnabled)
     g_notify_fail_msg[0] = '\0';
     EXPECT_EQ(CallPrepare(me, 0, arg), 0);
     EXPECT_STREQ(g_notify_fail_msg, "这种技能尚未激发或目前不能准备。");
+}
+
+// 能否组合由种类脚本的 unarmed 声明判定，引擎不持有空手种类清单：
+// 清单外但已声明的种类同样可进组合槽
+TEST_F(CmdStandardMasterTest, Prepare_KindDeclaresUnarmedOutsideLegacyList)
+{
+    me->set_skill("test_a", 30);
+    me->set_skill("unarmed_decl_sample", 30);
+    me->query_skill_map()->set("unarmed_decl_sample", "test_a");
+
+    char arg[16]         = "test_a";
+    g_notify_fail_msg[0] = '\0';
+    EXPECT_EQ(CallPrepare(me, 0, arg), 1);
+    EXPECT_STREQ(me->query_skill_prepared("unarmed_decl_sample"), "test_a");
 }
 
 TEST_F(CmdStandardMasterTest, Prepare_RejectsThirdCombo)

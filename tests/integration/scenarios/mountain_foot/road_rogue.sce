@@ -4,8 +4,7 @@
 #   /fight 切磋 → CNpc::accept_fight → do_bishi 比试房，**全程不碰杀意名单**
 #   /kill  记仇 → cmd_hit_ob + 双向 set_killer（源码注释即「记仇的」）
 #   sample_road_rogue：
-#     do_talk「挑衅」按强人自己那份追杀名单分岔（duanjia_sword.lua 的
-#       target:is_killing(me) 同向）——第一次 set_killer 记账、名单已在则报出真支。
+#     do_talk「挑衅」按强人自己那份追杀名单分岔——第一次 set_killer 记账、名单已在则报出真支。
 #       **set_killer 不开打**，它只把人写进名单（下次进房由 CChar::init 的 hatred
 #       分支自动开战），所以同一句可以反复问；
 #     do_talk「讨教」→ fight_ob 还手但不记账——这一句才真正开战；

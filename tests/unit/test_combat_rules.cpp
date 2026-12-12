@@ -5,8 +5,8 @@
 //   attack_gate：默认数据集（lua-default/data/hooks.lua）实现新手保护——
 //   玩家互斗任一方等级 <75 → {reason="才入江湖，何必动刀动枪。"}，NPC
 //   不受此限； 询问点收拢在 CChar::cmd_hit_ob，kill / fight_ob / AutoFight
-//   一切动手路径 统一在此问一次（kill 命令层不自行询问）。 guard_response /
-//   kill_settle 由自定义数据集规则给出（本文件用例内改写）。
+//   一切动手路径 统一在此问一次（kill 命令层不自行询问）。 kill_settle 由
+//   自定义数据集规则给出（本文件用例内改写）。
 // 另验证可扩展性：另一数据集可在同一 phase 追加规则而 C++ 零改动。
 // 钩子缺席回退由 CLuaHookCall 统一保证（call 失败按 nil）。
 //
@@ -135,35 +135,6 @@ TEST_F(CombatRulesTest, AttackGate_DefaultRule_NpcAttackerAllowed)
     EXPECT_TRUE(combat_rule_reason("attack_gate", npc, victim).empty());
 
     delete npc;
-    delete victim;
-}
-
-// ---------------------------------------------------------------------------
-// guard_response：命中型询问（{yes=true}）
-// ---------------------------------------------------------------------------
-TEST_F(CombatRulesTest, GuardResponse_NoCorps_NoHit)
-{
-    CUser* me     = MakeUser("散客", "gr_atk2");
-    CUser* victim = MakeUser("路人", "gr_vic2");
-
-    EXPECT_FALSE(combat_rule_yes("guard_response", me, victim));
-
-    delete me;
-    delete victim;
-}
-
-TEST_F(CombatRulesTest, GuardResponse_Stranger_NoHit)
-{
-    ScopedRoom room("gr_corps3");
-    ASSERT_NE(room.get(), nullptr);
-
-    CUser* me     = MakeUser("帮徒", "gr_atk3");
-    CUser* victim = MakeUser("无辜", "gr_vic3");
-    me->set("corps/id", "gr_corps3");
-
-    EXPECT_FALSE(combat_rule_yes("guard_response", me, victim));
-
-    delete me;
     delete victim;
 }
 

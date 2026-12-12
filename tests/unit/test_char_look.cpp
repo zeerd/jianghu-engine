@@ -165,9 +165,9 @@ TEST_F(CharLookTest, DoLook_WizardSeesExtras)
     me->set("grant", (long)100);  // is_wizard(me) true
     ob->set("daily/family/少林派/daily", (long)50);
     ob->set_temp("apply/mf", (long)30);
-    ob->set("misc/beekeeping/flower_supply", (long)7);
-    ob->set("misc/leisure/spark_supply", (long)8);
-    ob->set("misc/alms/alms_supply", (long)9);
+    ob->set("misc/fixture_a/a_supply", (long)7);
+    ob->set("misc/fixture_b/b_supply", (long)8);
+    ob->set("misc/fixture_c/c_supply", (long)9);
     ob->set("con", (long)20);
     EXPECT_EQ(ob->do_look(me), 0);
 }

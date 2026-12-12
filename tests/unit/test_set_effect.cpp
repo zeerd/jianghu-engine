@@ -1,10 +1,11 @@
 // test_set_effect.cpp - CSetEffect 阶段分派单元测试
 //
-// 覆盖 dispatch 的阶段过滤、真实套装规则的匹配矩阵（套装键/门派/招架
-// 映射）与脚本钩子契约（接管/写回/缺席回落/参数传递）。管线级特效行为
-// 由 test_attack.cpp 按行为基线覆盖，此处只测分派框架本身。
+// 覆盖 dispatch 的阶段过滤与脚本钩子契约（接管/写回/缺席回落/参数传递）。
+// 管线级特效行为由 test_attack.cpp 按行为基线覆盖，此处只测分派框架本身；
+// 套装键/门派/招架映射这类套装规则属钩子脚本的内容逻辑，其判定面不在引擎
+// 交付物内，不作单测被测对象。
 //
-// 自定义钩子测试在断言前恢复 boot 加载的参考实现，测试顺序无关。
+// 自装钩子用例在断言后恢复钩子原状（缺席），测试顺序无关。
 //
 #include "pch.h"
 
@@ -14,7 +15,6 @@
 #include "Item.h"
 #include "LuaEngine.h"
 #include "test_lua_env.h"
-#include "Mapping.h"
 #include "SetEffect.h"
 
 class SetEffectTest : public ::testing::Test {
@@ -40,18 +40,6 @@ protected:
         room.move(nullptr);
     }
 
-    static void SetFamily(CChar* ch, const char* name)
-    {
-        CMapping fam;
-        fam.set("family_name", name);
-        ch->set("family", fam);
-    }
-
-    static void MapParry(CChar* ch, const char* skill)
-    {
-        ch->query_skill_map()->set("parry", skill);
-    }
-
     AttackContext MakeCtx()
     {
         AttackContext ctx;
@@ -60,60 +48,6 @@ protected:
         return ctx;
     }
 };
-
-// ====================================================================
-// matches 谓词矩阵：套装键 / 门派 / 招架映射 任一不符即不触发
-// ====================================================================
-TEST_F(SetEffectTest, Matches_MissingSetKey_DoesNotFire)
-{
-    SetFamily(&victim, "明教");
-    MapParry(&victim, "qiankun_danuoyi");  // 无 taozhuang/m
-
-    AttackContext ctx = MakeCtx();
-    EXPECT_FALSE(CSetEffect::dispatch(ctx, SetEffectPhase::ParryLanded));
-    EXPECT_EQ(victim.query_temp("qiankun/dodge"), 0);
-}
-
-TEST_F(SetEffectTest, Matches_FamilyMismatch_DoesNotFire)
-{
-    victim.set_temp("taozhuang/m", 1);
-    SetFamily(&victim, "古墓派");
-    MapParry(&victim, "qiankun_danuoyi");
-
-    AttackContext ctx = MakeCtx();
-    EXPECT_FALSE(CSetEffect::dispatch(ctx, SetEffectPhase::ParryLanded));
-    EXPECT_EQ(victim.query_temp("qiankun/dodge"), 0);
-}
-
-TEST_F(SetEffectTest, Matches_ParrySkillMismatch_DoesNotFire)
-{
-    SetFamily(&victim, "明教");
-    victim.set_temp("taozhuang/m", 1);
-    MapParry(&victim, "douzhuan_xingyi");  // 明教规则要求 qiankun_danuoyi
-
-    AttackContext ctx = MakeCtx();
-    EXPECT_FALSE(CSetEffect::dispatch(ctx, SetEffectPhase::ParryLanded));
-    EXPECT_EQ(victim.query_temp("qiankun/dodge"), 0);
-}
-
-// 武器门控：套装键/门派匹配但攻击方空手时，古墓夺武器规则不触发
-TEST_F(SetEffectTest, Matches_RequireWeapon_UnarmedDoesNotFire)
-{
-    SetFamily(&victim, "古墓派");
-    victim.set_temp("taozhuang/u_4", 1);
-
-    AttackContext ctx = MakeCtx();
-    ctx.damage        = 5;
-
-    // 门控若失效，每次误触概率 1/5；200 轮使漏检概率低于 1e-19
-    bool fired = false;
-    for (int i = 0; i < 200 && !fired; i++) {
-        fired = CSetEffect::dispatch(ctx, SetEffectPhase::ParryMissed);
-    }
-    EXPECT_FALSE(fired) << "空手时夺武器一次都不应触发";
-    EXPECT_EQ(ctx.damage, 5);
-    EXPECT_EQ(ctx.result.find("抓住"), std::string::npos);
-}
 
 // ====================================================================
 // 脚本钩子契约：接管 / 写回 / 缺席回落 / 参数传递

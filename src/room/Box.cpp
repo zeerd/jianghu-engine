@@ -6,6 +6,7 @@
 #include "Global.h"
 
 #include "../db/Sql.h"
+#include "../lua/LuaEngine.h"
 
 extern bool g_reboot;
 
@@ -80,7 +81,14 @@ int CBox::handle_action(char* comm, CChar* me, char* arg)
         const DTItemList* t = me->get_item_list();
 
         for (auto key : *t) {
-            if (EQUALSTR(key->querystr("base_name"), "key")) {
+            // 钥匙按脚本声明的 type 认（type 词表由引擎定义、脚本填写，
+            // 文件名不参与判定），再比 password 认配对。先判脚本存在：
+            // coin/box 等 C++ 自有类型没有脚本，直接取 type 会走加载失败。
+            const char* key_base = key->querystr("base_name");
+            if (g_LuaEngine->script_exists(key_base, LUA_SCRIPT_ITEM)
+                && EQUALSTR(
+                    g_LuaEngine->get_script_type(key_base, LUA_SCRIPT_ITEM),
+                    "key")) {
                 // 试开
                 if (key->query("password") == query("password")) {
                     char msg[255];

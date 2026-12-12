@@ -221,6 +221,22 @@ TEST_F(LuaNpcScriptTest, HandleAction_RunsScript)
     Free(npc);
 }
 
+// 玩家命令先落到房间：房间自身不处理时转给室内物件，NPC 的四参钩子
+// （脚本 handle_action4）经这条转发链可达
+TEST_F(LuaNpcScriptTest, RoomForward_DeliversToNpcHandleAction4)
+{
+    CNpc* npc = Spawn("t_fixture_npc");
+    ASSERT_NE(npc, nullptr);
+
+    char comm[32] = "bow";
+    char arg[32]  = "";
+    char tar[32]  = "";
+    EXPECT_EQ(room.handle_action(comm, me, arg, tar), 0);
+    EXPECT_STREQ(npc->querystr("last_action"), "bow");
+
+    Free(npc);
+}
+
 TEST_F(LuaNpcScriptTest, AcceptObject_RunsScript)
 {
     CNpc* npc = Spawn("t_fixture_npc");

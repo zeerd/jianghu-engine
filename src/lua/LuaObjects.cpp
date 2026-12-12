@@ -37,7 +37,18 @@ std::unique_ptr<CCondition> create_condition(string base_name)
 {
     // condition 已全部 lua 化：直接创建 Lua 脚本 condition。
     // 脚本缺失/损坏由 CLuaCondition::init 拒绝挂载，不在工厂层兜底。
-    return std::make_unique<CLuaCondition>(base_name.c_str());
+    std::unique_ptr<CCondition> cnd
+        = std::make_unique<CLuaCondition>(base_name.c_str());
+
+    // 「是否中毒」由状态脚本的 poison 字段申报，创建时读一次缓存在状态
+    // 对象上：判定走热路径不碰脚本；脚本热重载会摘 condition 缓存，声明
+    // 变更随重建生效。无脚本的条件名不发起加载，缺席文件不刷 ERROR。
+    if (g_LuaEngine->script_exists(base_name.c_str(), LUA_SCRIPT_CONDITION)
+        && g_LuaEngine->get_script_bool_field(base_name.c_str(),
+                                              LUA_SCRIPT_CONDITION, "poison"))
+        cnd->set("poison", 1);
+
+    return cnd;
 }
 
 // C++ 直接构造的 base_name：这些没有脚本也照常创建。名单只此一处，

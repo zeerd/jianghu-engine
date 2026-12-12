@@ -7,6 +7,13 @@
 #include "LuaNpc.h"    // CLuaNpc/Vendor/BankOwner/MirrorNpc
 #include "LuaSkill.h"  // CLuaSkill
 
+// 随身物品替身：四参 handle_action 被问到即吞掉命令——用来验证「四参基类
+// 回退 = 角色基类的随身物品转发」这条链确实走到了物品上。
+class InterceptingGear : public CItem {
+public:
+    int handle_action(char*, CChar*, char*, char*) override { return 1; }
+};
+
 class BindGlueTest : public BindTest {
 protected:
     CChar ch;  // not a CLua* template -> base_* guards return 0
@@ -211,7 +218,7 @@ TEST_F(BindGlueTest, BaseDispatchersRealTypes)
         EXPECT_EQ(1, CallRetCount(l_base_do_talk, 3)) << "Npc 支(361,362)";
     }
 
-    // ---- l_base_handle_action4：Room/FBRoom/Npc 三支 ----
+    // ---- l_base_handle_action4：Room/FBRoom/Vendor/BankOwner/Npc 五支 ----
     {
         CLuaRoom r("fixture_prefix_room");
         lua_bind_push_object(L, &r);
@@ -233,6 +240,35 @@ TEST_F(BindGlueTest, BaseDispatchersRealTypes)
         lua_pushstring(L, "go north");
         lua_bind_push_object(L, &ch);
         EXPECT_EQ(1, CallRetCount(l_base_handle_action4, 3)) << "Npc(496,500)";
+    }
+    // 商家/银行只重写了三参业务入口（名字隐藏掉 CChar 的四参版本）：四参
+    // 回退必须落到角色基类的随身物品转发，否则环境转发会把命令当成
+    // list/buy/deposit 先交给业务入口。
+    {
+        CLuaVendor v("t_error_vendor");
+        InterceptingGear gear;
+        gear.set_name("货", "bind_vendor_gear");
+        gear.move(&v);
+
+        lua_bind_push_object(L, &v);
+        lua_pushstring(L, "north");
+        lua_bind_push_object(L, &ch);
+        EXPECT_EQ(1, (int)CallInt(l_base_handle_action4, 3)) << "Vendor 支";
+
+        gear.move(nullptr);
+    }
+    {
+        CLuaBankOwner b("t_error_bankowner");
+        InterceptingGear gear;
+        gear.set_name("银票", "bind_bank_gear");
+        gear.move(&b);
+
+        lua_bind_push_object(L, &b);
+        lua_pushstring(L, "north");
+        lua_bind_push_object(L, &ch);
+        EXPECT_EQ(1, (int)CallInt(l_base_handle_action4, 3)) << "BankOwner 支";
+
+        gear.move(nullptr);
     }
 
     // ---- l_base_init：Npc/FB 两支(542,567) ----

@@ -115,6 +115,47 @@ TEST_F(CharStateTest, GetStateMsg_BusyFlag)
     EXPECT_NE(msg.find("bsy=1&"), std::string::npos) << "忙 → 字段在场";
 }
 
+// ---------------- 中毒标志 poi：按 poison 申报字段判定 ----------------
+// 字段申报而非名字子串：申报了就置；名字含 poison 未申报则不置。
+
+TEST_F(CharStateTest, GetStateMsg_PoisonDeclaredSetsFlag)
+{
+    ASSERT_TRUE(ch->apply_condition("poison", 5, 0));
+    std::string msg = "&C=1&T=1&";
+    ch->get_state_msg(msg);
+    EXPECT_NE(msg.find("poi=1&"), std::string::npos) << "申报 poison → poi=1";
+    ch->apply_condition("poison", 0, 0);
+}
+
+TEST_F(CharStateTest, GetStateMsg_PoisonNameWithoutDeclarationNoFlag)
+{
+    ASSERT_TRUE(ch->apply_condition("poison_x", 5, 0));
+    std::string msg = "&C=1&T=1&";
+    ch->get_state_msg(msg);
+    EXPECT_EQ(msg.find("poi="), std::string::npos)
+        << "名字含 poison 但未申报 → 不置";
+    ch->apply_condition("poison_x", 0, 0);
+}
+
+TEST_F(CharStateTest, GetStateMsg_PoisonDeclarationWithoutNameSetsFlag)
+{
+    ASSERT_TRUE(ch->apply_condition("toxin", 5, 0));
+    std::string msg = "&C=1&T=1&";
+    ch->get_state_msg(msg);
+    EXPECT_NE(msg.find("poi=1&"), std::string::npos)
+        << "申报 poison 而名字不含 poison → 置";
+    ch->apply_condition("toxin", 0, 0);
+}
+
+// damage_ 前缀键是条件的伤害记账项，不是状态：单独存在时不算中毒。
+TEST_F(CharStateTest, IsPoisoned_IgnoresDamageBookkeepingKey)
+{
+    ch->set("condition/damage_snake_poison", (long)1);
+    EXPECT_FALSE(ch->is_poisoned());
+    ch->del("condition/damage_snake_poison");
+    ch->del("condition");
+}
+
 // ---------------- send_state ----------------
 // broadcast=true：房间内其他玩家收到状态标志精简包（含 tea=，不含 hp=/att=）。
 TEST_F(CharStateTest, SendState_Broadcast_ReachesOtherUsers)

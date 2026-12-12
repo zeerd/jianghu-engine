@@ -491,7 +491,7 @@ TEST_F(ThrowingTest, DoSneak_HitWhileFighting_DamagesAndPoisons)
     EXPECT_TRUE(hit) << "开战偷袭必然命中";
     EXPECT_TRUE(me->has("淬了毒的")) << "毒攻流的出手预告";
     EXPECT_LT(targ->query("hp"), 100) << "开战偷袭结算暗器伤害";
-    EXPECT_NE(0, targ->query_condition("feng_poison")) << "淬毒命中附毒";
+    EXPECT_NE(0, targ->query_condition("snake_poison")) << "淬毒命中附毒";
     EXPECT_EQ(2000 - sneaks, dart->query_amount()) << "每次出手消耗一枚暗器";
 }
 

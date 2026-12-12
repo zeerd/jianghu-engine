@@ -3,14 +3,14 @@
 // 目标：证明 base="force" 的 Lua 技能脚本在 create() 之后，真的能施放复元术。
 //
 // 背景：复元术由基本内功的 Lua 脚本（lua-default/skill/basic/force.lua）用
-//        add_magic("recover", …, "do_recover") 注册。本技能声明可当内功用
-//        （valid_enable），引擎在 create 收尾时把基础内功的法术继承过来，
+//        add_magic("recover", …, "do_recover") 注册。本技能 usages 声明可当
+//        内功用，引擎在 create 收尾时把基础内功的法术继承过来，
 //        因此 Cast("recover") 走"命中继承项 → 转发归属技能 → 执行基本内功
 //        脚本里的 do_recover"这条真实路径。
 //
 // 这条测试同时充当"法术继承机制"的守卫：
 //   - 基础内功脚本漏掉 add_magic("recover", …) → 继承不到 → 本测试失败；
-//   - 技能漏声明 valid_enable → 继承不到 → 本测试失败。
+//   - 技能漏声明 usages → 继承不到 → 本测试失败。
 //
 // 脚本来源：test_config.ini 的 script_root = lua-sample，
 //          → lua-sample/skill/hitmsg_sample.lua（base = "force"）。

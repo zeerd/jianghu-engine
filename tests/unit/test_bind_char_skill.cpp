@@ -177,14 +177,14 @@ TEST_F(BindCharSkillTest, ValidForce)
     ASSERT_NE(ensure_lua_env(), nullptr);
 
     CSkill skill;
-    skill.set("valid_force", "zixia_shengong");
+    skill.set("valid_force", "fixture_force_ok");
 
     lua_bind_push_object(L, &skill);
-    lua_pushstring(L, "zixia_shengong");
+    lua_pushstring(L, "fixture_force_ok");
     EXPECT_EQ(1, CallInt(l_valid_force, 2));
 
     lua_bind_push_object(L, &skill);
-    lua_pushstring(L, "beiming_shengong");
+    lua_pushstring(L, "fixture_force_other");
     EXPECT_EQ(0, CallInt(l_valid_force, 2));
 }
 

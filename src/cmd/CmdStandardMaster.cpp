@@ -599,11 +599,6 @@ int CCmdStandard::enable(CChar* me, int32_t target, char* arg)
 {
     CMapping* m;
     char msg[255];
-    char valid_types[22][10]
-        = {"music", "dagger", "hammer", "leg",   "axe",      "unarmed",
-           "sword", "blade",  "staff",  "club",  "throwing", "force",
-           "parry", "dodge",  "magic",  "whip",  "lingfa",   "finger",
-           "hand",  "cuff",   "claw",   "strike"};
 
     if (strcmp(arg, "check") == 0 && is_wizard(me)) {
         me = find_player(target);
@@ -614,14 +609,17 @@ int CCmdStandard::enable(CChar* me, int32_t target, char* arg)
         m = me->query_skill_map();
         if (!m->get_count()) return notify_fail("你现在没有使用任何特殊技能。");
 
+        // 列 skill_map 的实际键：只有激发过的种类才会进 map，种类全集
+        // 无须由 C++ 维护。
         tell_object(me, "以下是你目前使用中的特殊技能。");
-        for (int i = 0; i < 22; i++) {
-            if (!me->query_skill(valid_types[i])) continue;
-
-            const char* ptr = m->querystr(valid_types[i]);
-            tell_object(me, snprintf(msg, 255, "%s：%s  有效等级：%d",
-                                     valid_types[i], ptr[0] ? ptr : "无",
-                                     me->query_skill(valid_types[i])));
+        CVector kinds;
+        m->keys(kinds);
+        for (int i = 0; i < kinds.count(); i++) {
+            const char* kind = kinds[i];
+            const char* ptr  = m->querystr(kind);
+            tell_object(me,
+                        snprintf(msg, 255, "%s：%s  有效等级：%d", kind,
+                                 ptr[0] ? ptr : "无", me->query_skill(kind)));
         }
         return 1;
     }
@@ -633,15 +631,9 @@ int CCmdStandard::enable(CChar* me, int32_t target, char* arg)
     if (map_to.empty())
         return notify_fail("指令格式：enable [<技能种类> <技能名称>|none]");
 
-    std::string base_skill;
-
-    for (int i = 0; i < 22; i++)
-        if (strcmp(valid_types[i], ski.c_str()) == 0)
-            base_skill = valid_types[i];
-
-    if (base_skill.empty())
-        return notify_fail(
-            "没有这个技能种类，用 enable ? 可以查看有哪些种类。");
+    // 种类是否合法由技能脚本的 usages 清单判定（脚本声明种类，引擎判成员），
+    // C++ 不再维护种类白名单；ski 经 analyse_string 已截到首个词。
+    std::string base_skill = ski;
 
     if (strcmp(map_to.c_str(), "none") == 0) {
         me->map_skill(base_skill.c_str());
@@ -660,7 +652,7 @@ int CCmdStandard::enable(CChar* me, int32_t target, char* arg)
     if (!me->query_skill(map_to.c_str(), 1))
         return notify_fail("你不会这种技能。");
 
-    if (!load_skill(map_to.c_str())->valid_enable(base_skill.c_str()))
+    if (!load_skill(map_to.c_str())->can_enable(base_skill))
         return notify_fail("这个技能不能当成这种用途。");
 
     me->map_skill(base_skill.c_str(), map_to.c_str());
@@ -699,13 +691,28 @@ static bool can_prepare_combine(CChar* me, const char* skill_a,
     return hook.result_bool();
 }
 
+// 反查技能激发在哪个空手种类槽下：种类是否空手由种类脚本的 unarmed
+// 申报判定，引擎不持有空手种类清单。未激发、或该种类不申报空手时回空串。
+static std::string find_unarmed_kind(CMapping* smap, const char* skill)
+{
+    CVector kinds;
+    smap->keys(kinds);
+
+    std::string found;
+    for (int i = 0; i < kinds.count(); i++) {
+        const char* kind = kinds[i];
+        CSkill* sk       = load_skill(kind);
+        if (!sk || !sk->is_unarmed()) continue;
+        if (EQUALSTR(smap->querystr(kind), skill)) found = kind;
+    }
+    return found;
+}
+
 // 空手组合 有双手互博可以任意组合空手技能。
 int CCmdStandard::prepare(CChar* me, int32_t target, char* arg)
 {
     CMapping* smap = me->query_skill_map();
     std::string basic1, basic2;
-    char valid_types[7][10]
-        = {"unarmed", "finger", "hand", "cuff", "claw", "strike", "leg"};
 
     if (!smap->get_count())
         return notify_fail("你现在没有使用任何有效特殊技能。");
@@ -742,12 +749,8 @@ int CCmdStandard::prepare(CChar* me, int32_t target, char* arg)
         if (!can_prepare_combine(me, arg, map_to))
             return notify_fail("这两种拳术技能不能组合。");
 
-        for (int i = 0; i < 7; i++) {
-            if (EQUALSTR(smap->querystr(valid_types[i]), arg))
-                basic1 = valid_types[i];
-            if (EQUALSTR(smap->querystr(valid_types[i]), map_to))
-                basic2 = valid_types[i];
-        }
+        basic1 = find_unarmed_kind(smap, arg);
+        basic2 = find_unarmed_kind(smap, map_to);
 
         if (basic1.empty() || basic2.empty())
             return notify_fail("这两种拳术尚未激发或目前不能准备。");
@@ -769,10 +772,7 @@ int CCmdStandard::prepare(CChar* me, int32_t target, char* arg)
         if (pmap->get_count() == 1 && !can_prepare_combine(me, arg, v[0]))
             return notify_fail("这种技能不能於你现有技能组合。");
 
-        for (int i = 0; i < 7; i++) {
-            if (EQUALSTR(smap->querystr(valid_types[i]), arg))
-                basic1 = valid_types[i];
-        }
+        basic1 = find_unarmed_kind(smap, arg);
 
         if (basic1.empty())
             return notify_fail("这种技能尚未激发或目前不能准备。");

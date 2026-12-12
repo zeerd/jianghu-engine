@@ -762,8 +762,8 @@ bool CLuaEngine::get_script_str_field(const char* name, LuaScriptType type,
 }
 
 // 获取脚本的 type 字段（用于 Item/Room 选择基类）
-// def 为默认值：具体取值（如 "equip"/"food"）由数据集脚本定义，
-// C++ 只按字符串比对自身需要的基类选择值
+// def 为默认值：type/base 取值词表由引擎定义（如 "equip"/"food"），
+// 脚本按词表填写，C++ 按词表比对选择自身需要的基类
 const char* CLuaEngine::get_script_type(const char* name, LuaScriptType type,
                                         const char* def)
 {

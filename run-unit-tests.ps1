@@ -324,8 +324,7 @@ $ConfigGroupFile = [ordered]@{
     default = "test_config.ini"         # script_root=夹具根, default=lua-default
     sample  = "test_config.sample.ini"  # script_root=lua-sample, default=lua-default
 }
-$SampleSuites = @("LuaSampleConditionTest", "SampleFoodPoisonTest",
-    "SampleWoodenDummyTest")
+$SampleSuites = @("SampleFoodPoisonTest", "SampleWoodenDummyTest")
 
 $entries = foreach ($kv in $engineSuites.GetEnumerator()) {
     $grp = if ($SampleSuites -contains [string]$kv.Key) { "sample" } else { "default" }

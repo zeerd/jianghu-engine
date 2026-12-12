@@ -17,7 +17,7 @@
 
 | 概念 | 含义 | 存放位置 |
 |:---|:---|:---|
-| **技能种类（usage）** | 22 个固定种类：`throwing` / `force` / `unarmed` / `sword` / `parry` / … | `CCmdStandard::enable`（`src/cmd/CmdStandardMaster.cpp`）、`CLuaSkillT::setup_base_skill`（`src/lua/LuaSkill.cpp`） |
+| **技能种类（usage）** | 技能可被激发到的槽：`throwing` / `force` / `unarmed` / `sword` / `parry` / … | 各技能脚本的 `usages` 清单（`CLuaSkill::setup_usages`，`src/lua/LuaSkill.cpp`） |
 | **基础技能** | 与种类同名的技能，即"这一类的默认技能"：`throwing` / `force` / … | 脚本 `lua-default/skill/basic/<种类>.lua` |
 | **高级技能** | 玩家用 `enable <种类> <高级技能>` 顶替某一种类的高级技能：`throw_adv` / `force_adv` / … | 脚本 `lua-sample/skill/<高级技能>.lua` |
 
@@ -71,20 +71,17 @@ add_magic(名称, 显示名, mp, ap, 目标, 施法时机, Lua函数名 [, hosti
 
 ### 3.2 继承：基础技能的法术登记到高级技能上
 
-高级技能声明自己能顶替哪些种类（`valid_enable`），引擎据此决定继承谁：
+高级技能用 `usages` 声明自己能顶替哪些种类，引擎据此决定继承谁：
 
 ```lua
 -- lua-sample/skill/throw_adv.lua
-base = "throwing",                            -- 选 C++ 基类（见 §3.4）
-valid_enable = function(self, usage)
-    return (usage == "throwing") and 1 or 0   -- 我能当"投掷"用
-end,
+usages = { "throwing" },                      -- 我能当"投掷"用
 ```
 
 技能创建收尾时（`src/lua/LuaSkill.cpp` 的 `CLuaSkill::inherit_base_magics`）：
 
 ```
-对每个 valid_enable 为真的种类 U：
+对清单里的每个种类 U：
     U 即基础技能名 → load_skill("throwing") → 把它的法术表拷进本技能
 ```
 
@@ -118,7 +115,7 @@ end,
 - 脚本里**不需要**（也不该有）`base = "force"` / `base = "throwing"` 字段 ——
   它曾经用来选 C++ 基类（`CForce` / `CThrowing`），那两个类已随实现下沉而删除。
   引擎不读这个字段，数据集里留着也无害。
-- **"属于哪一族"由 `valid_enable` 声明**（§3.2）：能顶替哪些技能种类，
+- **"属于哪一族"由 `usages` 声明**（§3.2）：能顶替哪些技能种类，
   就继承哪些种类的基础技能 —— 族标识与继承来源是同一件事，不需要两个字段。
 
 > C++ 侧只剩两层：`CSkill`（法术表与施法流程的骨架）+ `CLuaSkill`（脚本分派）。
@@ -271,9 +268,7 @@ CLuaSkillT::hit_ob(me, victim, damage)
 ```lua
 -- lua-sample/skill/my_throwing.lua
 return {
-    valid_enable = function(self, usage)       -- 声明能顶替的种类
-        return (usage == "throwing") and 1 or 0
-    end,
+    usages = { "throwing" },                  -- 能顶替的种类
 
     create = function(self)
         self:set_name("我的高级投掷")
@@ -292,7 +287,7 @@ return {
 
 1. **法术实现只写一份在 Lua 里**；C++ 侧不再有法术实现，也不再有族基类
    （脚本里不需要 `base` 字段，§3.4）。
-2. 声明了 `valid_enable` 就会**自动继承**基础技能的法术（如基本投掷的 `sneak`），
+2. 声明了 `usages` 就会**自动继承**基础技能的法术（如基本投掷的 `sneak`），
    不需要、也不应该手工调用基类 `create`（技能侧没有这个钩子）。
 3. `add_magic` 的 `hostile` 要显式写：自身调理类传 `0`。
 4. 脚本文件名 = 数据键 = `base_name`（`lua-default/skill/basic/throwing.lua` 的键是 `throwing`）。
@@ -308,6 +303,7 @@ return {
 | 文件 | 锁定的契约 |
 |:---|:---|
 | `tests/unit/test_skill_magic_inherit.cpp` | 继承登记、归属转发、同名以自身为准、无幽灵法术、基础技能摘除时继承者连带重建 |
+| `tests/unit/test_skill_usages.cpp` | `usages` 清单成员判定、`base_skill` 串按声明序、未声明清单的技能不占槽 |
 | `tests/unit/test_skill_cast.cpp` | AP 闸门与扣减、受术者状态刷新（敌意/非敌意/无目标三种） |
 | `tests/unit/test_skill_throwing.cpp` | 偷袭的六道守卫与两种结局（全部经 `cast` 真实施法路径）；出招姿势与高级投掷的姿势继承 |
 | `tests/unit/test_force_adv_recover.cpp` | 复元术（继承自基本内功）的可用性与缩比治疗；内功反震（扣蓝/夹取/反震四档播报）；高级内功继承基本内功的反震 |
@@ -322,13 +318,13 @@ return {
 
 | 现象 | 原因 | 处理 |
 |:---|:---|:---|
-| 高级技能放不出基础技能的法术 | 技能没声明 `valid_enable`（不继承），或脚本没 `add_magic` | 补 `valid_enable` / `add_magic` |
+| 高级技能放不出基础技能的法术 | 技能没声明 `usages`（不继承），或脚本没 `add_magic` | 补 `usages` / `add_magic` |
 | 法术"找不到"但没报错 | 继承项的 `lua_func` 在本脚本里不存在 | 检查基础技能脚本是否真的实现了该函数 |
 | 自身调理法术误挂 PK 标记 | `add_magic` 漏传 `hostile=0` | 显式传 `0` |
 | `cast <高级技能> <法术>` 报"请先准备技能" | 第一个参数必须是**种类名** | `cast throwing feixing` |
-| 客户端技能面板没有继承来的法术 | 高级技能没声明 `valid_enable` | 补声明 |
+| 客户端技能面板没有继承来的法术 | 高级技能没声明 `usages` | 补声明 |
 | 改了基础技能脚本，高级技能没跟着变 | 需触发重载（`reload`）让技能重建并重新继承 | `reload <脚本名>` |
 | 内功反震毫无动静（伤害加成为 0） | 脚本里引用了**不存在的常量**（如凭空写一个 `IS_XXX`）→ `me:Query(nil)` 抛错，回调每次都在那一行中断 | 删掉不存在的常量；`hit_ob` 的实现只留一份在 Lua |
-| 高级内功没有反震 | 脚本没写 `hit_ob` 且没声明 `valid_enable`（无从判断基础技能） | 声明 `valid_enable("force")` |
-| 高级技能没有出招姿势，近战中止 | 脚本没写 `query_action` 且没声明 `valid_enable` | 声明 `valid_enable("throwing")`，或自己写 `query_action` |
+| 高级内功没有反震 | 脚本没写 `hit_ob` 且没声明 `usages`（无从判断基础技能） | 声明 `usages = { "force" }` |
+| 高级技能没有出招姿势，近战中止 | 脚本没写 `query_action` 且没声明 `usages` | 声明 `usages = { "throwing" }`，或自己写 `query_action` |
 | Lua 回调静默失败 | 回调里报错只记日志（`Lua skill hit_ob failed [...]`），调用方拿到空结果 | 看日志里的 Lua 报错；用单测经脚本回调触发，不要直调 C++ 函数 |

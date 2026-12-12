@@ -1,11 +1,9 @@
 -- hitmsg_sample.lua  示例技能
 -- hit_ob 返回 (damage, 命中消息) 双返回值：消息由战斗结算追加到战报
 --
--- 声明可当内功用（valid_enable）：create 之后自动继承基本内功的「复元术」
+-- usages 声明可当内功用：create 之后自动继承基本内功的「复元术」
 return {
-    valid_enable = function(self, usage)
-        return (usage == "force") and 1 or 0
-    end,
+    usages = { "force" },
 
     create = function(self)
         self:set_name("高级内功")

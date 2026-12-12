@@ -1,6 +1,9 @@
 -- hand.lua  基本手法
 
 return {
+    unarmed = true,
+    str_bonus = true,
+
     create = function(self)
         self:set_name("基本手法")
     end,

@@ -4,6 +4,8 @@
 
 #include <windows.h>
 
+#include <algorithm>
+
 #include "Skill.h"
 #include "Global.h"
 #include "Sql.h"
@@ -94,7 +96,7 @@ int32_t CSkill::query_attr(int attr)
     return 1;
 }
 
-// 下载 C=DOWNSKILL S=skill N=skill_name P=picture E=valid_enable T=target
+// 下载 C=DOWNSKILL S=skill N=skill_name P=picture E=usages T=target
 void CSkill::download(CChar* me)
 {
     char str[255];
@@ -148,7 +150,12 @@ const char* CSkill::query_dodge_msg(CChar* me) { return 0; }
 
 const char* CSkill::query_parry_msg(CContainer* weapon) { return 0; }
 
-int CSkill::valid_enable(string usage) { return 0; }
+// 本技能可 enable 到 usage 指定的技能种类：只做清单成员判定，
+// 清单本身由脚本 usages 声明（见 CLuaSkill::setup_usages）
+bool CSkill::can_enable(const std::string& usage) const
+{
+    return std::find(m_usages.begin(), m_usages.end(), usage) != m_usages.end();
+}
 
 int CSkill::practice_skill(CChar* me) { return 1; }
 

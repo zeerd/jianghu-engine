@@ -277,7 +277,7 @@ TEST_F(BoxDoorTest, HandleActionKeyWithMatchingPasswordUnlocks)
     me.move(&env);
 
     CItem* key = new CItem();
-    key->set("base_name", "key");
+    key->set("base_name", "fixture_brass_key");
     key->set("password", 4242);
     key->move(&me);
 
@@ -285,6 +285,29 @@ TEST_F(BoxDoorTest, HandleActionKeyWithMatchingPasswordUnlocks)
         << "密码吻合开锁(80-92)";
     EXPECT_STREQ("open", box.querystr("status")) << "un_locked 置 open";
     EXPECT_EQ(0, box.querystr("owner")[0]) << "owner 已清";
+}
+
+TEST_F(BoxDoorTest, HandleActionKeyNameWithoutTypeDeclKeepsLock)
+{
+    // 钥匙按脚本 type 认，文件名不参与判定：base_name 叫 key 但脚本没有
+    // type="key" 声明（测试根下无 key 脚本）→ 不认这把钥匙。
+    CBox box;
+    box.set_key(4242);
+    box.move(&env);
+    box.locked((char*)"lost", 60);
+
+    CChar me;
+    me.set_name("只带名字的", "namer");
+    me.move(&env);
+
+    CItem* key = new CItem();
+    key->set("base_name", "key");
+    key->set("password", 4242);
+    key->move(&me);
+
+    EXPECT_EQ(0, box.handle_action((char*)"open", &me, (char*)""))
+        << "无 type 声明不认钥匙，即使名字叫 key";
+    EXPECT_STREQ("locked", box.querystr("status")) << "保持锁定";
 }
 
 TEST_F(BoxDoorTest, HandleActionKeyWithWrongPasswordKeepsLock)
@@ -299,7 +322,7 @@ TEST_F(BoxDoorTest, HandleActionKeyWithWrongPasswordKeepsLock)
     me.move(&env);
 
     CItem* key = new CItem();
-    key->set("base_name", "key");
+    key->set("base_name", "fixture_brass_key");
     key->set("password", 9999);
     key->move(&me);
 

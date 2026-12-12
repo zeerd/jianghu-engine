@@ -702,7 +702,7 @@ TEST_F(CmdStandardLifeTest, SleepTargetedGuardsWalkthrough)
     snprintf(prev_msg, sizeof(prev_msg), "%s", g_notify_fail_msg);
     me->set("hp", saved_hp);
 
-    // 非毒状态不拦同睡：同睡资格不看身上挂了什么
+    // 带状态不拦同睡：同睡资格不看身上挂了什么
     me->set("condition/cold", (long)1);
     target.set("condition/cold", (long)1);
     g_notify_fail_msg[0] = '\0';

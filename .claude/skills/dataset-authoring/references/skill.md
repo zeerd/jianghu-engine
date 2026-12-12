@@ -22,7 +22,7 @@ return {
     end,
 
     query_action = function(self, me) ... end,      -- 出招表
-    valid_enable = function(self, usage) ... end,   -- 能激发到哪些槽
+    usages = { "sword", "parry" },                  -- 能激发到哪些槽（静态清单）
     valid_learn  = function(self, me) ... end,      -- 学习准入
     practice_skill = function(self, me) ... end,    -- 练习准入与代价
 }
@@ -52,14 +52,23 @@ end
 - `action` 是战报模板：`$N` 攻方、`$n` 守方、`$w` 武器。
 - `dodge` 负值 = 削闪避；`damage` 基础伤害；`lvl` 解锁等级。
 
-## 4. 准入三件套
+## 4. 激发清单与准入钩子
 
-| 钩子 | 语义 | 写法要点 |
+| 条目 | 语义 | 写法要点 |
 |---|---|---|
-| `valid_enable(self, usage)` | 能激发到哪些槽 | `return (usage == "sword" or usage == "parry") and 1 or 0` |
+| `usages` | 能激发到哪些槽 | `usages = { "sword", "parry" }`——静态清单，成员资格由引擎判定 |
+| `unarmed` | 本种类算不算空手 | `unarmed = true`——只在**种类**上被问（`skill_map` 槽键的反查、`cast` 空手支），故只有基础技能要写；缺省 false = 不算空手 |
+| `str_bonus` | 等级计不计入 str 加成 | `str_bonus = true`——`query_unarmed` 遍历角色已学技能问它，计入 `attr("str")`，并随之进攻击结算与 `max_encumbrance`；缺省 false |
 | `valid_learn(self, me)` | 能不能学 | 查前置技能（`me:query_skill("sword", 1)`）、查手持武器（`me:query_weapon()` + `skill_type`）；拒绝用 `notify_fail("……")` |
 | `practice_skill(self, me)` | 练习代价/门槛 | 扣血扣蓝后 `return 1` |
 
+- `unarmed` / `str_bonus` 与 `usages` 同为**表字段**（加载期一次性读入的静态
+  申报），**不写 `self:set("unarmed", 1)`**——`set` 落的是 dbase，那是运行期
+  可改的状态，不是种类的固有特性。
+- 存量申报都在 `lua-default/skill/basic/`：7 个空手基础技能 `unarmed = true`；
+  其中 6 个 `str_bonus = true`，`leg` 显式 `str_bonus = false`（腿法算空手但
+  不计入 str 加成的例外，靠显式申报表达，不靠清单缺项）。**基础技能通常不用重写**，
+  只有新增种类才要补。
 - **知识类**（`type = function(self) return "knowledge" end`）：
   不入战斗链、不占 enable/prepare 槽，`valid_learn` 可只看师承
   （`qingyun_xinfa.lua`）。
@@ -94,7 +103,9 @@ end
 | 症状 | 病因 | 动作 |
 |---|---|---|
 | 技能学不了 | `valid_learn` 前置没对齐（基础技能等级/手持武器 `skill_type`） | 对照模板逐项核 |
-| 激发不到槽 | `valid_enable` 没含该 usage | 补槽位判断 |
+| 激发不到槽 | `usages` 清单没含该种类 | 往清单里补种类 |
+| 空手组合/施法不认新种类 | 种类没申报 `unarmed`，或误写成 `self:set(...)` | 基础技能表头补 `unarmed = true` |
+| 力道/负重没吃到技能加成 | 没申报 `str_bonus`，或误写成 `self:set(...)` | 该技能表头补 `str_bonus = true` |
 | 绝招点了没反应 | 前置判定全走 `notify_fail`，或回调名与 `add_magic` 第七参不一致 | 核回调名 |
 | 出招全一样 | `query_action` 没按 level 分档 | 按 §3 分档 |
 | 知识技能占了战斗槽 | 没声明 `type = "knowledge"` | 补 `type` 钩子 |

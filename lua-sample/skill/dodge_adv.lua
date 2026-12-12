@@ -18,9 +18,7 @@ return {
         return msgs[math.random(4)]
     end,
 
-    valid_enable = function(self, usage)
-        return (usage == "dodge") and 1 or 0
-    end,
+    usages = { "dodge" },
 
     valid_learn = function(self, me)
         local basic = me:query_skill("dodge", 1)

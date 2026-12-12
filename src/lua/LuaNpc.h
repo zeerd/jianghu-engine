@@ -101,7 +101,11 @@ public:
     virtual int handle_action(char* comm, CChar* me, char* arg);
     virtual int handle_action(char* comm, CChar* me, char* arg, char* tar);
 
-    // 4 参 handle_action 的基类回退：T 有 4 参版本则调用之，否则退到 3 参版本
+    // 4 参 handle_action 的基类回退：T 有 4 参版本则调用之。
+    // T 只重写了 3 参版本时（CVendor/CBankOwner 的买卖、存取业务入口，
+    // 名字隐藏掉 CChar 的 4 参版本），四参请求按角色基类语义转给随身物品——
+    // 那才是环境转发的基类行为。退到 T 的 3 参版本会把业务入口接到环境转发
+    // 上：房间里摆个商家，所有命令就先被当成 list/buy 处理了。
     int call_base_handle_action4(std::true_type, char* comm, CChar* me,
                                  char* arg, char* tar)
     {
@@ -110,7 +114,7 @@ public:
     int call_base_handle_action4(std::false_type, char* comm, CChar* me,
                                  char* arg, char* tar)
     {
-        return T::handle_action(comm, me, arg);
+        return CChar::handle_action(comm, me, arg, tar);
     }
 
     // 重写 accept_object：调用 Lua 脚本的 accept_object 函数（若存在）

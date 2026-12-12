@@ -283,7 +283,7 @@
     <ClCompile Include="test_skill_throwing.cpp" />
     <ClCompile Include="test_skill_magic_inherit.cpp" />
     <ClCompile Include="test_skill_cast.cpp" />
-    <ClCompile Include="test_post_attack.cpp" />
+    <ClCompile Include="test_skill_usages.cpp" />
     <!-- 0%-coverage test files -->
     <ClCompile Include="test_weapon_effect.cpp" />
     <ClCompile Include="test_bank_owner.cpp" />

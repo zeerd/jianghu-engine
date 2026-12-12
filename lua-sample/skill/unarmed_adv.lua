@@ -24,9 +24,7 @@ return {
         return { action = actions[1].action }
     end,
 
-    valid_enable = function(self, usage)
-        return (usage == "unarmed" or usage == "parry") and 1 or 0
-    end,
+    usages = { "unarmed", "parry" },
 
     -- 组合判定：可与hand_adv组合（教学面：与高级掌法 hand_adv
     -- 构成双槽空手组合，/prepare 两个方向的加入顺序都成立——引擎只查

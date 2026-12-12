@@ -183,6 +183,9 @@ int CChar::get_save_data(CMapping* savedata)
 
         for (auto val : m_item_list) {
             CContainer* obj = val;
+            // 角色能进背包只是暂存（进入容器、搜身背人）：记进 auto_load 会在
+            // 对方下次上线时被当作物品装载回来，角色各自存自己的盘。
+            if (obj->query_attr(IS_CHAR)) continue;
             // 非可自动装载物件不予存盘
             auto_load.set(
                 snprintf(msg, 80, "%s,%d:%d,%s", obj->querystr("base_name"),

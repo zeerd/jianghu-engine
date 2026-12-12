@@ -1,6 +1,9 @@
 -- cuff.lua  基本拳法
 
 return {
+    unarmed = true,
+    str_bonus = true,
+
     create = function(self)
         self:set_name("基本拳法")
     end,

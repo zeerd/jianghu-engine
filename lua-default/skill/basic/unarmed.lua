@@ -1,6 +1,11 @@
 -- unarmed.lua  基本拳脚
 
 return {
+    -- 空手种类：prepare 反查与 cast 空手支按此申报判定
+    unarmed = true,
+    -- 本种类等级计入 str 加成（query_unarmed 取大）
+    str_bonus = true,
+
     create = function(self)
         self:set_name("基本拳脚")
     end,

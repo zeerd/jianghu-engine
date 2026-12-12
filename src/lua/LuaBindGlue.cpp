@@ -653,6 +653,24 @@ int l_base_handle_action4(lua_State* L)
         return 1;
     }
 
+    // 与 l_base_handle_action 同构：CLuaNpcT 各具体类型逐一非虚调用基类
+    // 4 参 handle_action（商家/银行的脚本里 base_handle_action4 同样要覆盖到）
+    if (CLuaVendor* n = dynamic_cast<CLuaVendor*>(obj)) {
+        lua_pushinteger(L, n->base_handle_action4(const_cast<char*>(comm), me,
+                                                  const_cast<char*>(arg),
+                                                  const_cast<char*>(tar)));
+
+        return 1;
+    }
+
+    if (CLuaBankOwner* n = dynamic_cast<CLuaBankOwner*>(obj)) {
+        lua_pushinteger(L, n->base_handle_action4(const_cast<char*>(comm), me,
+                                                  const_cast<char*>(arg),
+                                                  const_cast<char*>(tar)));
+
+        return 1;
+    }
+
     if (CLuaNpc* n = dynamic_cast<CLuaNpc*>(obj)) {
         lua_pushinteger(L, n->base_handle_action4(const_cast<char*>(comm), me,
                                                   const_cast<char*>(arg),

@@ -129,6 +129,13 @@ void drop_all(CChar* me)
         if (item->query_autoload()) continue;
         if (item->query_attr(CChar::IS_MONEY)) continue;  // 死亡后钱不损失
 
+        // 玩家不是随身物：容器持有者清扫时把他抛回房间，不套「丢下物品」的
+        // 文案与容量分档——他迟早要离开，与这间屋子装不装得下无关。
+        if (is_user(item)) {
+            item->move(env ? env : load_room("room_void"));
+            continue;
+        }
+
         m = item->query_entire_dbase();
 
         if (item->query("equipped")) {

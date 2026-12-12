@@ -13,9 +13,7 @@ return {
         self:add_magic("roar", "狮子吼", 200, 100, CAST_TO_NONE, CAST_IN_COMBAT, "do_roar")
     end,
 
-    valid_enable = function(self, usage)
-        return (usage == "force") and 1 or 0
-    end,
+    usages = { "force" },
 
     valid_learn = function(self, me)
         local basic = me:query_skill("force", 1)

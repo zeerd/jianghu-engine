@@ -88,7 +88,7 @@ require("data.rank").install(hooks)
 -- hooks.combat_rule(phase, actor, target, detail)
 --   调用点：战斗引擎的规则询问点。C++ 只申报引擎时机（phase），
 --   规则内容与归属数据集全在脚本；新增规则 = 追加自由 if 分支，C++ 零改动。
---   phase    "command_gate" | "attack_gate" | "guard_response" | "kill_settle"
+--   phase    "command_gate" | "attack_gate" | "pre_kill" | "kill_settle"
 --            | "join_battle" | "pk_reward"；
 --   actor    发起者（发命令者 / 攻击方 / 击杀者 / 加入者 / PK 击杀者）；
 --   target   承受者（命令目标 / 受害者 / 被击杀者 / 被筛对象）。
@@ -98,7 +98,9 @@ require("data.rank").install(hooks)
 --   attack_gate：返回 {reason=文案} = 否决出手（notify_fail）；nil = 放行。
 --   调用点：CChar::cmd_hit_ob——kill / fight_ob / AutoFight 等一切动手路径
 --   统一在此询问一次（调用点即出手准入的唯一收拢处）。
---   guard_response：返回 {yes=true} = 豁免城市守卫召唤；nil = 照常召唤。
+--   pre_kill：击杀生效前的时机（set_killer 之后、ready_pk 与 kill_settle
+--   之前）。返回值不消费，纯副作用通知：城内 PK 的守卫反应、案发处置等
+--   世界规则在此实现；该时机无 C++ 默认逻辑，不表态即无事发生。
 --   kill_settle：返回 {yes=true} = 命中结算（如仇敌递减，PK 奖励加倍）；nil = 未命中。
 --   join_battle：返回 {yes=true} = target 不作为 NPC 方代表（加入筛选跳过该对象）；
 --   nil = 纳入判定。
@@ -109,7 +111,8 @@ require("data.rank").install(hooks)
 -- 默认实现：attack_gate —— 玩家互斗的新手保护：双方均为玩家且任一方等级不足
 -- 75 即否决；NPC 不受此限（is_user 双真才判）。出手许可属世界观策略而非引擎机制，
 -- 故写在数据集、由各世界自行声明（本文件是 default_script_root 的默认声明，
--- script_root 提供同名 hooks.lua 即按其实现）；其余 phase 不表态 = 按 C++ 默认逻辑。
+-- script_root 提供同名 hooks.lua 即按其实现）；其余 phase 不表态 = 按 C++
+-- 默认逻辑（pre_kill 无默认逻辑，见其条目）。
 function hooks.combat_rule(phase, actor, target, detail)
     if
         phase == "attack_gate"

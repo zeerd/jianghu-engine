@@ -6,9 +6,8 @@
 // 玩家击杀 NPC 时：NK 奖励经 nk_gain 算出后按 level*4+100
 // 封顶入账（公共算法）； 折算 times=(有效经验 − dx/2)/(dx+1) 的分子是
 // 受害者的 combat_exp，nkgain 档位只决定奖励量级——两者不同量纲，
-// 混用会让高历练击杀者把所有怪折成 0。封顶前的彩票掉落（pk 房
-// cp/*）、经验倍率（pk 房 exp）、朱果掉落（pk 房 宝物） 以及 lu32
-// 悬赏结算属数据集内容，由 RewardNpcKillTest 锁定其可观察行为。
+// 混用会让高历练击杀者把所有怪折成 0。彩票、经验倍率、朱果与 lu32
+// 悬赏属数据集 kill_bonus 挂点的内容，不作本文件被测面。
 //
 //
 #include "pch.h"
@@ -46,11 +45,9 @@ protected:
         return u;
     }
 };
-// 玩家击杀 NPC 的整条结算链。掉落判定全部取确定性参数：
-//   彩票 = random(cp/random)==0，取 cp/random=1
-//   恒命中（CUtils::random(1)==0）； 朱果 = random(1000-int*18)==0，取 int=60
-//   时参数为负恒命中，宝物=3 则配额已满恒不掉。
-// 物品经 CMockItemMgr 工厂构造，不依赖真实物品数据集。
+// 玩家击杀 NPC 的整条结算链（nk_gain 折算 → level*4+100 封顶入账）。
+// g_item_mgr 换 mock：结算链若走到物品创建，落在 mock 的失败兜底上，
+// 不依赖真实物品数据集。
 class RewardNpcKillTest : public ::testing::Test {
 protected:
     CMockItemMgr mgr;
@@ -69,17 +66,8 @@ protected:
         g_current_time = 1000000;
         pk             = std::make_unique<ScopedRoom>("pk");
         ASSERT_NE(pk->get(), nullptr);
-        saved_mgr        = g_item_mgr;
-        g_item_mgr       = &mgr;
-        mgr.load_factory = [](const char* base_name) -> CContainer* {
-            CContainer* it = new CContainer();
-            if (strcmp(base_name, "caipiao") == 0)
-                it->set_name("彩票", "cai piao");
-            else
-                it->set_name("朱果", "sacred_fruit");
-            it->set("value", (long)1);
-            return it;
-        };
+        saved_mgr  = g_item_mgr;
+        g_item_mgr = &mgr;
     }
     void TearDown() override
     {
@@ -91,21 +79,14 @@ protected:
         }
         if (killer) {
             killer->move(nullptr);
-            // 掉落物挂在击杀者背包里，无人回收，先清掉
             for (auto* ob : *killer->get_item_list()) delete ob;
             killer->get_item_list()->clear();
             delete killer;
         }
-        // 掉落物随房间销毁无人回收，先清场再摘房间；
-        // pk 房跨用例缓存，本套件写入的数据集标志必须复位
+        // pk 房跨用例缓存：内容物随夹具清场后再摘房间
         if (pk) {
             for (auto* ob : *pk->get()->get_item_list()) delete ob;
             pk->get()->get_item_list()->clear();
-            pk->get()->del("cp/random");
-            pk->get()->del("cp/number");
-            pk->get()->del("cp/index");
-            pk->get()->del("宝物");
-            pk->get()->del("exp");
             pk.reset();
         }
         delete victim;
@@ -174,46 +155,12 @@ TEST_F(RewardTest, KillerReward_NoSettle_BasicLoss)
 TEST_F(RewardNpcKillTest, NpcKill_RewardCappedByLevel)
 {
     CUser* k = MakeKiller("rw_npc_cap_k");
-    pk->get()->set("宝物", (long)3);  // 朱果配额已满：掉落恒不触发
-    CNpc* v = MakeNpcVictim("流寇", "rw_npc_cap_v", (long)200);
+    CNpc* v  = MakeNpcVictim("流寇", "rw_npc_cap_v", (long)200);
     g_reward.killer_reward(k, v);
     EXPECT_EQ(k->query("combat_exp"), 100 + 140) << "奖励封顶 140 后入账";
     EXPECT_EQ(k->query("kill/nkgain"), 140);
     EXPECT_EQ(k->query("mks"), 1);
     EXPECT_EQ(k->query("repute"), 0) << "击杀者等级高于 NPC，不倒扣声望";
-    EXPECT_EQ(pk->get()->query("宝物"), 3) << "配额未变";
-    EXPECT_EQ(pk->get()->present("sacred_fruit"), nullptr);
-}
-// ---------------------------------------------------------------------------
-// 彩票掉落：cp/random=1 恒命中，号码在 pk 标志房递增，彩票入击杀者背包
-// ---------------------------------------------------------------------------
-// 受害者无 start_city（非城市出身 NPC）→ 不发彩票
-TEST_F(RewardNpcKillTest, NpcKill_NoStartCity_NoLottery)
-{
-    CUser* k = MakeKiller("rw_npc_nocp_k");
-    pk->get()->set("宝物", (long)3);
-    pk->get()->set("cp/random", (long)1);
-    CNpc* v = MakeNpcVictim("流寇", "rw_npc_nocp_v", (long)200);
-    g_reward.killer_reward(k, v);
-    EXPECT_EQ(k->present("cai piao"), nullptr);
-    EXPECT_EQ(pk->get()->query("cp/number"), 0) << "未开奖则号码计数不动";
-}
-// 目标不符 → 悬赏不结算
-TEST_F(RewardNpcKillTest, NpcKill_Lu32WrongTarget_NoPay)
-{
-    CUser* k = MakeKiller("rw_npc_lu32bad_k");
-    k->set_temp("lu32/overtime", (long)g_current_time + 1);
-    k->set_temp("lu32/name", "流寇");
-    k->set_temp("lu32/id", "rw_npc_lu32_other");
-    k->set_temp("lu32/exp", (long)500);
-    k->set_temp("lu32/finish", (long)201);
-    pk->get()->set("宝物", (long)3);
-    pk->get()->set("cp/random", (long)0);
-    CNpc* v = MakeNpcVictim("流寇", "rw_npc_lu32bad_v", (long)200);
-    g_reward.killer_reward(k, v);
-    EXPECT_EQ(k->query("combat_exp"), 100 + 140);
-    EXPECT_EQ(k->query_temp("lu32/exp"), 500) << "任务未完成，悬赏保留";
-    EXPECT_EQ(k->query_temp("lu32/finish"), 201) << "未结算则不动连击计数";
 }
 // ---------------------------------------------------------------------------
 // killer_reward 的师徒/组队分流：击杀者是宠物（挂 party/master）时，
@@ -231,8 +178,6 @@ TEST_F(RewardNpcKillTest, NpcKill_PetKills_RoutesRewardThroughMaster)
     k->set_temp("party/master", "rw_pet_master");
     k->set_temp("fight/fight_team", (long)7);
     k->set_temp("fight/is_fighting", (long)1);
-    pk->get()->set("宝物", (long)3);
-    pk->get()->set("cp/random", (long)0);
     master = new CUser();
     master->set_name("主人", "rw_pet_master");
     master->set("level", (long)10);
@@ -257,8 +202,6 @@ TEST_F(RewardNpcKillTest, NpcKill_PetKills_MasterInOtherFight_UsesKiller)
     k->set_temp("party/master", "rw_pet2_master");
     k->set_temp("fight/fight_team", (long)7);
     k->set_temp("fight/is_fighting", (long)1);
-    pk->get()->set("宝物", (long)3);
-    pk->get()->set("cp/random", (long)0);
     master = new CUser();
     master->set_name("主人", "rw_pet2_master");
     master->set("level", (long)10);

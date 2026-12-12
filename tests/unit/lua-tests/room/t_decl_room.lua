@@ -31,7 +31,7 @@ return {
         { name = "t_quiet_npc" }, -- 表条目缺 setup：只加载，不回调
         {
             -- setup 抛错：记日志、NPC 已建，后续条目照常
-            name = "animal_littlebee",
+            name = "fixture_decl_npc",
             setup = function(self)
                 error("decl boom")
             end,

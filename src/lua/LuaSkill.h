@@ -11,7 +11,6 @@
 #pragma once
 
 #include <string>
-#include <vector>
 #include "Skill.h"
 
 // Lua 脚本技能：所有技能都是这一种实现（脚本的 base 字段不再选 C++ 基类）
@@ -37,9 +36,6 @@ public:
 
     // 重写 Cast：支持 Lua 脚本注册的法术
     virtual int cast(string magic, CChar* me, CContainer* target = NULL);
-
-    // 重写 valid_enable
-    virtual int valid_enable(string usage);
 
     // 重写 practice_skill
     virtual int practice_skill(CChar* me);
@@ -85,8 +81,11 @@ public:
     // 获取脚本引用
     int get_script_ref() { return m_script_ref; }
 
-    // 设置 base_skill（可 enable 的技能类型）
-    void setup_base_skill();
+    // 读取脚本 usages 声明，填充可 enable 的技能种类与 base_skill 串
+    void setup_usages();
+
+    // 读取脚本表字段申报的种类特性（unarmed / str_bonus），填入成员
+    void setup_traits();
 
     // 继承"可 enable 的技能种类"对应基础技能的法术
     // （如高级投掷继承基本投掷的"偷袭"）
@@ -109,7 +108,4 @@ private:
                                     // 返回值缓存（保证返回指针生命周期）
     std::string
         m_hit_msg_cache;  // hit_ob() 返回消息缓存（保证返回指针生命周期）
-
-    // 本技能可 enable 的技能种类（如 "throwing"）：对应同名的基础技能
-    std::vector<std::string> m_base_usages;
 };

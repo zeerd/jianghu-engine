@@ -1,20 +1,21 @@
 // test_cmd_gate.cpp — 命令准询问点（command_gate）测试
 //
 // 契约覆盖两层：
-//   1. 规则层（hooks.combat_rule, phase = "command_gate"）：月屏魔咒免战保护
-//      —— target 带 ypmz_protected temp 且命令属于攻击性命令（kill/fight/cast）
-//      → {reason=文案}；否则 nil。数据键 ypmz_protected 由 Lua 物品脚本
-//      （item/goods/yueping.lua）写入，C++ 不再感知该键。
+//   1. 规则层：C++ 只以 phase="command_gate"、detail=被拦截的命令名询问
+//      hooks.combat_rule，规则内容（免战保护等）全归数据集，引擎不持有规则；
 //   2. 站点层（CCmdHandle::command 角色目标拦截之前）：{reason} 非空即吞掉
 //      本次命令（返回 1、命令未被执行），空则照常落到 handle_action 分发链。
 //
+// 两层的接线由 Kill_GateReason_SwallowsCommand 锁定（自装钩子，断言上报的
+// phase/detail 与吞掉后的返回值）；放行支由 Kill_UnprotectedNpc_PassesGate
+// 锁定；钩子缺席回退由 CLuaHookCall 统一保证（owner：test_lua_hook.cpp）。
+// 数据集侧规则本身不属引擎交付物，不作单测被测对象。
 //
 #include "pch.h"
 
 #include <string>
 
 #include "Char.h"
-#include "CombatRules.h"
 #include "Global.h"
 #include "Npc.h"
 #include "Room.h"
@@ -26,61 +27,6 @@ extern char g_notify_fail_msg[512];
 extern int g_current_time;
 
 namespace {
-
-class CommandGateTest : public ::testing::Test {
-protected:
-    void SetUp() override { ensure_lua_env(); }
-
-    static CUser* MakeUser(const char* name, const char* id)
-    {
-        CUser* u = new CUser();
-        u->set_name(name, id);
-        u->set("id", id);
-        return u;
-    }
-};
-
-// ---------------------------------------------------------------------------
-// 规则层：dataset 的 command_gate 分支
-// ---------------------------------------------------------------------------
-TEST_F(CommandGateTest, CommandGate_UnprotectedTarget_AllowsAttackCommands)
-{
-    CUser* me     = MakeUser("常人", "cg_atk2");
-    CUser* target = MakeUser("普通玩家", "cg_vic2");
-
-    EXPECT_TRUE(combat_rule_reason("command_gate", me, target, "kill").empty());
-
-    delete me;
-    delete target;
-}
-
-TEST_F(CommandGateTest, CommandGate_NonAttackCommand_Allowed)
-{
-    CUser* me     = MakeUser("施咒者", "cg_atk3");
-    CUser* target = MakeUser("免战者", "cg_vic3");
-    target->set_temp("ypmz_protected", 1);
-
-    EXPECT_TRUE(combat_rule_reason("command_gate", me, target, "look").empty());
-
-    delete me;
-    delete target;
-}
-
-TEST_F(CommandGateTest, CommandGate_DetailNil_Allowed)
-{
-    CUser* me     = MakeUser("施咒者", "cg_atk4");
-    CUser* target = MakeUser("免战者", "cg_vic4");
-    target->set_temp("ypmz_protected", 1);
-
-    // 无上下文的询问点（detail = nil）不属于攻击命令
-    EXPECT_TRUE(combat_rule_reason("command_gate", me, target).empty());
-
-    delete me;
-    delete target;
-}
-
-// 钩子缺席回退由 CLuaHookCall
-// 统一保证（owner：test_lua_hook.cpp），不在此重放。
 
 // ---------------------------------------------------------------------------
 // 站点层：CCmdHandle::command 消费 {reason}
@@ -145,6 +91,50 @@ TEST_F(CommandGateDispatchTest, Kill_UnprotectedNpc_PassesGate)
     EXPECT_EQ(Send("kill"), 0);
     EXPECT_STREQ(g_notify_fail_msg, "此地禁止战斗!")
         << "失败来自禁战房，说明 command_gate 未拦截";
+}
+
+// 规则否决即吞：钩子给出 {reason} → 返回 1、命令不再落到 handle_action；
+// 上报给规则钩子的 phase 与命令名 detail 原样可读
+TEST_F(CommandGateDispatchTest, Kill_GateReason_SwallowsCommand)
+{
+    lua_State* L = CLuaEngine::instance()->get_state();
+    const int install_rc
+        = luaL_dostring(L,
+                        "__orig_cr = hooks.combat_rule;"
+                        "hooks.combat_rule = function(phase, a, t, d)"
+                        "  if phase == 'command_gate' then"
+                        "    _G.__cg_seen = {phase = phase, detail = d}"
+                        "    return {reason = '免战符生效。'}"
+                        "  end"
+                        "  if __orig_cr then "
+                        "return __orig_cr(phase, a, t, d) end "
+                        "end");
+    ASSERT_EQ(install_rc, LUA_OK)
+        << (lua_isstring(L, -1) ? lua_tostring(L, -1) : "no lua error");
+
+    EXPECT_EQ(Send("kill"), 1) << "规则给出 reason → 本次命令被吞";
+    EXPECT_STRNE(g_notify_fail_msg, "此地禁止战斗!")
+        << "被吞的命令不该走到禁战房判据";
+
+    std::string phase;
+    std::string detail;
+    lua_getglobal(L, "__cg_seen");
+    if (lua_istable(L, -1)) {
+        lua_getfield(L, -1, "phase");
+        if (lua_isstring(L, -1)) phase = lua_tostring(L, -1);
+        lua_pop(L, 1);
+        lua_getfield(L, -1, "detail");
+        if (lua_isstring(L, -1)) detail = lua_tostring(L, -1);
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);
+
+    EXPECT_EQ(luaL_dostring(L,
+                            "hooks.combat_rule = __orig_cr; "
+                            "__orig_cr = nil; __cg_seen = nil"),
+              LUA_OK);
+    EXPECT_EQ(phase, "command_gate");
+    EXPECT_EQ(detail, "kill");
 }
 
 }  // namespace

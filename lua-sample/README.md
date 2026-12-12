@@ -345,7 +345,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 | `sample_tree.lua` | 怪怪树：房间陈设物，talk 摘果 |
 | `sample_marriage_form.lua` | 婚姻登记表：两段签名仪式 |
 | `sample_chess.lua` | 棋子：可堆叠暗器（skill_type=throwing） |
-| `key.lua` | 铜钥匙：开锁/上锁（password 配对） |
+| `key.lua` | 铜钥匙：开锁/上锁（password 配对，`type = "key"`） |
 
 **skill/**：见上文「技能体系」表——`force_adv`/`unarmed_adv`/`hand_adv`/
 `parry_adv`/`dodge_adv`/`sword_adv`/`throw_adv`/`qingyun_xinfa`。
