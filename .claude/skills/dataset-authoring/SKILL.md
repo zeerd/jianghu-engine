@@ -1,6 +1,6 @@
 ---
 name: dataset-authoring
-description: 在游戏数据集（dataset 目录由用户给定，未给时先确认）上编写单个或少量数据集脚本的操作规程。当用户要求新建或修改房间、NPC、物品、状态（condition）、技能（skill）、挂点/数据文件（data）时使用；也适用于「给 dataset 加个房间」「加个商人 NPC」「做个新武器」「加个状态」「改一下 hooks」这类请求。任务链（完整剧情任务）不走本技能，走 quest-authoring。技能先调研 dataset 存量同类脚本选模板、把影响走向的歧义汇总成确认清单交用户拍板，再编码并跑 dataset 验证。
+description: 在游戏数据集（dataset 目录由用户给定，未给时先确认）上编写单个或少量数据集脚本的操作规程。当用户要求新建或修改房间、NPC、物品、状态（condition）、技能（skill）、挂点/数据文件（data）时使用；也适用于「给 dataset 加个房间」「加个商人 NPC」「做个新武器」「加个状态」「改一下 hooks」这类请求。任务链（完整剧情任务）不属本技能。技能先调研 dataset 存量同类脚本选模板、把影响走向的歧义汇总成确认清单交用户拍板，再编码并跑 dataset 验证。
 ---
 
 # 数据集脚本编写（dataset-authoring）

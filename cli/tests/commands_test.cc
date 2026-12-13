@@ -234,6 +234,29 @@ TEST_F(CommandHandlerTest, TargetDisplayNameRejected)
     EXPECT_NE(cap.str().find("Target not found"), std::string::npos);
 }
 
+TEST_F(CommandHandlerTest, TargetNameCommandResolvesByDisplayName)
+{
+    // /tn 按显示名定向：对象经战斗房往返后客户端可能只拿到名字、丢了 I=
+    // 英文 id，/t 会 Target not found——/tn 是这条路上的兜底，精确名匹配。
+    add_room_object(3001, "铁匠", /*is_user=*/true, /*is_item=*/false, 1,
+                    "tie jiang");
+    OutputCapture cap(ui_);
+    EXPECT_TRUE(handler_.process("__targetname__铁匠"));
+    EXPECT_EQ(state_.target_id(), 3001);
+    EXPECT_NE(cap.str().find("Target set to 3001"), std::string::npos);
+}
+
+TEST_F(CommandHandlerTest, TargetNameCommandMissKeepsTarget)
+{
+    // 名字匹配不上：报未找到且不动当前目标
+    add_room_object(3001, "铁匠", /*is_user=*/true, /*is_item=*/false, 1,
+                    "tie jiang");
+    OutputCapture cap(ui_);
+    EXPECT_TRUE(handler_.process("__targetname__无此名"));
+    EXPECT_EQ(state_.target_id(), 0);
+    EXPECT_NE(cap.str().find("Target not found"), std::string::npos);
+}
+
 TEST_F(CommandHandlerTest, TargetPlayerAccountIdResolvesCrossRoom)
 {
     // 玩家数字账号 ID 全服有效：在线表条目（DOWNUSER 回填）即可解析，

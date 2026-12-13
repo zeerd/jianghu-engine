@@ -49,3 +49,36 @@ ObjectID GameState::find_target(const std::string& target_key) const
 
     return 0;
 }
+
+ObjectID GameState::find_target_by_name(const std::string& display_name) const
+{
+    if (display_name.empty()) return 0;
+
+    // 与 find_target 同域（背包 → 房间对象 → 在线玩家），比对键与
+    // `wait object` 的 object 条件完全同谓词（名 /内部 id / 名子串）：
+    // 剧本先 wait object 钉住、再 /tn 定向，两者必须看到同一批对象，
+    // 否则会出现「wait 过了 /tn 找不到」。重名取首个。
+    auto match = [&](const ObjectInfo& o) {
+        if (o.name.empty() && o.internal_id.empty()) return false;
+        return o.name == display_name || o.internal_id == display_name
+               || (!o.name.empty()
+                   && o.name.find(display_name) != std::string::npos);
+    };
+    for (const auto& o : inventory_) {
+        if (match(o)) return o.id;
+    }
+    for (const auto& [container, objs] : room_objects_) {
+        (void)container;
+        for (const auto& o : objs) {
+            if (match(o)) return o.id;
+        }
+    }
+    for (const auto& u : online_users_) {
+        if (u.name == display_name || u.internal_id == display_name
+            || (!u.name.empty()
+                && u.name.find(display_name) != std::string::npos)) {
+            return u.uid;
+        }
+    }
+    return 0;
+}

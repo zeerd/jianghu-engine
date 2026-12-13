@@ -57,6 +57,12 @@ bool CScenarioRunner::eval_cond(const std::string& cond, std::string& detail,
     // wait_cond 在两者的 wait 通过时消费锁存，防止串进下一次命令。
     if (key == "busy") return st.player_attr().busy || st.busy_latched();
     if (key == "not_busy") return !st.player_attr().busy;
+    // 目标忙碌：cast 的 `target:is_busy()` 闸只能读服务端状态，客户端的 busy
+    // 只看自己；服务端把目标的 STATE 翻转推过来（T= 即目标 id），这里只认 /t
+    // 的那个目标。
+    if (key == "target_busy")
+        return st.target_busy() || st.target_busy_latched();
+    if (key == "target_not_busy") return !st.target_busy();
 
     if (key == "room") {
         return st.room_name() == val || st.room_map() == val
@@ -324,6 +330,8 @@ bool CScenarioRunner::wait_cond(const std::string& cond, int timeout_ms,
                 // busy/not_busy 的 wait 通过 = 忙的起止都已走完，消费起始锁存
                 if (token == "busy" || token == "not_busy")
                     core_.state().clear_busy_latched();
+                if (token == "target_busy" || token == "target_not_busy")
+                    core_.state().clear_target_busy_latched();
                 // consume：命中行到此为止「看过了」。游标前移使下一次 wait
                 // 只会命中**更晚**的行——这正是服务链按到达顺序逐条推进的
                 // 机制；行文本同时存下来，供紧跟的 capture 读（命中行已被

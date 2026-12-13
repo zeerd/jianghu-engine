@@ -551,6 +551,30 @@ TEST_F(GameStateTest, BusyLatchHoldsUntilConsumed)
     EXPECT_FALSE(state_.busy_latched());
 }
 
+// 目标的忙碌与自己同构：bsy=1 记账、缺席即翻回 false、锁存保持到被消费；
+// 但只有 /t 的那个目标才记账——别人的 STATE 一概不看，自己的也不写它。
+TEST_F(GameStateTest, TargetBusyTracksTTargetOnly)
+{
+    state_.set_target_id(2002);
+
+    state_.handle_message(make_msg(23, {{"T", "3003"}, {"bsy", "1"}}));
+    EXPECT_FALSE(state_.target_busy()) << "不是目标，不记账";
+
+    state_.handle_message(make_msg(23, {{"T", "2002"}, {"bsy", "1"}}));
+    EXPECT_TRUE(state_.target_busy());
+    EXPECT_TRUE(state_.target_busy_latched());
+
+    state_.handle_message(make_msg(23, {{"T", "2002"}, {"sta", "60"}}));
+    EXPECT_FALSE(state_.target_busy()) << "缺席即不忙";
+    EXPECT_TRUE(state_.target_busy_latched()) << "锁存不被结束 STATE 冲掉";
+
+    state_.clear_target_busy_latched();
+    EXPECT_FALSE(state_.target_busy_latched());
+
+    state_.handle_message(make_msg(23, {{"T", "1001"}, {"bsy", "1"}}));
+    EXPECT_FALSE(state_.target_busy()) << "自己的 STATE 不写目标状态";
+}
+
 // ==================== C=24 ADDDOOR ====================
 
 TEST_F(GameStateTest, AddExitToRoom)

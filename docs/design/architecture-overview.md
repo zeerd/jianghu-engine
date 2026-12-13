@@ -82,8 +82,10 @@ IO 层         IOCP 多线程：只收包、分类入队、回填投递（src/ne
   它的实例脚本），巫师手动 `reload <名>` 对共享模块走同一闭包——机制与理由见
   `docs/design/lua-hot-reload.md`。扫描树（复合 key → 路径映射）只在启动与手动
   reload 时重建；`load_script` /
-  `reload_script` 判定「找不到」时按节流窗口失败驱动重扫并重解析——启动后新增
+  `reload_script` / `script_exists` 判定「找不到」时按节流窗口失败驱动重扫并重解析——启动后新增
   （含子目录）的文件由按需加载直接发现，稳态没有「找不到」即零扫描。
+   三者同口径是刻意的：`script_exists` 是 `create_npc` 等装载的门，门判否
+   即落 `fn-` 空壳（`Fail NPC`），门不自愈就把新脚本永远挡在门外。
   另有巫师手动 `reload` 命令（`src/lua/LuaEngine.*`、`src/lua/LuaReload.cpp`、
   `src/engine/HeartBeat.cpp`、`src/cmd/CmdWizardSystem.cpp`）。
 - **意图**：机制事实（括号内依据来自代码注释与行为）。

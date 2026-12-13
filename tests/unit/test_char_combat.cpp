@@ -518,3 +518,39 @@ TEST_F(BusyStatePushTest, InterruptBusyPushesStateToOwner)
     EXPECT_GT(actor.sent, 0) << "中断同样是翻转，必须推一次 STATE";
     EXPECT_FALSE(actor.has("bsy=")) << "中断包不带 bsy，即「不忙」";
 }
+
+// 忙碌翻转除了私发自己，还要让同房玩家看到：cast 的 `target:is_busy()` 闸
+// （月影舞步 do_huawu 这类）读的是服务端状态，客户端 busy 只看自己——
+// 只私发的话，以我为目标的那侧永远收不到翻转，闸会一直把目标当忙或当闲。
+TEST_F(BusyStatePushTest, StartBusyBroadcastsToRoom)
+{
+    CContainer room;
+    StateRecordingUser viewer;
+    viewer.set_name("viewer", "v_push");
+    actor.move(&room);
+    viewer.move(&room);
+    actor.clear();
+    viewer.clear();  // 隔离出 start_busy 的效果，排除 move 触发的 on_add_object
+
+    actor.start_busy(2);
+
+    EXPECT_TRUE(viewer.has("bsy=1&")) << "同房玩家必须收到目标忙碌的起始";
+}
+
+// 结束侧同样要广播：否则目标的 busy 停在客户端旧值上，后续 cast 全被闸挡。
+TEST_F(BusyStatePushTest, BusyEndBroadcastsToRoom)
+{
+    CContainer room;
+    StateRecordingUser viewer;
+    viewer.set_name("viewer", "v_push");
+    actor.move(&room);
+    viewer.move(&room);
+    actor.start_busy(1);
+    actor.clear();
+    viewer.clear();  // 只留「走完这一拍」的效果
+
+    actor.continue_action();  // 1→0
+
+    EXPECT_GT(viewer.sent, 0) << "忙碌结束必须广播";
+    EXPECT_FALSE(viewer.has("bsy=")) << "结束包不带 bsy，即「不忙」";
+}

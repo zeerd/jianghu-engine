@@ -71,6 +71,10 @@ int CCmdWizard::clone_object(CChar* me, int32_t target, char* arg)
             me, snprintf(msg, 255, "你凌空一指，变出一个%s来。", obj->name(1)));
         LOG_INFO("Clone:%s(%s)凌空一指，变出一个%s来。", me->name(1), me->id(),
                  obj->name(1));
+        // 客户端的背包是 RTNITEM 推来的：只 tell 不 flush 的话，新物件服务端
+        // 已在册、客户端 inventory 里却查不到，紧随的 /give 会回
+        // "Item ... not found in inventory"。
+        me->flush_my_equip();
     }
     else
         return 0;

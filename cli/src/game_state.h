@@ -54,6 +54,15 @@ public:
     bool busy_latched() const { return busy_latched_; }
     void clear_busy_latched() { busy_latched_ = false; }
 
+    // 目标忙碌：cast 的 `target:is_busy()` 闸（月影舞步 do_huawu 这类）读的是
+    // 服务端状态，而上面的 busy 只看自己。服务端在忙碌翻转时把 STATE 的 T=
+    // 推给同房玩家，这里只认自己 /t 的那个目标；起始窗同样窄于轮询粒度，
+    // 故照 busy 的做法锁存，由 wait target_busy 命中或 target_not_busy
+    // 收口时消费。
+    bool target_busy() const { return target_busy_; }
+    bool target_busy_latched() const { return target_busy_latched_; }
+    void clear_target_busy_latched() { target_busy_latched_ = false; }
+
     // Target system: note target_id() and set_target_id() are declared above.
 
     // Exits of the current room
@@ -78,6 +87,10 @@ public:
     // Lookup: find object ID by name or internal_id (account ID).
     // Searches room objects and online users. Returns 0 if not found.
     ObjectID find_target(const std::string& name_or_id) const;
+    // 按显示名定向（/tn）：对象表 I= 英文 id 丢失（战斗房往返/对象重发后
+    // 客户端拿到名却没拿到 id）时的兜底；只做精确名匹配，/t 的「只收 ID」
+    // 契约不变。
+    ObjectID find_target_by_name(const std::string& display_name) const;
 
     // Simple status line text
     std::string status_line() const;
@@ -165,6 +178,9 @@ private:
     // --- Player ---
     PlayerAttr player_attr_;
     bool busy_latched_ = false;  // 忙碌起始锁存，见 busy_latched()
+    bool target_busy_  = false;  // /t 目标的忙碌，见 target_busy()
+    bool target_busy_latched_
+        = false;  // 目标忙碌起始锁存，见 target_busy_latched()
 
     // --- Skills ---
     std::vector<SkillInfo> skills_;

@@ -16,17 +16,17 @@
 ### 1. 中文名 → 脚本文件（NPC / 物品）
 
 ```
-grep -rn 'set_name("百晓生' dataset --include=*.lua
+grep -rn 'set_name("张三' dataset --include=*.lua
 ```
 
-`set_name("卓一行", "zhun yi hang")`：
+`set_name("张三", "zhang san")`：
 - 第一参数 = 屏幕显示名（Msg、`!t` 名字匹配用）
-- 第二参数 = **id**（`Obj=`、`!t zhun yi hang,/kill` 用，可能含空格，原样照抄）
+- 第二参数 = **id**（`Obj=`、`!t zhang san,/kill` 用，可能含空格，原样照抄）
 
 ### 2. 房间名 → 是否存在（`!go` 目的地）
 
 ```
-grep -rn 'name = "万劫谷石屋' dataset\room --include=*.lua
+grep -rn 'name = "某某石屋' dataset\room --include=*.lua
 ```
 
 房间文件形如：
@@ -34,15 +34,15 @@ grep -rn 'name = "万劫谷石屋' dataset\room --include=*.lua
 ```lua
 return {
     type = "room",
-    name = "星宿海",
+    name = "某地",
     create = function(self)
-        self:set_name("星宿海")
-        self:add_object("door", "星宿海天山山路2", ...)
+        self:set_name("某地")
+        self:add_object("door", "某地山路2", ...)
 ```
 
 `name` 必须与 `!go` 参数**完全一致**；同一地区重名房间要用上下文（`add_object("door", ...)` 链）确认是哪一个。
 
-**`name` 与显示名是两套**：`!go` 用房间脚本的 `name = "..."` 字段，房间回显「你进入了…」用 `create()` 里的 `self:set_name("...")`；两者不一致的房间（如 `北京万安寺外`/`万安寺外`、`武当三清殿`/`三清殿`）写到达 Msg 时用双候选括住（写法见 `triger-syntax.md` 匹配要点）。
+**`name` 与显示名是两套**：`!go` 用房间脚本的 `name = "..."` 字段，房间回显「你进入了…」用 `create()` 里的 `self:set_name("...")`；两者不一致的房间（如 `某处某某殿`/`某某殿` 这类带前缀与去前缀的）写到达 Msg 时用双候选括住（写法见 `triger-syntax.md` 匹配要点）。
 
 部分区域 `!go` 不可达（寻路图覆盖情况无法从数据集脚本判定）：运行中出现 `找不到从此处到*的路径` 时改 `/go 门名` 逐步走，门名取房间脚本 `add_object("door",` 第一参。
 
@@ -53,7 +53,7 @@ return {
 | 代码位置 | 提取什么 |
 |---|---|
 | `create()` 里的 `set_name` | 中文名 + id |
-| `do_talk(self, me, ask)` | 接任务对话分支、菜单项第二参数（落点对照见 `client-syntax.md` §3.6） |
+| `do_talk(self, me, ask)` | 接任务对话分支、菜单项第二参数（落点对照与话题定形见 `client-syntax.md` §3.6、§3.7） |
 | `handle_action(self, comm, me, arg)` | `askquest`/`report`/`fail` 等命令分发 |
 | `say()` / `tell_object()` / `message("vision", ...)` 原文 | **Msg/KEY 素材**（`string.format` 的固定部分写死，可变部分换 `*`） |
 | `me:query("xx/yy", "T")` 状态键 | 任务阶段判断（`!if` 用） |
@@ -61,29 +61,29 @@ return {
 | `position_npc()` 返回的 `env:name(1)` | 目标所在**房间名**（`!go` 目的地） |
 | 目标 NPC 的 `die()` | 击杀后玩家看到的完成文案 → 收尾触发 `Msg` |
 
-例（`npc/d/wanjie/wanjie_foolmaster.lua` 万劫·斩妖除魔）：
+例（`npc/d/某某/某某.lua` 的任务 NPC）：
 
 ```
-接任务: add_menu_item("斩妖除魔", "$0askquest $1")   →  !t wan jie,/askquest;
-接单回执: "万劫对%s说道：有%s在%s%s。\n你速去除害，泽被天下百姓。"  →  KEY=万劫对*说道：有*在*。*
-交任务: add_menu_item("成果报告", "$0report $1")     →  !t wan jie,/report;
-失败兜底: "万劫怒道：你做事吞吞吐吐，已经错失了良机！" →  !t wan jie,/fail;
+接任务: add_menu_item("斩妖除魔", "$0askquest $1")   →  !t zhang san,/askquest;
+接单回执: "张三对%s说道：有%s在%s%s。\n你速去除害，泽被天下百姓。"  →  KEY=张三对*说道：有*在*。*
+交任务: add_menu_item("成果报告", "$0report $1")     →  !t zhang san,/report;
+失败兜底: "张三怒道：你做事吞吞吐吐，已经错失了良机！" →  !t zhang san,/fail;
 ```
 
 菜单项第二参数怎么翻成 Cmd（含房间动作的直发形态）见 `client-syntax.md` §3.6。
 
 ### 4. 目标是随机 NPC（`random_npc()`）
 
-目标不固定（万劫斩妖除魔、商人任务 `quest/`），脚本里查不到具体 id，处理方式：
+目标不固定（斩妖除魔、商人任务 `quest/`），脚本里查不到具体 id，处理方式：
 
 - 出发后用通配 `Obj=--;`（配合 `[Enemys]` 列表）或 `Obj=-*妖怪*;`
 - 到达判定用房间名通配：`Msg=已经到达*|你进入了*`
-- 交任务步骤用固定 id：`!t wan jie,/report;`
+- 交任务步骤用固定 id：`!t zhang san,/report;`
 
 ### 5. 任务链与奖励文案
 
-`quest/quest_rewards.lua`：`$HIC恭喜你完成了「乌海江湖」的第%d个任务，获得了%d点经验。`
-`npc/d/wanjie/wanjie_foolmaster.lua` `reward_exp()`：`你获得了%s点经验、%d点江湖声望！`
+`quest/quest_rewards.lua`：`$HIC恭喜你完成了「某某任务」的第%d个任务，获得了%d点经验。`
+`npc/d/某某/某某.lua` `reward_exp()`：`你获得了%s点经验、%d点江湖声望！`
 → 都是收尾触发 `Msg=` 的素材，数字换 `*`。
 
 ## 注意

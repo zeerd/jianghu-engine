@@ -53,6 +53,8 @@ bool CommandHandler::process(const std::string& input)
             ui_.add_line(
                 "Usage: /t <id>  — player: numeric ID; NPC/item: English id");
             ui_.add_line("       /t 0 or /t clear             — clear target");
+            ui_.add_line(
+                "       /tn <display name>            — target by name");
         }
         else {
             if (target_args == "0" || target_args == "clear") {
@@ -76,6 +78,34 @@ bool CommandHandler::process(const std::string& input)
                     ui_.add_line(color::convert(
                         "$REDTarget not found: " + target_args + "$COM"));
                 }
+            }
+        }
+        return true;
+    }
+
+    // Handle /tn delegated from input.cc as __targetname__<args>：按显示名
+    // 定向。对象经战斗房往返/重发后客户端可能只拿到名字、丢了英文 id
+    // （I=），/t 会 Target not found——显示名精确匹配是这条路上的兜底；
+    // /t 本身仍只收 ID（契约见 TargetDisplayNameRejected 测试）。
+    if (cmd.rfind("__targetname__", 0) == 0) {
+        std::string name_args = cmd.substr(14);
+        if (!args.empty()) {
+            if (!name_args.empty()) name_args += " ";
+            name_args += args;
+        }
+        if (name_args.empty()) {
+            ui_.add_line("Usage: /tn <display name>  — target by display name");
+        }
+        else {
+            ObjectID tid = state_.find_target_by_name(name_args);
+            if (tid != 0) {
+                state_.set_target_id(tid);
+                ui_.add_line(color::convert("$GRNTarget set to "
+                                            + std::to_string(tid) + "$COM"));
+            }
+            else {
+                ui_.add_line(color::convert("$REDTarget not found: " + name_args
+                                            + "$COM"));
             }
         }
         return true;

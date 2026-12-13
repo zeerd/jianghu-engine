@@ -408,6 +408,13 @@ std::vector<std::string> GameState::handle_message(const GameMessage& msg)
                 if (msg.has("def")) player_attr_.defense = msg.get_int("def");
                 if (msg.has("jl")) player_attr_.enforce = msg.get_int("jl");
             }
+            else if (target_id != 0 && target_id == target_id_) {
+                // 别人的 STATE：只有他是自己 /t 的目标时才记账——cast 的
+                // `target:is_busy()` 闸读的就是这个（月影舞步 do_huawu:141）。
+                // 翻转由服务端在 CharCombat 的忙碌起止两处广播过来。
+                target_busy_ = msg.has("bsy") && msg.get_int("bsy") != 0;
+                if (target_busy_) target_busy_latched_ = true;
+            }
             break;
         }
 

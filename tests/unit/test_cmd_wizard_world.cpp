@@ -358,3 +358,22 @@ TEST_F(CmdWizardWorldTest, Clone_RegisteredNpc_Succeeds)
         }
     }
 }
+
+// 有客户端时 flush_my_equip 必须把背包推出去：客户端的 inventory 只认
+// RTNITEM，推不出去新物件就查不到，紧随的 /give 会回
+// "Item ... not found in inventory"。
+TEST_F(CmdWizardWorldTest, FlushInventoryReachesClient)
+{
+    ensure_lua_env();  // 逐件 query 会进 Lua 脚本
+    StateRecordingUser* wiz = MakeRecordingWiz(room);
+    wiz->set_temp("client/serial", 1);  // 已建立客户端连接，flush 才推送
+    wiz->clear();
+
+    wiz->flush_my_equip();
+
+    EXPECT_GT(wiz->sent, 0) << "有客户端时必须把背包推出去";
+    EXPECT_TRUE(wiz->has("T=")) << "RTNITEM 带自己的 object_id";
+
+    wiz->move(nullptr);
+    delete wiz;
+}

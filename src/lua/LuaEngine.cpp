@@ -1518,7 +1518,15 @@ bool CLuaEngine::script_exists(const char* name, LuaScriptType type)
 
     std::string path = get_script_path(name, type);
     struct stat st;
-    return (stat(path.c_str(), &st) == 0);
+    if (stat(path.c_str(), &st) == 0) return true;
+
+    // 失败驱动重扫：扫描树平时只在启动时建立，运行中新增（含子目录）的
+    // 文件进不了映射表、平铺回退只认根一层——不重扫就永远判否，以本函数
+    // 为装载门的 create_npc 等会把新脚本挡成 fn- 空壳（Fail NPC）。
+    // 与 load_script 的 miss 路径同口径：节流窗口内至多重扫一次。
+    rescan_on_miss();
+    path = get_script_path(name, type);
+    return stat(path.c_str(), &st) == 0;
 }
 
 // 加载根脚本：按 用户根 → 默认根 解析相对路径。文件缺席与文件损坏

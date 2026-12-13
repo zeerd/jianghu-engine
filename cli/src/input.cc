@@ -560,6 +560,14 @@ void InputProcessor::process_server_cmd(const std::string& input)
         return;
     }
 
+    // /tn — target by display name（CLI feature：/t 只收英文 id，对象表 I=
+    // 丢失时按显示名兜底；与 /t 同样的回执格式）
+    if (input == "tn" || input.rfind("tn ", 0) == 0) {
+        std::string name_args = (input == "tn") ? "" : input.substr(3);
+        cmd_handler_.process("__targetname__" + name_args);
+        return;
+    }
+
     // /give — give items to a target (CLI feature delegated to CommandHandler)
     if (input == "give" || input.rfind("give ", 0) == 0) {
         std::string give_args = (input == "give") ? "" : input.substr(5);

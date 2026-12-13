@@ -213,8 +213,9 @@ void CChar::start_busy(BUSYFUNCTION* new_busy, INTERRUPTFUNCTION* new_interrupt)
     m_busy_func = new_busy;
     m_interrupt = new_interrupt;
     set_heart_beat(1);
-    // 忙碌起始即翻转 STATE：客户端对 busy 的观测只有这一条通道
-    send_state(false);
+    // 忙碌起始即翻转 STATE：自己靠它观测 busy，同房玩家靠它观测**目标**的
+    // 忙碌（cast 的 target:is_busy() 闸），故广播而非仅私发
+    send_state(true);
 }
 
 void CChar::start_busy(count_t start, INTERRUPTFUNCTION* new_interrupt,
@@ -230,8 +231,9 @@ void CChar::start_busy(count_t start, INTERRUPTFUNCTION* new_interrupt,
 
     m_interrupt = new_interrupt;
     set_heart_beat(1);
-    // 忙碌起始即翻转 STATE：客户端对 busy 的观测只有这一条通道
-    send_state(false);
+    // 忙碌起始即翻转 STATE：自己靠它观测 busy，同房玩家靠它观测**目标**的
+    // 忙碌（cast 的 target:is_busy() 闸），故广播而非仅私发
+    send_state(true);
 }
 
 void CChar::continue_action()
@@ -252,7 +254,9 @@ void CChar::continue_action()
     }
 
     if (is_busy()) return;  // 本拍仍在忙：状态未翻转
-    send_state(false);  // 忙碌结束：STATE 缺失 bsy 即「不忙」，等待方据此收敛
+    // 忙碌结束：STATE 缺失 bsy 即「不忙」，等待方据此收敛；同房玩家同样要
+    // 收到，否则 cast 的 target:is_busy() 闸会一直把目标当忙
+    send_state(true);
 }
 
 // 打断Busy
@@ -265,7 +269,8 @@ void CChar::interrupt_me(CChar* who, const char* how)
         m_busy_func  = 0;
         m_busy_count = 0;
         m_interrupt  = 0;
-        send_state(false);  // 中断同样是忙碌结束的翻转
+        // 中断同样是忙碌结束的翻转：同样要广播，理由同 continue_action
+        send_state(true);
     }
 }
 

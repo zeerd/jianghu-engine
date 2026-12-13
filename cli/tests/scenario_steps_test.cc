@@ -205,6 +205,51 @@ TEST_F(ScenarioStepsTest, BusyLatchSurvivesFlipUntilConsumed)
     EXPECT_FALSE(runner.eval_cond("busy", detail)) << "收口后不残留";
 }
 
+// target_busy / target_not_busy：cast 的 `target:is_busy()` 闸（月影舞步
+// do_huawu 这类）读的是服务端状态，而客户端的 busy 只看自己——目标的翻转
+// 由服务端广播 STATE（T= 即目标 id）带过来，这里只认 /t 的那个目标。
+TEST_F(ScenarioStepsTest, EvalCondTargetBusyFollowsTState)
+{
+    login();
+    auto runner = make_runner();
+    std::string detail;
+
+    core_->state().set_target_id(2002);
+    EXPECT_TRUE(runner.eval_cond("target_not_busy", detail));
+    EXPECT_FALSE(runner.eval_cond("target_busy", detail));
+
+    core_->state().handle_message(make_msg(23, {{"T", "2002"}, {"bsy", "1"}}));
+    EXPECT_TRUE(runner.eval_cond("target_busy", detail));
+    EXPECT_FALSE(runner.eval_cond("target_not_busy", detail));
+
+    // 目标结束 STATE 翻回后，再收到别人的忙碌：不记账
+    core_->state().handle_message(make_msg(23, {{"T", "2002"}, {"sta", "60"}}));
+    EXPECT_TRUE(runner.eval_cond("target_not_busy", detail));
+
+    core_->state().handle_message(make_msg(23, {{"T", "3003"}, {"bsy", "1"}}));
+    EXPECT_TRUE(runner.eval_cond("target_not_busy", detail))
+        << "不是 /t 的目标，不记账";
+
+    core_->state().handle_message(make_msg(23, {{"T", "1001"}, {"bsy", "1"}}));
+    EXPECT_TRUE(runner.eval_cond("target_not_busy", detail))
+        << "自己的 STATE 不写目标状态";
+}
+
+// 目标忙碌的起始窗同样窄于轮询：锁存兜底，wait target_busy 命中即消费。
+TEST_F(ScenarioStepsTest, TargetBusyLatchConsumedByWait)
+{
+    login();
+    auto runner = make_runner();
+    std::string detail;
+
+    core_->state().set_target_id(2002);
+    core_->state().handle_message(make_msg(23, {{"T", "2002"}, {"bsy", "1"}}));
+    core_->state().handle_message(make_msg(23, {{"T", "2002"}, {"sta", "60"}}));
+
+    EXPECT_TRUE(runner.wait_cond("target_busy", 50)) << "锁存命中";
+    EXPECT_FALSE(runner.eval_cond("target_busy", detail)) << "命中即消费";
+}
+
 TEST_F(ScenarioStepsTest, EvalCondMenuAndDialog)
 {
     auto runner = make_runner();

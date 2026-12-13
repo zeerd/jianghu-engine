@@ -10,6 +10,9 @@
 //   - 失败驱动重扫：load_script / reload_script 判定「找不到」时按节流
 //     窗口重扫扫描树并重解析——子目录新增文件无需手动 reload 即可被按需
 //     加载发现；窗口内至多重扫一次，负缓存观测态与防刷屏语义不变。
+//   - script_exists 与 load_script 同口径：判否时先失败驱动重扫再复核。
+//     它是 create_npc 等装载的门，门判否即落 fn- 空壳（Fail NPC）——
+//     门不自愈，启动后新增的子目录脚本会永远被挡在门外。
 //   - 启动后新增到默认根的脚本（不在扫描树）必须能被 load_script
 //     直接加载成功，并带 fromDefault 标记：默认根是生产基线，
 //     不参与自动热重载、reload all 非 force 跳过。
@@ -374,4 +377,48 @@ TEST_F(CLuaScriptPathTest, ReloadScriptMissRescanFollowsFileMovedToSubdir)
     engine->reload_script(data_key(name).c_str(), &ok);
     EXPECT_TRUE(ok) << "重载找不到必须失败驱动重扫，接住挪进子目录的新位置";
     EXPECT_TRUE(engine->get_script_bool_field(name, LUA_SCRIPT_DATA, "marker"));
+}
+
+// ====================================================================
+// 失败驱动重扫（存在性侧）：script_exists 是 create_npc 等装载的门，
+// 门判否即落 fn- 空壳（Fail NPC）——扫描树未收录的子目录新文件，
+// 判否时必须先重扫再复核，与 load_script 的 miss 路径同口径
+// ====================================================================
+TEST_F(CLuaScriptPathTest, ScriptExistsMissRescanFindsNewNestedFile)
+{
+    const char* name = "t_path_exists_zzz";
+    track(data_key(name));
+
+    allow_miss_rescan();
+
+    const ScopedScriptFile in_nested(
+        std::string(engine->get_script_root()) + "/data/sub/" + name + ".lua",
+        "return { marker = 17 }\n");
+
+    EXPECT_TRUE(engine->script_exists(name, LUA_SCRIPT_DATA))
+        << "script_exists 判否必须失败驱动重扫，发现扫描树未收录的子目录新文件";
+}
+
+// ====================================================================
+// 存在性侧重扫同样受节流窗口约束：窗口内不重扫、判否照旧，窗口过后恢复
+// ====================================================================
+TEST_F(CLuaScriptPathTest, ScriptExistsMissRescanIsThrottled)
+{
+    const char* name = "t_path_exists_thr_zzz";
+    track(data_key(name));
+
+    allow_miss_rescan();
+    ASSERT_FALSE(engine->script_exists(name, LUA_SCRIPT_DATA))
+        << "前置：文件缺席——判否并触发一次失败驱动重扫（窗口开启）";
+
+    const ScopedScriptFile in_nested(
+        std::string(engine->get_script_root()) + "/data/sub/" + name + ".lua",
+        "return { marker = 18 }\n");
+
+    EXPECT_FALSE(engine->script_exists(name, LUA_SCRIPT_DATA))
+        << "节流窗口内不得重扫，子目录新文件应当仍判否";
+
+    allow_miss_rescan();
+    EXPECT_TRUE(engine->script_exists(name, LUA_SCRIPT_DATA))
+        << "窗口过后判否必须重扫并发现子目录新文件";
 }

@@ -104,6 +104,96 @@ self:die("base")                     -- 让默认死亡逻辑收尾
 - 房间门禁/副本房：`valid_leave` 无状态位则踢回；有守卫则
   `load("item", "fight_room")` 建战斗房（存量任务的房间门禁范式）
 
+### 5.1 战力分档换算（开怪点实时算）
+
+档位 = 对进场玩家的战力百分比（阶段表定，沿链 90%→110% 递增、总 BOSS
+上探）。在开怪点读进场玩家换算，三把锚——等级、`max_hp`、同名技能等级
+——**全取进场玩家自己的数值**；写死绝对数值只对一个等级段成立：
+
+```lua
+-- init / 开怪回调里，me = 进场玩家
+local tier = 0.9                          -- 本段档位，取自阶段表
+self:set("level", math.floor(me:query("level") * tier))    -- 显式设，截断 exp2level(combat_exp)
+self:set("max_hp", math.floor(me:query("max_hp") * tier))  -- 血量锚：玩家 max_hp
+self:set("hp", self:query("max_hp"))                      -- 换算后补满，别留旧档残血
+local base = me:query_skill("sword")      -- 技能锚：玩家同名技能等级
+if base == 0 then base = <调研惯例值> end  -- 玩家没练过该技能 → 回退 NPC 惯例值
+self:set_skill("sword", math.floor(base * tier))
+-- combat_exp 不随档位抬：它会经 exp2level 推高等级，玩家伤害在
+-- Attack.cpp 的 defense factor 循环里被连砍 1/3，档位越高玩家越打不动
+```
+
+- 玩家没练过该技能（`query_skill` 取 0）→ 回退该 NPC 的调研惯例值，
+  避免技能归零变木桩；回退档与换算结果写进交付说明。
+- **强度落点是 `max_hp` 与 `set_skill`**：两者直接进战斗结算，
+  不经 `combat_exp` → `level` 的推导链，不会反过来扣玩家伤害。
+- 换算放在**开怪点**（`init` 或开怪回调），不放 `create`——`create`
+  时进场玩家还没出现，拿不到 `me`。
+- 总 BOSS 的上探同样只乘 `max_hp` / `set_skill`，`combat_exp` 照旧不动。
+
+### 5.2 攻防位映射（复用 NPC 先对账）
+
+复用的 NPC 学了高级技能，还要把攻防槽位映射上去（`skill_map`），战斗结算
+才走它：攻击位取映射值，没映射就回落攻击位本身的基础技能（取值见
+`src/combat/Attack.cpp`），练到手的高级技能与档位换算出来的技能等级都不
+进结算——等于白练。
+
+```lua
+-- create 里对号入座：技能的 usages 声明它能站哪些槽位
+self:skill_map("set", "club", "mou_qiang_fa") -- usages 含 club 的枪法
+self:skill_map("set", "parry", "mou_qiang_fa") -- usages 含 parry 时同站招架位
+```
+
+- 只映射该 NPC 真学过、且 `usages` 声明了该槽位的技能；学了高级身法、
+  高级内功而不映射，同样丢该槽位的招式表与比率。
+- 没有高级内功而 `mp_factor > 0` 时，把 `force` 恒等映射到自身——内功
+  反震的 `hit_ob` 只在映射非空时执行；`mp_factor` 为 0 时该映射无机械
+  效应。
+- 映射与档位换算正交：换算按技能等级做乘法、不碰映射表；映射齐全，
+  换算才落到真正进结算的技能上。
+
+### 5.3 出招能力（复用不会出绝招的 NPC 时补齐）
+
+战斗段的对手要会出绝招，只会平砍打不出档位差距。复用既有 NPC 而原
+NPC 没有出招能力时，在其 `create` 补两件：
+
+```lua
+self:set("chat_chance_combat", 20)      -- 战斗中自动出招概率(%)
+...
+chat_msg_combat = function(self)        -- 回调只收 self，不带进场玩家参
+    -- 第二参 1 = 战斗房内选对手为目标；0 = 对自身（回血类招）
+    self:perform_action("sword qi", 1)
+end
+```
+
+- 招名取该 NPC 已配技能注册的绝招（技能脚本 `add_magic` 注册的招，
+  如 `"sword qi"`、`"force roar"`）；`perform_action` 返回 1 才是真出手，
+  脚本可据此分流（低血自救这类）。
+- 出招清单对齐同类存量战斗 NPC 的惯例档（概率、招式组合），别自创概率。
+
+### 5.4 新增 NPC 的内功/轻功补位
+
+新增 NPC 的内功、轻功线先按 dataset 惯例判归属（grep 存量 NPC 的
+`set_skill` / `skill_map` 即可看出线跟着什么走）；惯例判不出明确归属的，
+用 `lua-default/skill/high` 的公共高级线补位——内功、轻功两条都
+**不留空槽**：空着则 force/dodge 只剩基础线进结算，高级技能的招式与
+比率全不体现（§5.2）。
+
+```lua
+-- create 里与其余技能同批配置；set_skill 在前，skill_map 只认已在手的技能
+self:set_skill("force", lvl)             -- 基本内功打底
+self:set_skill("qigong", lvl)            -- 气功（lua-default/skill/high/qigong.lua）
+self:skill_map("set", "force", "qigong")
+self:set_skill("dodge", lvl)             -- 基本轻功打底
+self:set_skill("babu_ganchan", lvl)      -- 八步赶蝉（lua-default/skill/high/babu_ganchan.lua）
+self:skill_map("set", "dodge", "babu_ganchan")
+```
+
+- `lvl` 取该 NPC 配其余技能的同一惯例值——它是换算前的底与玩家没练过
+  对应技能时的回退档（§5.1）。
+- 两条技能经 `default_script_root` 兜底解析，dataset 未自带同名技能即可取到。
+- 补位只落在**新增** NPC 上：复用既有 NPC 走 §5.2 对账，它的既有技能线不动。
+
 ## 6. 交付环节范式（accept_object）
 
 ```lua
@@ -166,7 +256,8 @@ load("item", "<模板>"):move(me)       -- 发物品
 4. **出口用 `add_object("door", ...)`**，room `name` 全局唯一，
    NPC `base_name` = 文件名。
 5. **状态判定 `~= 0`**，字符串判空 `== ""`。
-6. **`accept_object` 收下即 `destruct(ob)`**。
+6. **收下即用的物品在 `accept_object` 里须 `destruct(ob)`**；不 `destruct`
+   则物品移交 NPC 手上（§6）。
 7. **奖励只写在完成点**，用状态位 + 水位键防重复（同一次完成不重复发）。
 8. **每段推进发唯一消息**（专名 + 固定动词），段内动作幂等。
 9. **注释只写设计理由**：测试计划、剧本、覆盖率、文档编号这类依据
@@ -184,7 +275,8 @@ load("item", "<模板>"):move(me)       -- 发物品
 | 玩家问话题，看到 `do_xxx` 字样 | 用了 `set_inquiry` 传函数名 | 改 `set_inquiry_func` |
 | 菜单点了变"未知的命令" | `self:do_xxx()` 静默失败，或命令缺 `$1` | `local function` / 补 `"$0动词 $1"` |
 | `send_menu` 后没反应 | 之前没 `add_menu_item`，或菜单为空 | 先加项 |
-| 物品交了却还在玩家包里 | `accept_object` 返回 1 没 `destruct` | `destruct(ob)` |
+| 想消耗的任务物却落到 NPC 手上 | `accept_object` 返回 1 没 `destruct` | 收下即用须 `destruct(ob)` |
+| 提示「对方不要你的东西」 | `accept_object` 没进接受分支（返回 0） | 对上任务物与状态位后 `return 1` |
 | 房间校验报 UNRESOLVED / duplicate | door 指向不存在的房间名 / room `name` 重复 | 对齐真实 `name` |
 | `--check-lua` 报未定义全局 | 用了没绑定的函数或拼错 | 改用存量用法里出现过的函数 |
 | 重复接任务 / 重复领奖 | 无水位键 | 持久 `age` 水位 + 完成标记 |
