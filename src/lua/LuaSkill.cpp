@@ -17,6 +17,7 @@
 #include <string>
 #include "CmdHandle.h"  // check_ap / resume_ap：施法的行动点闸门
 #include "Global.h"
+#include "LuaHook.h"
 
 // 清除 no_cast 状态（法术冷却）
 static void lua_remove_no_cast(CContainer* ob, int32_t param1, int32_t param2)
@@ -391,6 +392,11 @@ int CLuaSkill::cast(string magic, CChar* me, CContainer* target)
             if (victim) victim->send_state();
         }
         me->send_state();
+
+        // 施法完成后（hooks.post_cast）：法术生效的收尾通知
+        CLuaHookCall post("post_cast");
+        post.add_object(me).add_object(this).add_str(magic.c_str());
+        post.call();
     }
     return ret;
 }

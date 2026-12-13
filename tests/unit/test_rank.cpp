@@ -22,7 +22,7 @@ protected:
 
     void SetUp() override
     {
-        // 称谓算法已 Lua 化：query_* 经 hooks.rank_rule 派发，需真实 Lua 环境。
+        // 称谓算法已 Lua 化：query_* 经 rules.rank 派发，需真实 Lua 环境。
         // 迁移前该环境对纯 C++ 算法无害，迁移后为必需（前后同一套断言）。
         ASSERT_NE(ensure_lua_env(), nullptr);
         ob = new CChar();

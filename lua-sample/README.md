@@ -157,7 +157,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 - 死亡由脚本接管：`killer_reward` 结算奖励 → `MakeCorpse` 造尸体 → 自毁；
   **不回链 `die_base`**，否则奖励与尸体交回 C++ 再做一遍（对照青蛇的回链写法）
 - 击杀奖励另配 `nk_bonus` 固定经验：`nk_gain` 按双方历练折算，对手历练远高于
-  这类杂鱼时折出来就是 0、杀了等于白杀——固定值只能走 `hooks.kill_bonus`
+  这类杂鱼时折出来就是 0、杀了等于白杀——固定值只能走 `hooks.pre_kill_reward`
 
 ### 茶棚（山脚分支）
 
@@ -198,10 +198,10 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 
 | NPC | 文件 | 说明 |
 |-----|------|------|
-| 青蛇 | `npc/sample_qingshe.lua` | 1级练级怪，不会还手；击杀经 `hooks.kill_bonus` 奖励 10000 经验，死时 `die` 把蛇胆丢在脚下 |
+| 青蛇 | `npc/sample_qingshe.lua` | 1级练级怪，不会还手；击杀经 `hooks.pre_kill_reward` 奖励 10000 经验，死时 `die` 把蛇胆丢在脚下 |
 
 **练级奖励机制**（挂点见 `data/hooks.lua`，钩子契约见 `lua-default/data/hooks.lua`）：
-- `hooks.kill_bonus(killer, victim, reward)` 在击杀 NPC 经验封顶后、入账前被调用；
+- `hooks.pre_kill_reward(killer, victim, reward)` 在击杀 NPC 经验封顶后、入账前被调用；
   每次玩家击杀都会咨询（reward 可能为 0），因此固定奖励不因 nk_gain 的
   组队分红、晕倒归属、经验折算等上游因素失效
 - 青蛇（`sample_qingshe`）与山道强人各设 `nk_bonus` 键（10000 / 100），
@@ -225,7 +225,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
   `quest/lilaotou` 上，随角色存档走
 
 **其余挂点**（同样见 `data/hooks.lua`）：
-- `hooks.fight(me, victim)`：常规出手结算完后的追加攻击钩子，攻守双方各走一次
+- `hooks.post_fight(me, victim)`：常规出手结算完后的追加攻击钩子，攻守双方各走一次
   （本世界用它做左手连击：左手是带 `can_combo` 标记的轻便短兵时快手再补一记）
 - `hooks.pre_buy(vendor, buyer, goods)`：收款前改价（本世界是商人看脸——以
   18 分长相为基准价，越好看越便宜、越丑越贵，每高 1 分打 1% 折、每低 1 分
@@ -356,9 +356,9 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 
 | 文件 | 说明 |
 |------|------|
-| `hooks.lua` | script_root 挂点：setup_human 起步金、kill_bonus、fight、pre_buy 看脸定价、post_buy |
+| `hooks.lua` | script_root 挂点：post_setup 起步金、pre_kill_reward、post_fight、pre_buy 看脸定价、post_buy |
 | `quest.lua` | 老李头的委托：pre_talk 接委托/复命 + pre_accept_object 交物 |
-| `exam.lua` | 天下大考：do_channel 频道接管（出题/判分/奖励） |
+| `exam.lua` | 天下大考：pre_channel 频道接管（出题/判分/奖励） |
 | `channel_config.lua` | 扩展频道配置（f1-f4、answer） |
 | `chanbanword.lua` | 频道禁词表（可选，缺失按空词表） |
 | `box_draw_log.lua` | 开盒记档：db_register_ddl/db_execute/db_query 四连演示 |

@@ -72,14 +72,14 @@ protected:
     static void RemoveCombineHook()
     {
         luaL_dostring(HookL(),
-                      "__orig_ccp = hooks.can_prepare_combine "
-                      "hooks.can_prepare_combine = nil");
+                      "__orig_ccp = hooks.pre_combine "
+                      "hooks.pre_combine = nil");
     }
 
     static void RestoreCombineHook()
     {
         luaL_dostring(HookL(),
-                      "hooks.can_prepare_combine = __orig_ccp "
+                      "hooks.pre_combine = __orig_ccp "
                       "__orig_ccp = nil");
     }
 
@@ -225,8 +225,7 @@ TEST_F(CmdStandardMasterTest, Prepare_SingleSkill_HookFalseVetoesValidCombine)
     char none[] = "none";
     ASSERT_EQ(CallPrepare(me, 0, none), 1);
     ASSERT_EQ(CallPrepare(me, 0, first), 1);
-    luaL_dostring(HookL(),
-                  "hooks.can_prepare_combine = function() return false end");
+    luaL_dostring(HookL(), "hooks.pre_combine = function() return false end");
     g_notify_fail_msg[0] = '\0';
     char third[]         = "fixture_combine_ok";
     EXPECT_EQ(CallPrepare(me, 0, third), 0);
@@ -1031,11 +1030,10 @@ TEST_F(CmdMasterDeepTest, Prepare_TwoSkill_HookAllows)
     master->query_skill_map()->set("unarmed", "test_a");
     master->query_skill_map()->set("finger", "test_b");
 
-    luaL_dostring(HookL(),
-                  "hooks.can_prepare_combine = function() return true end");
+    luaL_dostring(HookL(), "hooks.pre_combine = function() return true end");
     char cmd[] = "test_a test_b";
     int rc     = Call(master, "prepare", 0, cmd);
-    luaL_dostring(HookL(), "hooks.can_prepare_combine = nil");
+    luaL_dostring(HookL(), "hooks.pre_combine = nil");
 
     EXPECT_EQ(1, rc);
     EXPECT_EQ(2, master->query_skill_prepare()->get_count())

@@ -125,7 +125,13 @@ int CNpc::accept_object(CChar* me, CContainer* item)
         if (hook.call()) {
             bool handled = false;
             hook.table_field_bool("handled", handled);
-            if (handled) return 1;
+            if (handled) {
+                // 接受完成后（hooks.post_accept_object）：交付结算通知
+                CLuaHookCall post("post_accept_object");
+                post.add_object(this).add_object(me).add_object(item);
+                post.call();
+                return 1;
+            }
         }
     }
     return 0;
@@ -175,7 +181,15 @@ int CNpc::do_talk(CChar* me, char* ask)
     TalkHookResult hook_result = query_talk_hook(this, me, ask);
     if (hook_result.handled) return 1;
 
-    return do_talk_inquiry(me, ask);
+    int ret = do_talk_inquiry(me, ask);
+
+    // 对话后置钩子（hooks.post_talk）：引擎流程跑完后的收尾通知；
+    // pre_talk 接管时不触发——接管支的收尾写在该处理器内部
+    CLuaHookCall post("post_talk");
+    post.add_object(this).add_object(me).add_str(ask);
+    post.call();
+
+    return ret;
 }
 
 // 引擎标准询问流程（C++ 询问菜单）：不含通用对话钩子。

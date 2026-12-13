@@ -78,9 +78,10 @@ struct CheckLuaOptions {
 //                    "must return a module table"。按路径里的类型目录
 //                    （npc/item/skill/room/condition/data/command）划受检范围，
 //                    根脚本（damage_msg / constants / hooks / prelude）豁免
-//   11. hook 名白名单 脚本定义的 hooks.<name> 必须命中 C++ CLuaHookCall 消费点
-//                    （否则永不调用、静默失效）；裸调用 hooks.<name>( 必须有
-//                    脚本定义（否则运行期 nil 调用）
+//   11. hook/rule 名白名单 脚本定义的 hooks.<name> 必须命中 C++ CLuaHookCall
+//                    消费点、rules.<name> 必须命中 CLuaRuleCall 消费点（否则
+//                    永不调用、静默失效）；裸调用 hooks.<name>( / rules.<name>(
+//                    必须有脚本定义（否则运行期 nil 调用）
 //   12. 死移除       remove_call_out("<name>") 的目标全语料无人注册 → 定时器
 //                    从未被取消、回调照跑；检出裸标识符式动态注册即降级为 NOTE
 //   13. 数据键解析   load("<kind>", "<name>") 的 name 必须解析得到实体脚本

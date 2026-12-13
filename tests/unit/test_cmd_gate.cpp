@@ -1,13 +1,14 @@
-// test_cmd_gate.cpp — 命令准询问点（command_gate）测试
+// test_cmd_gate.cpp — 命令准入钩子（hooks.pre_command）测试
 //
 // 契约覆盖两层：
-//   1. 规则层：C++ 只以 phase="command_gate"、detail=被拦截的命令名询问
-//      hooks.combat_rule，规则内容（免战保护等）全归数据集，引擎不持有规则；
+//   1. 规则层：C++ 只以 detail=被拦截的命令名询问 hooks.pre_command，
+//      规则内容（免战保护等）全归数据集，引擎不持有规则；
 //   2. 站点层（CCmdHandle::command 角色目标拦截之前）：{reason} 非空即吞掉
-//      本次命令（返回 1、命令未被执行），空则照常落到 handle_action 分发链。
+//      本次命令（返回 1、命令未被执行），空则照常落到 handle_action 分发链；
+//      否决时不触发 hooks.post_command（事件未发生）。
 //
 // 两层的接线由 Kill_GateReason_SwallowsCommand 锁定（自装钩子，断言上报的
-// phase/detail 与吞掉后的返回值）；放行支由 Kill_UnprotectedNpc_PassesGate
+// detail 与吞掉后的返回值）；放行支由 Kill_UnprotectedNpc_PassesGate
 // 锁定；钩子缺席回退由 CLuaHookCall 统一保证（owner：test_lua_hook.cpp）。
 // 数据集侧规则本身不属引擎交付物，不作单测被测对象。
 //
@@ -72,7 +73,7 @@ protected:
         delete room;
     }
 
-    // 完整命令分发链（角色目标拦截 + command_gate 询问）
+    // 完整命令分发链（角色目标拦截 + pre_command 询问）
     int Send(const char* cmd)
     {
         char buf[256];
@@ -90,25 +91,20 @@ TEST_F(CommandGateDispatchTest, Kill_UnprotectedNpc_PassesGate)
 {
     EXPECT_EQ(Send("kill"), 0);
     EXPECT_STREQ(g_notify_fail_msg, "此地禁止战斗!")
-        << "失败来自禁战房，说明 command_gate 未拦截";
+        << "失败来自禁战房，说明 pre_command 未拦截";
 }
 
 // 规则否决即吞：钩子给出 {reason} → 返回 1、命令不再落到 handle_action；
-// 上报给规则钩子的 phase 与命令名 detail 原样可读
+// 上报给规则钩子的命令名 detail 原样可读
 TEST_F(CommandGateDispatchTest, Kill_GateReason_SwallowsCommand)
 {
-    lua_State* L = CLuaEngine::instance()->get_state();
-    const int install_rc
-        = luaL_dostring(L,
-                        "__orig_cr = hooks.combat_rule;"
-                        "hooks.combat_rule = function(phase, a, t, d)"
-                        "  if phase == 'command_gate' then"
-                        "    _G.__cg_seen = {phase = phase, detail = d}"
-                        "    return {reason = '免战符生效。'}"
-                        "  end"
-                        "  if __orig_cr then "
-                        "return __orig_cr(phase, a, t, d) end "
-                        "end");
+    lua_State* L         = CLuaEngine::instance()->get_state();
+    const int install_rc = luaL_dostring(L,
+                                         "__orig_cr = hooks.pre_command;"
+                                         "hooks.pre_command = function(a, t, d)"
+                                         "  _G.__cg_seen = {detail = d}"
+                                         "  return {reason = '免战符生效。'}"
+                                         "end");
     ASSERT_EQ(install_rc, LUA_OK)
         << (lua_isstring(L, -1) ? lua_tostring(L, -1) : "no lua error");
 
@@ -116,13 +112,9 @@ TEST_F(CommandGateDispatchTest, Kill_GateReason_SwallowsCommand)
     EXPECT_STRNE(g_notify_fail_msg, "此地禁止战斗!")
         << "被吞的命令不该走到禁战房判据";
 
-    std::string phase;
     std::string detail;
     lua_getglobal(L, "__cg_seen");
     if (lua_istable(L, -1)) {
-        lua_getfield(L, -1, "phase");
-        if (lua_isstring(L, -1)) phase = lua_tostring(L, -1);
-        lua_pop(L, 1);
         lua_getfield(L, -1, "detail");
         if (lua_isstring(L, -1)) detail = lua_tostring(L, -1);
         lua_pop(L, 1);
@@ -130,10 +122,9 @@ TEST_F(CommandGateDispatchTest, Kill_GateReason_SwallowsCommand)
     lua_pop(L, 1);
 
     EXPECT_EQ(luaL_dostring(L,
-                            "hooks.combat_rule = __orig_cr; "
+                            "hooks.pre_command = __orig_cr; "
                             "__orig_cr = nil; __cg_seen = nil"),
               LUA_OK);
-    EXPECT_EQ(phase, "command_gate");
     EXPECT_EQ(detail, "kill");
 }
 

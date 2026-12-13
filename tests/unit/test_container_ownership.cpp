@@ -218,7 +218,7 @@ TEST_F(ContainerOwnershipTest, EvaluateCombatCallout_Fires)
 // 析构脱钩不变量（~CContainer）
 //
 // 崩溃根因（关服路径悬空虚调用）：Sql.cpp verify_user 新人分支用**栈上**
-// CUser 建档，hooks.setup_human → pay_player 造出的金币登记进 g_item_list
+// CUser 建档，hooks.post_setup → pay_player 造出的金币登记进 g_item_list
 // 且 environment 指向该栈对象；建档结束栈对象析构，旧析构器不脱钩，金币
 // 残留全局表、背指针悬空。关服 item_release 遍历到它时 env->is_room() 是
 // 虚调用，落在死栈内存的垃圾 vtable 上 → 野跳转。

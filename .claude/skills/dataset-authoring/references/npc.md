@@ -100,7 +100,7 @@ end
   （例外：镜像 NPC 一类刻意不回链的，见 `mirror_base` 装配注释）。
 - 击杀者判定：`find("object", self:query("last_damage_from", "T"))`
   + 归属键 `self:querystr("owner") == me:id(1)`。
-- 固定击杀经验写 `set("nk_bonus", N)`，由 `hooks.kill_bonus` 挂点入账
+- 固定击杀经验写 `set("nk_bonus", N)`，由 `hooks.pre_kill_reward` 挂点入账
   （不受 nk_gain 历练折算影响）；挂点契约见 `references/data.md`。
 
 ## 6. 战斗 NPC 要点

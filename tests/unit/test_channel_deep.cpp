@@ -222,7 +222,7 @@ TEST_F(ChatChannelDeepTest, PartyChannel_NoFamily_Returns0)
     delete u;
 }
 
-// 分组频道经 hooks.channel_group 下放：入组后放行（返回 1，不再被
+// 分组频道经 rules.channel_group 下放：入组后放行（返回 1，不再被
 // "未入门派/未入团队" 拒绝）。良民判定已迁入钩子，此处验证接线生效。
 TEST_F(ChatChannelDeepTest, PartyChannel_WithFamily_Succeeds)
 {
@@ -531,7 +531,7 @@ TEST_F(EmoteSystemDeepTest, TargetSelf_EarlyReturn)
 }
 
 // ====================================================================
-// 天下大考（answer 频道，hooks.do_channel）
+// 天下大考（answer 频道，hooks.pre_channel）
 // ====================================================================
 namespace {
 
@@ -601,15 +601,15 @@ TEST_F(ChatChannelDeepTest, DoChannelHook_ReceivesVerbAndMessage)
 
     lua_State* L = CLuaEngine::instance()->get_state();
     ASSERT_EQ(luaL_dostring(L,
-                            "__orig_dc = hooks.do_channel\n"
-                            "hooks.do_channel = function(verb, me, fmt, "
+                            "__orig_dc = hooks.pre_channel\n"
+                            "hooks.pre_channel = function(verb, me, fmt, "
                             "mouren, msg_speak) _G.__dc_verb = verb "
                             "_G.__dc_fmt = fmt return nil end"),
               LUA_OK);
 
     EXPECT_EQ(cc.do_channel(u, nullptr, "noise", "测试内容"), 1);
 
-    luaL_dostring(L, "hooks.do_channel = __orig_dc __orig_dc = nil");
+    luaL_dostring(L, "hooks.pre_channel = __orig_dc __orig_dc = nil");
     lua_getglobal(L, "__dc_verb");
     std::string verb_seen = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
     lua_pop(L, 1);
@@ -617,8 +617,8 @@ TEST_F(ChatChannelDeepTest, DoChannelHook_ReceivesVerbAndMessage)
     std::string fmt_seen = lua_isstring(L, -1) ? lua_tostring(L, -1) : "";
     lua_pop(L, 1);
     luaL_dostring(L, "_G.__dc_verb = nil _G.__dc_fmt = nil");
-    EXPECT_EQ(verb_seen, "noise") << "hooks.do_channel 应收到频道动词";
-    EXPECT_EQ(fmt_seen, "测试内容") << "hooks.do_channel 应收到发言内容";
+    EXPECT_EQ(verb_seen, "noise") << "hooks.pre_channel 应收到频道动词";
+    EXPECT_EQ(fmt_seen, "测试内容") << "hooks.pre_channel 应收到发言内容";
     u->move(nullptr);
     delete u;
 }
@@ -750,8 +750,8 @@ TEST_F(ChatChannelDeepTest, ChannelGroupHookRejectAndKeyBranches)
     lua_State* L = g_LuaEngine->get_state();
     // 备份并注入 channel_group 钩子（reject 支）
     luaL_dostring(L,
-                  "__orig_cg = hooks.channel_group\n"
-                  "hooks.channel_group = function(verb, me)\n"
+                  "__orig_cg = rules.channel_group\n"
+                  "rules.channel_group = function(verb, me)\n"
                   "  return { reject = '此刻不宜发言' }\n"
                   "end");
 
@@ -767,7 +767,7 @@ TEST_F(ChatChannelDeepTest, ChannelGroupHookRejectAndKeyBranches)
 
     // key 支：返回 { key = ... } 使 grouping 生效（353）
     luaL_dostring(L,
-                  "hooks.channel_group = function(verb, me)\n"
+                  "rules.channel_group = function(verb, me)\n"
                   "  return { key = 'family/family_name' }\n"
                   "end");
     g_notify_fail_msg[0] = '\0';
@@ -775,7 +775,7 @@ TEST_F(ChatChannelDeepTest, ChannelGroupHookRejectAndKeyBranches)
     EXPECT_TRUE(r2 == 0 || r2 == 1) << "key 支执行(353)并继续投递";
 
     // 还原
-    luaL_dostring(L, "hooks.channel_group = __orig_cg __orig_cg = nil");
+    luaL_dostring(L, "rules.channel_group = __orig_cg __orig_cg = nil");
 
     u->move(nullptr);
     g_user_list.erase(u->object_id());
@@ -786,8 +786,8 @@ TEST_F(ChatChannelDeepTest, DoChannelHookLinesBroadcast)
 {
     lua_State* L = g_LuaEngine->get_state();
     luaL_dostring(L,
-                  "__orig_dc = hooks.do_channel\n"
-                  "hooks.do_channel = function(verb, me, fmt, mouren, speak)\n"
+                  "__orig_dc = hooks.pre_channel\n"
+                  "hooks.pre_channel = function(verb, me, fmt, mouren, speak)\n"
                   "  return { '钩子行一号', '钩子行二号' }\n"
                   "end");
 
@@ -818,7 +818,7 @@ TEST_F(ChatChannelDeepTest, DoChannelHookLinesBroadcast)
     EXPECT_TRUE(listener->has("钩子行一号") || listener->sent > 0)
         << "钩子行经 message 投递(567)";
 
-    luaL_dostring(L, "hooks.do_channel = __orig_dc __orig_dc = nil");
+    luaL_dostring(L, "hooks.pre_channel = __orig_dc __orig_dc = nil");
 
     for (auto* p :
          {static_cast<CUser*>(sender), static_cast<CUser*>(listener)}) {

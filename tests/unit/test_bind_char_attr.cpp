@@ -88,18 +88,18 @@ TEST_F(BindCharAttrTest, LearnBonusAndInvalid)
 
 TEST_F(BindCharAttrTest, RespectRudeSelf)
 {
-    // 称谓算法在 data/rank.lua（hooks.rank_rule）：绑定桥需要真实 Lua 环境。
+    // 称谓算法在 data/rank.lua（rules.rank）：绑定桥需要真实 Lua 环境。
     ASSERT_NE(ensure_lua_env(), nullptr);
     ch.set("name", "xiaoke");
     ch.set("gender", "男性");
     // 契约：respect("respect", ob) 对已命名角色必返回非空称谓（Rank.cpp →
-    // rank_rule）
+    // rules.rank）
     std::string s;
     lua_pushstring(L, "respect");
     lua_bind_push_object(L, &ch);
     EXPECT_TRUE(CallStr(l_respect, 2, s));
     EXPECT_FALSE(s.empty());
-    // 桥接契约：绑定返回值与 Lua 直调 rank_rule 一致（男/age<20 → 小兄弟）
+    // 桥接契约：绑定返回值与 Lua 直调 rules.rank 一致（男/age<20 → 小兄弟）
     EXPECT_EQ("小兄弟", s);
     // 其余称谓必须返回字符串而非 nil
     lua_pushstring(L, "rude");

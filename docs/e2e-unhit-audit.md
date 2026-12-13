@@ -44,7 +44,7 @@
 - [ ] `l_room_exits` — src\room\Room.cpp:489
 - [ ] `l_global_room_name` — src\room\RoomMgr.cpp:65
 - [ ] `l_room_count` — src\room\RoomMgr.cpp:74
-- [ ] `l_valid_force` — src\skill\Skill.cpp:276 | 质疑 → 方案：dataset `hooks.char_rule` 的 cast_force 分支在用，不可删；E2E 命中要补 cast_force 分支——**必须落 lua-sample/data/hooks.lua**（E2E 不加载 lua-default 的 hooks，已调研），随教材批次落地
+- [ ] `l_valid_force` — src\skill\Skill.cpp:276 | 质疑 → 方案：dataset `hooks.pre_cast` 在用，不可删；E2E 命中要补 cast_force 分支——**必须落 lua-sample/data/hooks.lua**（E2E 不加载 lua-default 的 hooks，已调研），随教材批次落地
 - [ ] `l_do_active` — src\user\User.cpp:453
 - [ ] `l_ready_pk` — src\user\User.cpp:466
 - [ ] `l_add_user` — src\user\UserMgr.cpp:118

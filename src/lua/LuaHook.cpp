@@ -153,6 +153,7 @@ void lua_hook_init_tables(lua_State* L)
 {
     if (!L) return;
     hook_ensure_table(L, "hooks");
+    hook_ensure_table(L, "rules");
     hook_ensure_table(L, "commands");
     lua_commands_install(L);
 }
@@ -201,6 +202,8 @@ bool lua_hook_boot(lua_State* L)
 
     lua_newtable(L);
     lua_setglobal(L, "hooks");
+    lua_newtable(L);
+    lua_setglobal(L, "rules");
     lua_newtable(L);
     lua_setglobal(L, "commands");
 
@@ -291,7 +294,7 @@ int lua_call_command(const char* cmd, CChar* me, int32_t target, char* arg)
 // CLuaHookCall
 //---------------------------------------------------------
 
-CLuaHookCall::CLuaHookCall(const char* name)
+CLuaHookCall::CLuaHookCall(const char* name, const char* table)
     : m_L(nullptr),
       m_top0(0),
       m_valid(false),
@@ -303,7 +306,7 @@ CLuaHookCall::CLuaHookCall(const char* name)
 
     m_top0 = lua_gettop(m_L);
 
-    if (lua_getglobal(m_L, "hooks") != LUA_TTABLE) {
+    if (lua_getglobal(m_L, table ? table : "hooks") != LUA_TTABLE) {
         lua_settop(m_L, m_top0);
         return;
     }
@@ -312,7 +315,7 @@ CLuaHookCall::CLuaHookCall(const char* name)
         lua_settop(m_L, m_top0);
         return;
     }
-    lua_remove(m_L, -2);  // 去掉 hooks 表，只留函数
+    lua_remove(m_L, -2);  // 去掉表本体，只留函数
     m_valid = true;
 }
 
@@ -491,4 +494,29 @@ bool CLuaHookCall::table_str_at(int index, std::string& out) const
     if (s) out = s;
     lua_pop(m_L, 1);
     return true;
+}
+
+//---------------------------------------------------------
+// 准入/判定钩子的通用返回值消费
+//---------------------------------------------------------
+
+std::string lua_hook_reason(const char* name, CChar* actor, CMainObject* target,
+                            const char* detail)
+{
+    std::string reason;
+    CLuaHookCall hook(name);
+    hook.add_object(actor).add_object(target).add_str(detail);
+    if (!hook.call() || hook.result_is_nil()) return reason;
+    hook.table_field_str("reason", reason);
+    return reason;
+}
+
+bool lua_hook_yes(const char* name, CChar* actor, CMainObject* target)
+{
+    CLuaHookCall hook(name);
+    hook.add_object(actor).add_object(target);
+    if (!hook.call() || hook.result_is_nil()) return false;
+    bool yes = false;
+    hook.table_field_bool("yes", yes);
+    return yes;
 }

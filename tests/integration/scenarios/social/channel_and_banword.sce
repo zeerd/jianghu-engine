@@ -9,7 +9,7 @@
 #     单测 test_channel_deep.cpp 覆盖，需 E2E 低龄分支时另起低 start_age 服务）；
 #   表情系统（EmoteSystem 的 myself 版私发 / others 版房间播报）；
 #   频道禁词（lua-sample/data/chanbanword → check_channel_msg → lstrchr 逐字匹配）；
-#   hooks.do_channel 接管（lua-sample/data/exam.lua 天下大考，answer 频道）：
+#   hooks.pre_channel 接管（lua-sample/data/exam.lua 天下大考，answer 频道）：
 #     返回数组 →接管广播（考官出题/判分，奖数走 chinese_number 报中文数字），
 #     返回 nil 的其余频道照走内置分支
 #     ——上面的新手频道回显就是 fallthrough 的现成证据；答对发历练并
@@ -54,7 +54,7 @@ cmd 我偏要说混蛋二字
 wait text 不文明字眼 timeout=10000
 
 # ---------------------------------------------------------------------------
-# answer 频道 = hooks.do_channel 接管（天下大考，data/exam.lua）：
+# answer 频道 = hooks.pre_channel 接管（天下大考，data/exam.lua）：
 #   出题 → 答错 → 答对三步；答对那步先断广播回执、再 attr 断真实历练入账
 #   （RTNINFO 由钩子内 flush_my_info 先于广播行发出，同 TCP 有序流，
 #    wait text 命中时属性已刷新，attr 紧跟即可）。

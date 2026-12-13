@@ -5,6 +5,7 @@
 
 #include "LuaBind.h"
 #include "LuaEngine.h"
+#include "LuaHook.h"
 #include "LuaNpc.h"
 
 #include <lua.hpp>
@@ -229,10 +230,24 @@ int CLuaNpcT<T>::base_do_talk(CChar* me, char* ask)
     // 钩子不适用则商家/钱庄走引擎流程，其余走脚本自己的询问菜单。
     TalkHookResult hook_result = query_talk_hook(this, me, ask);
     if (hook_result.handled) return 1;
-    if (hook_result.engine_flow) return T::do_talk_inquiry(me, ask);
-    if (dynamic_cast<CVendor*>(this)) return T::do_talk_inquiry(me, ask);
-    if (dynamic_cast<CBankOwner*>(this)) return T::do_talk_inquiry(me, ask);
-    return do_lua_inquiry(me, ask);
+
+    int ret;
+    if (hook_result.engine_flow)
+        ret = T::do_talk_inquiry(me, ask);
+    else if (dynamic_cast<CVendor*>(this))
+        ret = T::do_talk_inquiry(me, ask);
+    else if (dynamic_cast<CBankOwner*>(this))
+        ret = T::do_talk_inquiry(me, ask);
+    else
+        ret = do_lua_inquiry(me, ask);
+
+    // 对话后置钩子（hooks.post_talk）：引擎流程跑完后的收尾通知；
+    // pre_talk 接管时不触发——接管支的收尾写在该处理器内部
+    CLuaHookCall post("post_talk");
+    post.add_object(this).add_object(me).add_str(ask);
+    post.call();
+
+    return ret;
 }
 
 // 调用 Lua 脚本的 do_talk 函数

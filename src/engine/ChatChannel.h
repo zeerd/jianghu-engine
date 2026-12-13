@@ -79,7 +79,7 @@ public:
 
 private:
     /** @brief 过滤接收该频道消息的用户列表（内部）。
-     *  分组频道判定经 hooks.channel_group 下放脚本；
+     *  分组频道判定经 rules.channel_group 下放脚本；
      *  返回 0 表示发言者未入组（已 notify_fail）。 */
     static int filter_list(CMapping* ch, CChar* me, const char* verb,
                            MAP2USER& list);

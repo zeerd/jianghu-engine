@@ -1,6 +1,6 @@
 -- rank.lua — 称谓查询（江湖称号 / 尊称 / 蔑称 / 自称 / 近称 / 外貌）。
 --
--- 钩子契约（hooks.rank_rule(phase, a, b)）：
+-- 查询契约（rules.rank(phase, a, b)）：
 --   "rank" / "respect" / "rude" / "self" / "self_rude"  → a=对象, b=nil
 --   "close" / "self_close"                              → a=me, b=对方(可为 nil)
 --   "waimao"                                            → a=性别字符串, b=per 数值
@@ -543,9 +543,9 @@ function M.rule(phase, a, b)
     return ""
 end
 
--- 把称谓钩子装进全局 hooks 表（供 data/hooks.lua 调用）
-function M.install(hooks)
-    hooks.rank_rule = M.rule
+-- 把称谓查询装进全局 rules 表（供 data/hooks.lua 调用）
+function M.install(rules)
+    rules.rank = M.rule
 end
 
 return M

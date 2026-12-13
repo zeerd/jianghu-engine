@@ -74,6 +74,11 @@ void setup_human_npc(CChar* me)
 // 人类初始化编排：属性缺省 → 最大气血 → 通用缺省 → NPC/玩家分支 → 体重
 void setup_human(CChar* me)
 {
+    // 初始化前置钩子（hooks.pre_setup）：脚本可在引擎默认初始化前登记初始态
+    CLuaHookCall pre("pre_setup");
+    pre.add_object(me);
+    pre.call();
+
     CMapping* m = me->query_entire_dbase();
 
     setup_human_base_attrs(me);
@@ -93,8 +98,8 @@ void setup_human(CChar* me)
     if (!me->query_weight())
         me->set_weight(40000 + (m->query("str") - 10) * 2000);
 
-    // 初始化钩子（hooks.setup_human）
-    CLuaHookCall hook("setup_human");
+    // 初始化后置钩子（hooks.post_setup）：脚本可 set/set_temp 补充初始化
+    CLuaHookCall hook("post_setup");
     hook.add_object(me);
     hook.call();
 }

@@ -15,7 +15,6 @@
 #include "Sql.h"
 #include "Combatd.h"
 #include "CombatConfig.h"
-#include "CombatRules.h"
 #include "FightRoom.h"
 #include "Vendor.h"
 #include "Money.h"
@@ -157,8 +156,22 @@ void drop_all(CChar* me)
     }
 }
 
-// 处理命令：命令形式：命令，目标，行为细节
+// 命令分发入口：跑完整条分发链后触发 hooks.post_command；pre_command 否决
+// （gate_vetoed）时事件未发生，post 不触发。
 int CCmdHandle::command(char* Command, CChar* me)
+{
+    bool gate_vetoed = false;
+    int ret          = command_impl(Command, me, gate_vetoed);
+    if (me && !gate_vetoed) {
+        CLuaHookCall post("post_command");
+        post.add_object(me).add_str(Command);
+        post.call();
+    }
+    return ret;
+}
+
+// 处理命令：命令形式：命令，目标，行为细节
+int CCmdHandle::command_impl(char* Command, CChar* me, bool& gate_vetoed)
 {
     char Tar[512], arg[512];
     char Comm[512];
@@ -247,11 +260,13 @@ int CCmdHandle::command(char* Command, CChar* me)
         if (who) {
             if (who->is_character()) {
                 if (is_living(who)) {
-                    // 命令准入：数据集规则否决即吞掉本次命令并向房间播报文案
-                    std::string gate = combat_rule_reason(
-                        "command_gate", me, static_cast<CChar*>(who), Comm);
+                    // 命令准入（hooks.pre_command）：数据集规则否决即吞掉本次
+                    // 命令并向房间播报文案，并置 veto 标记（post 不触发）
+                    std::string gate = lua_hook_reason(
+                        "pre_command", me, static_cast<CChar*>(who), Comm);
                     if (!gate.empty()) {
                         message_vision(gate.c_str(), me, who);
+                        gate_vetoed = true;
                         return 1;
                     }
 

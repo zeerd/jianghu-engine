@@ -57,7 +57,7 @@ function npc.create(self)
     self:skill_map("set", "force", "force")
 
     -- 固定击杀经验：拦路的身上带着官府悬赏，谁杀都能领到——不走 nk_gain 的
-    -- 历练折算（见 data/hooks.lua 的 kill_bonus）
+    -- 历练折算（见 data/hooks.lua 的 pre_kill_reward）
     self:set("nk_bonus", 100)
 
     -- 比试房开战后的发招概率：与脚本侧 chat_msg_combat（发绝招）成对使用

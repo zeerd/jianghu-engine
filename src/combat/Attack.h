@@ -121,7 +121,7 @@ private:
     // Phase 3: Force skill compatibility check
     static void validate_force(AttackContext& ctx);
 
-    // Phase 4: Action ratio rules from scripts (hooks.attack_ratios)
+    // Phase 4: Action ratio rules from scripts (hooks.pre_attack)
     static void apply_ratio_rules(AttackContext& ctx);
 
     // Phase 5: Build action description string

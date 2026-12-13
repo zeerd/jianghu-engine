@@ -7,7 +7,6 @@
 #include "Global.h"
 #include "CReward.h"
 #include "Char.h"
-#include "CharRules.h"
 #include "User.h"
 #include "Npc.h"
 #include "Skill.h"

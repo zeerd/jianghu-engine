@@ -1,5 +1,5 @@
 #include "CmdStandard.h"
-#include "../char/CharRules.h"
+#include "LuaHook.h"
 #include "../room/Room.h"
 #include "../item/FightRoom.h"
 #include "../engine/Channel.h"
@@ -114,7 +114,7 @@ int CCmdStandard::Sleep(CChar* me, int32_t target, char* arg)
     CContainer* where = me->environment();
 
     if (!where->query("sleep_room") && !me->query_temp("force_sleep")
-        && !char_rule_yes("sleep_anywhere", me, nullptr))
+        && !lua_hook_yes("pre_sleep", me, nullptr))
         return notify_fail("这里不是睡觉的地方。");
 
     if (me->is_busy()) return notify_fail("你正忙着呢！");
@@ -148,6 +148,11 @@ int CCmdStandard::Sleep(CChar* me, int32_t target, char* arg)
         if (rnd < 1) rnd = 0;
         me->call_out(wakeup1, rnd + 10);
         me->delete_temp("nextday");
+
+        // 入睡生效后（hooks.post_sleep）
+        CLuaHookCall post("post_sleep");
+        post.add_object(me);
+        post.call();
 
         return 1;
     }
@@ -243,6 +248,11 @@ int CCmdStandard::Sleep(CChar* me, int32_t target, char* arg)
                  obj->object_id());
     obj->call_out(wakeup2, g_utils.random(45 - obj->attr("con")) + 10,
                   me->object_id());
+
+    // 入睡生效后（hooks.post_sleep）
+    CLuaHookCall post("post_sleep");
+    post.add_object(me);
+    post.call();
 
     return 1;
 }

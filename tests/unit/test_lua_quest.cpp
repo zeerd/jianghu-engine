@@ -2,7 +2,7 @@
 //
 // 任务系统不再有 C++ 专用通道：数据集把 quest_mgr 装进全局 hooks 表，
 // 引擎只认两个通用挂点（pre_talk / pre_accept_object）；NPC 击杀结算复用
-// 引擎既有的 hooks.kill_bonus（唯一的击杀结算点），不另开挂点。
+// 引擎既有的 hooks.pre_kill_reward（唯一的击杀结算点），不另开挂点。
 // 本文件守护挂点的调用点契约：
 //   1. 缺席 = 不适用，C++ 走自身默认流程（询问菜单 / 不接收物品）；
 //   2. pre_talk 的 handled / flow 两个字段：接管对话 / 归引擎标准询问流程；
@@ -245,12 +245,12 @@ TEST_F(LuaQuestHookTest, PreAcceptObject_NotHandled_ReturnsZero)
 }
 
 // ====================================================================
-// NPC 击杀结算：任务结算复用引擎既有的 hooks.kill_bonus，不另开挂点
+// NPC 击杀结算：任务结算复用引擎既有的 hooks.pre_kill_reward，不另开挂点
 // ====================================================================
 
-// hooks.kill_bonus 是唯一的 NPC 击杀结算点：既可改写入账经验，也可承接
+// hooks.pre_kill_reward 是唯一的 NPC 击杀结算点：既可改写入账经验，也可承接
 // 任务/悬赏结算（数据集在钩子里调任务模块）。
-TEST_F(LuaQuestHookTest, KillBonus_IsTheNpcKillSettlementPoint)
+TEST_F(LuaQuestHookTest, PreKillReward_IsTheNpcKillSettlementPoint)
 {
     CUser* killer = new CUser();
     killer->set_name("猎手", "quest_killer");
@@ -258,7 +258,7 @@ TEST_F(LuaQuestHookTest, KillBonus_IsTheNpcKillSettlementPoint)
     killer->set("level", (long)10);
     killer->move(room);
 
-    set_hook("kill_bonus",
+    set_hook("pre_kill_reward",
              "function(killer, victim, reward)\n"
              "  _G.kill_count = (_G.kill_count or 0) + 1\n"
              "  _G.kill_killer_id = killer:querystr('id')\n"
@@ -279,7 +279,7 @@ TEST_F(LuaQuestHookTest, KillBonus_IsTheNpcKillSettlementPoint)
 }
 
 // 钩子缺席：击杀结算照常，按引擎封顶值入账。
-TEST_F(LuaQuestHookTest, KillBonus_Absent_KeepsReward)
+TEST_F(LuaQuestHookTest, PreKillReward_Absent_KeepsReward)
 {
     CUser* killer = new CUser();
     killer->set_name("猎手", "quest_killer2");
@@ -287,7 +287,7 @@ TEST_F(LuaQuestHookTest, KillBonus_Absent_KeepsReward)
     killer->set("level", (long)10);
     killer->move(room);
 
-    set_hook("kill_bonus", "nil");
+    set_hook("pre_kill_reward", "nil");
 
     g_reward.killer_reward(killer, npc);
     EXPECT_EQ(0, hook_counter("kill_count"));

@@ -262,15 +262,15 @@ function index.query_valid_exp(ob)
     return ob:attr("combat_exp") - level2exp(ob:query("level")) - ob:query("sk_exp")
 end
 
--- 异常人物判定：mp 超过 char_rule 钩子的 max_mp_limit（缺钩子/钩子异常/
--- limit 非数一律回默认 60000，与 C++ CLuaHookCall 同契约）；超限即播报并回 true
+-- 异常人物判定：mp 超过 rules.max_mp_limit 查询的上限（缺查询/查询异常/
+-- limit 非数一律回默认 60000，与 C++ CLuaRuleCall 同契约）；超限即播报并回 true
 function index.is_invalid(ob)
     if not ob or not ob:is_character() then
         return false
     end
     local r = nil
-    if type(hooks.char_rule) == "function" then
-        local ok, res = pcall(hooks.char_rule, "max_mp_limit", ob)
+    if type(rules.max_mp_limit) == "function" then
+        local ok, res = pcall(rules.max_mp_limit, ob)
         r = ok and res or nil
     end
     local limit = tonumber(type(r) == "table" and r.limit or nil) or 60000

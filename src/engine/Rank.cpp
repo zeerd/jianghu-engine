@@ -13,10 +13,10 @@ namespace {
 void rank_fill(const char* phase, CChar* a, CChar* b, std::string& out)
 {
     out.clear();
-    CLuaHookCall hook("rank_rule");
-    hook.add_str(phase).add_object(a).add_object(b);
-    if (!hook.call()) return;
-    const char* s = hook.result_str();
+    CLuaRuleCall rule("rank");
+    rule.add_str(phase).add_object(a).add_object(b);
+    if (!rule.call()) return;
+    const char* s = rule.result_str();
     if (s) out = s;
 }
 
@@ -25,10 +25,10 @@ void waimao_fill(const std::string& gender, mapping_value_t per,
                  std::string& out)
 {
     out.clear();
-    CLuaHookCall hook("rank_rule");
-    hook.add_str("waimao").add_str(gender.c_str()).add_int(per);
-    if (!hook.call()) return;
-    const char* s = hook.result_str();
+    CLuaRuleCall rule("rank");
+    rule.add_str("waimao").add_str(gender.c_str()).add_int(per);
+    if (!rule.call()) return;
+    const char* s = rule.result_str();
     if (s) out = s;
 }
 

@@ -27,4 +27,8 @@ protected:
     static void do_revive(CContainer* ob, int32_t param1, int32_t param2);
     static void do_kick(CContainer* me, int32_t param1, int32_t param2);
     static int handlecommand(char* cmd, CChar* me, int32_t target, char* arg);
+
+    // 分发链本体；gate_vetoed 回传 pre_command 否决与否（否决时事件未发生，
+    // 外层不触发 post_command）
+    static int command_impl(char* Comm, CChar* me, bool& gate_vetoed);
 };

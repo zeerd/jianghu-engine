@@ -163,7 +163,7 @@ TEST_F(CmdStandardLifeTest, Sleep_FallbackRejectsFamilyExempt)
     lua_State* L = CLuaEngine::instance()->get_state();
     ASSERT_EQ(
         luaL_dostring(
-            L, "__orig_char_rule = hooks.char_rule; hooks.char_rule = nil"),
+            L, "__orig_pre_sleep = hooks.pre_sleep; hooks.pre_sleep = nil"),
         LUA_OK);
 
     me->set("family/family_name", "丐帮");
@@ -175,7 +175,7 @@ TEST_F(CmdStandardLifeTest, Sleep_FallbackRejectsFamilyExempt)
 
     EXPECT_EQ(
         luaL_dostring(
-            L, "hooks.char_rule = __orig_char_rule; __orig_char_rule = nil"),
+            L, "hooks.pre_sleep = __orig_pre_sleep; __orig_pre_sleep = nil"),
         LUA_OK);
 }
 

@@ -9,7 +9,6 @@
 #include "Attack.h"
 #include "Combatd.h"
 #include "CombatCalc.h"
-#include "SetEffect.h"
 #include "WeaponEffect.h"
 #include "Skill.h"
 #include "Channel.h"
@@ -18,6 +17,86 @@
 #include "../util/Logger.h"
 #include "../interfaces/IHittable.h"
 #include "LuaHook.h"
+
+// ====================================================================
+// 管线钩子挂点（事件词表与 pre/post 契约见 docs/design/hooks.md；
+// 各钩子签名以 lua-default/data/hooks.lua 为源头）
+// ====================================================================
+
+// 拦截窗口（hooks.pre_land）：招架未格住后的最后接管机会——
+// handled = 接管本次命中（跳过伤害结算）；damage/text 按 pre 契约消费
+static bool consult_land(AttackContext& ctx)
+{
+    std::string parry_msg;
+    CSkill* parry_skill = load_skill(ctx.parry_skill);
+    if (parry_skill) {
+        const char* ptr = parry_skill->query_parry_msg(ctx.weapon);
+        if (ptr) parry_msg = ptr;
+    }
+
+    CLuaHookCall hook("pre_land");
+    hook.add_object(ctx.me)
+        .add_object(ctx.victim)
+        .add_bool(ctx.weapon != nullptr)
+        .add_str(ctx.parry_skill.c_str())
+        .add_str(parry_msg.c_str())
+        .add_int(ctx.damage)
+        .add_int(ctx.damage_base);
+    if (!hook.call() || hook.result_is_nil()) return false;
+
+    bool handled = false;
+    hook.table_field_bool("handled", handled);
+    int64_t damage = ctx.damage;
+    if (hook.table_field_int("damage", damage)) ctx.damage = (int)damage;
+    std::string text;
+    if (hook.table_field_str("text", text)) ctx.result += text;
+    return handled;
+}
+
+// 招架落定通知（hooks.post_parry）：成立/未成立两支的统一收尾。
+// 返回值只消费 {text=…} 追加战报——damage 写回不作用于本次掉血，且在成立支
+// 会覆盖 RESULT_PARRY 哨兵、破坏套装夺兵判定，故裁掉。
+static void notify_parry(AttackContext& ctx, bool landed)
+{
+    CLuaHookCall hook("post_parry");
+    hook.add_object(ctx.me)
+        .add_object(ctx.victim)
+        .add_bool(ctx.weapon != nullptr)
+        .add_str(ctx.parry_skill.c_str())
+        .add_int(ctx.damage)
+        .add_bool(landed);
+    if (!hook.call() || hook.result_is_nil()) return;
+    std::string text;
+    if (hook.table_field_str("text", text)) ctx.result += text;
+}
+
+// 伤害落地后（hooks.post_damage）：返回值只消费 {text=…} 追加战报
+static void notify_damage_done(AttackContext& ctx)
+{
+    CLuaHookCall hook("post_damage");
+    hook.add_object(ctx.me)
+        .add_object(ctx.victim)
+        .add_bool(ctx.weapon != nullptr)
+        .add_str(ctx.parry_skill.c_str())
+        .add_int(ctx.damage)
+        .add_int(ctx.damage_base);
+    if (!hook.call() || hook.result_is_nil()) return;
+    std::string text;
+    if (hook.table_field_str("text", text)) ctx.result += text;
+}
+
+// 整招收尾通知（hooks.post_attack）：武器特效之后的纯副作用通知
+static void notify_attack_done(const AttackContext& ctx)
+{
+    CLuaHookCall hook("post_attack");
+    hook.add_object(ctx.me)
+        .add_object(ctx.victim)
+        .add_bool(ctx.weapon != nullptr)
+        .add_str(ctx.parry_skill.c_str())
+        .add_int(ctx.damage)
+        .add_int(ctx.damage_base);
+    hook.call();
+}
 
 // ====================================================================
 // Execute - orchestrate the full attack pipeline
@@ -56,8 +135,8 @@ bool CAttack::execute(AttackContext& ctx)
     // Phase 11: Weapon effects
     apply_weapon_effects(ctx);
 
-    // 攻击结算后置钩子（hooks.set_effect: post_attack）
-    CSetEffect::notify(ctx, SetEffectPhase::PostAttack);
+    // 攻击结算后置钩子（hooks.post_attack）
+    notify_attack_done(ctx);
 
     // Phase 12: Verbose debug
     send_verbose_debug(ctx);
@@ -156,7 +235,7 @@ void CAttack::validate_force(AttackContext& ctx)
 // ====================================================================
 void CAttack::apply_ratio_rules(AttackContext& ctx)
 {
-    CLuaHookCall hook("attack_ratios");
+    CLuaHookCall hook("pre_attack");
     hook.add_object(ctx.me)
         .add_object(ctx.victim)
         .add_object(ctx.skill)
@@ -273,6 +352,7 @@ void CAttack::resolve_dodge(AttackContext& ctx)
 void CAttack::resolve_parry(AttackContext& ctx)
 {
     std::string parry_skill;
+    bool landed = false;  // 招架成立标志（post_parry 的 landed 实参）
 
     // Calculate PP based on whether victim has weapon
     if (ctx.victim->query_weapon()) {
@@ -306,6 +386,13 @@ void CAttack::resolve_parry(AttackContext& ctx)
 
     if (ctx.pp < 1) ctx.pp = 1;
 
+    // 招架判定前的征询点（hooks.pre_parry）：结局未定，脚本可登记前置态
+    CLuaHookCall pre("pre_parry");
+    pre.add_object(ctx.me)
+        .add_object(ctx.victim)
+        .add_str(ctx.parry_skill.c_str());
+    pre.call();
+
     // Parry check
     if (g_utils.urandom(ctx.ap + ctx.pp) < ctx.pp) {
         const char* ptr = load_skill(parry_skill)->query_parry_msg(ctx.weapon);
@@ -326,26 +413,20 @@ void CAttack::resolve_parry(AttackContext& ctx)
         }
 
         ctx.damage = RESULT_PARRY;
-
-        CSetEffect::dispatch(ctx, SetEffectPhase::ParryLanded);
+        landed     = true;
     }
-    else if (!CSetEffect::dispatch(ctx, SetEffectPhase::ParryMissed)) {
-        // Not dodged, not parried, not intercepted by set effects -> hit.
+    else if (!consult_land(ctx)) {
+        // 拦截窗口关闭、命中将至（hooks.post_land）：接管时不触发——命中未落地
+        CLuaHookCall post("post_land");
+        post.add_object(ctx.me).add_object(ctx.victim);
+        post.call();
+
+        // Not dodged, not parried, not intercepted by pre_land -> hit.
         calculate_damage(ctx);
     }
 
-    // 招架后置增强钩子（hooks.resolve_parry）
-    CLuaHookCall hook("resolve_parry");
-    hook.add_object(ctx.me)
-        .add_object(ctx.victim)
-        .add_int(ctx.damage)
-        .add_str(ctx.parry_skill.c_str());
-    if (hook.call() && !hook.result_is_nil()) {
-        int64_t damage = ctx.damage;
-        if (hook.table_field_int("damage", damage)) ctx.damage = (int)damage;
-        std::string text;
-        if (hook.table_field_str("text", text)) ctx.result += text;
-    }
+    // 招架落定通知（hooks.post_parry）
+    notify_parry(ctx, landed);
 }
 
 // ====================================================================
@@ -427,8 +508,8 @@ void CAttack::calculate_damage(AttackContext& ctx)
         if (defense_factor <= 0) defense_factor = 1;
     }
 
-    // 伤害结算前的增强钩子（hooks.calculate_damage）
-    CLuaHookCall hook("calculate_damage");
+    // 伤害结算前的增强钩子（hooks.pre_damage）
+    CLuaHookCall hook("pre_damage");
     hook.add_object(ctx.me).add_object(ctx.victim).add_int(ctx.damage);
     if (hook.call() && !hook.result_is_nil()) {
         if (hook.result_is_number()) {
@@ -461,7 +542,7 @@ void CAttack::calculate_damage(AttackContext& ctx)
     // Damage description
     ctx.result += damge_to_string(ctx.damage, false);
 
-    CSetEffect::dispatch(ctx, SetEffectPhase::PostDamage);
+    notify_damage_done(ctx);
 
     // Experience gain (NPC vs player)
     if (!ctx.me->query_attr(CChar::IS_USER)

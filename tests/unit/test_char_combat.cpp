@@ -136,27 +136,34 @@ TEST_F(CharCombatTest, ReceivePoison)
     EXPECT_GE(d, 0);
 }
 
-// ---------------- hooks.receive: 调用点实参契约 ----------------
+// ---------------- hooks.pre_receive / post_receive: 调用点实参契约
+// ----------------
 TEST_F(CharCombatTest, Receive_HookDispatchesAllKinds)
 {
     lua_State* L = ensure_lua_env();
-    ASSERT_EQ(
-        luaL_dostring(L,
-                      "_G.__orig_receive = hooks.receive\n"
-                      "_G.__recv_log = ''\n"
-                      "hooks.receive = function(kind, me, who, attr, amount)\n"
-                      "    _G.__recv_log = _G.__recv_log .. string.format(\n"
-                      "        '%s|%s|%d|%s|%s;', kind, attr, amount,\n"
-                      "        who and who:id(1) or '-', me:id(1))\n"
-                      "end"),
-        LUA_OK);
+    ASSERT_EQ(luaL_dostring(
+                  L,
+                  "_G.__orig_receive = hooks.post_receive\n"
+                  "_G.__orig_pre_receive = hooks.pre_receive\n"
+                  "_G.__recv_log = ''\n"
+                  "local function cap(prefix)\n"
+                  "    return function(kind, me, who, attr, amount)\n"
+                  "        _G.__recv_log = _G.__recv_log .. string.format(\n"
+                  "            '%s%s|%s|%d|%s|%s;', prefix, kind, attr, "
+                  "amount,\n"
+                  "            who and who:id(1) or '-', me:id(1))\n"
+                  "    end\n"
+                  "end\n"
+                  "hooks.pre_receive = cap('pre:')\n"
+                  "hooks.post_receive = cap('post:')"),
+              LUA_OK);
 
     ch->receive_damage("hp", 30, foe);
     ch->receive_wound("hp", 20, foe);
     ch->receive_curing("hp", 10);
     ch->receive_healing("hp", 5);
 
-    // 无效输入与无实际生效的调用不通知
+    // 无效输入与无实际生效的调用不征询也不通知
     ch->receive_damage("hp", -5, foe);
     ch->receive_damage("bad", 10, foe);
     ch->receive_curing("bad", 5);
@@ -167,15 +174,17 @@ TEST_F(CharCombatTest, Receive_HookDispatchesAllKinds)
     lua_getglobal(L, "__recv_log");
     ASSERT_TRUE(lua_isstring(L, -1));
     EXPECT_STREQ(lua_tostring(L, -1),
-                 "damage|hp|30|f1|c1;"
-                 "wound|hp|20|f1|c1;"
-                 "curing|hp|10|-|c1;"
-                 "healing|hp|5|-|c1;");
+                 "pre:damage|hp|30|f1|c1;post:damage|hp|30|f1|c1;"
+                 "pre:wound|hp|20|f1|c1;post:wound|hp|20|f1|c1;"
+                 "pre:curing|hp|10|-|c1;post:curing|hp|10|-|c1;"
+                 "pre:healing|hp|5|-|c1;post:healing|hp|5|-|c1;");
     lua_pop(L, 1);
 
     EXPECT_EQ(luaL_dostring(L,
-                            "hooks.receive = _G.__orig_receive\n"
+                            "hooks.post_receive = _G.__orig_receive\n"
+                            "hooks.pre_receive = _G.__orig_pre_receive\n"
                             "_G.__orig_receive = nil\n"
+                            "_G.__orig_pre_receive = nil\n"
                             "_G.__recv_log = nil"),
               LUA_OK);
 }

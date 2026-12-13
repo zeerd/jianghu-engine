@@ -259,7 +259,7 @@ L1/L2/L3/L4/L5/L8/L10 的**单向服务请求**（`/t 1` + `tell` → 固定顺�
 | L8 | `lane_raid.sce` | 山贼试炼（N2 新增）：注册 con30 天赋流（Attrs 参数化）→ 历练冲级（`/upgrade` 自做，max_hp 1260 是战斗窗口地基）→ 战前顶 hp → force 技能/内力由 L9 供能（拆两次请求，enable 清 mp 的顺序硬约束）+ `/enable`/`/enforce` 自做 → **闯黑风寨与双山贼开战**（败退/重伤均收尾）→ 双向频道握手让位 L3。**降断言设计**：剧本只验「开战 → 战斗收束 → 战后信号」，不反验出招/反震——`l_perform_action` 已烧、`l_receive_wound` 结构性不可达（§6 内力经济行），副本第二入口窗口与内力经济实测归本道 |
 | L9 | `lane_wizard.sce` | 巫师服务（N4 新增，账号自举不注册）：巫师一号（cc_id=1）随服启动自举，按**固定 wait 顺序**收各需求道的 `/t 1` + `tell` 服务请求 → 执行 → 私发回执——服务面：收徒资格（`call set recruit_exp`，L5）/ NPC 师徒家门查询（`call query family/user`，回执带值，L4）/ 冲级（`call set level`，L5）/ 毒术+内力（`set_skill poison`+`call set mp`，L4）/ 山贼技能+内力（`set_skill`+`call set`，L8 两段）/ 偷袭（`set_skill throwing`+`call set mp`，L3）/ 组合（`set_skill` 四技能，L2）/ 练功（`call set max_mp`，L10）/ 卸力（`set_skill parry`+`set_skill parry_adv`+`call set`，L1）。请求词与 capture 标记全服唯一，服务段全程不 clear（§2.6） |
 | L10 | `lane_train.sce` | 练功道（N4 自 L3 拆出）：upgrade 门槛链（`levelup_heal`）/ force 链（`force_for_exercise`）/ 两轮收工打坐（`exercise_max_mp`）/ halt 保 mp（`halt_exercise`）/ 收工不抬升补全（`exercise_no_raise`，L9 供大上限）/ throwing 链（`learn_throwing`，棋子自购自 wield）——原 L3 的练功/学习任务唯一覆盖源 |
-| L11 | `lane_nk.sce` | NK 击杀经验：全新账号的**零历练基线** → 半山腰一击放倒重伤山贼 → 断言 `nk_gain` 档位×`times` 的定值入账（私发精确回执 + `attr combat_exp` 状态 + 尸体钉标准死亡链 `CChar::die → make_corpse`），同时走 `hooks.kill_bonus` 的**缺席支**（不配 `nk_bonus` 按 C++ 算出的值入账） |
+| L11 | `lane_nk.sce` | NK 击杀经验：全新账号的**零历练基线** → 半山腰一击放倒重伤山贼 → 断言 `nk_gain` 档位×`times` 的定值入账（私发精确回执 + `attr combat_exp` 状态 + 尸体钉标准死亡链 `CChar::die → make_corpse`），同时走 `hooks.pre_kill_reward` 的**缺席支**（不配 `nk_bonus` 按 C++ 算出的值入账） |
 | L12 | `lane_menu.sce` | 对象菜单（客户端按 DOWNOBJECT 能力标志**本地**拼装）：书的菜单**有**「研读」**无**「使用」/ 可用药有「使用」无「研读」/ 地面物只有「拾起」/ 可装备物按槽位「装备 ⇄ 卸下」，并各选中一项钉菜单命令的路由——`use`/`wield` 验目标解析、`study` 在**半山腰**验真读入（山脚 `no_fight=1` 的房间拒绝发生在解析目标之前，验不出书有没有被读）。菜单是客户端本地状态，混进别的道会被该道自己的服务器菜单串断言，故独立成道 |
 
 ### 2.2 配对互动道（L5/L6）的 peer 机制
@@ -307,7 +307,7 @@ L7 的 vars 注入 `peer`/`peer_acct` = L5（`PeerId=5`），L5 的 vars 反向�
 `wait text`（其余各道在半山腰只 wait 房间到达与师父/木人回执），L11 自己的断言则
 全走私发回执与本人 `attr`。
 
-> `hooks.setup_human`（新角色起步本金）是示例世界的正常功能、不是测试脚手架——删掉后
+> `hooks.post_setup`（新角色起步本金）是示例世界的正常功能、不是测试脚手架——删掉后
 > 并行账号会踩踏全服唯一一份金币。
 
 ### 2.5 耗时模型与绝对预算
@@ -378,14 +378,14 @@ N4 起，有特别战斗需求的道不再自行刷技能/等级/内力，改为
 
 ---
 
-## 3. combat_rule 数据集契约（与 E2E 相关部分）
+## 3. 准入钩子（pre_hit）数据集契约（与 E2E 相关部分）
 
-`attack_gate`（出手准入）是 CombatRules 契约下**单一询问点**的实例：C++ 只申报时机、
-规则归属数据集。原本 `CCmdStandard::kill` 问 `hooks.combat_rule("attack_gate")`、而玩家
-互斗的等级门槛却硬编码在 `CChar::cmd_hit_ob`，两处准入并存；统一后 `cmd_hit_ob` 问一次
-`attack_gate`，等级限制由数据集声明——**lua-default** 数据集实现 75 级新手保护（默认
+`pre_hit`（出手准入）是准入钩子**单一询问点**的实例：C++ 只申报时机、
+规则归属数据集。原本 `CCmdStandard::kill` 与 `CChar::cmd_hit_ob` 各有一处准入、而玩家
+互斗的等级门槛却硬编码在 `cmd_hit_ob`，两处准入并存；统一后 `cmd_hit_ob` 问一次
+`pre_hit`，等级限制由数据集声明——**lua-default** 数据集实现 75 级新手保护（默认
 世界行为不变），**lua-sample** 数据集不设门槛（世界观设定；出手后果照常走 PK 罪恶、
-守卫、死亡结算）。由此 `kill` 玩家 PK、死亡链、`join_battle` 成功分支在 E2E 变为可达。
+守卫、死亡结算）。由此 `kill` 玩家 PK、死亡链、`pre_join` 成功分支在 E2E 变为可达。
 
 ---
 

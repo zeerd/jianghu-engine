@@ -26,12 +26,23 @@
 
 #include "Sql.h"
 
-// 属性增减生效后的钩子通知：hooks.receive(kind, me, who, attr, amount)。
-// 返回值不消费；钩子缺席（引擎未初始化 / 未定义）时静默跳过。
+// 属性增减的前后钩子通知：
+//   hooks.pre_receive(kind, me, who, attr, amount)  变动生效前征询；
+//   hooks.post_receive(kind, me, who, attr, amount) 变动生效后通知。
+// 返回值均不消费；钩子缺席（引擎未初始化 / 未定义）时静默跳过。
+static void consult_receive(CChar* me, const char* kind, CChar* who,
+                            const char* attr, int64_t amount)
+{
+    CLuaHookCall hook("pre_receive");
+    hook.add_str(kind).add_object(me).add_object(who).add_str(attr).add_int(
+        amount);
+    hook.call();
+}
+
 static void notify_receive(CChar* me, const char* kind, CChar* who,
                            const char* attr, int64_t amount)
 {
-    CLuaHookCall hook("receive");
+    CLuaHookCall hook("post_receive");
     hook.add_str(kind).add_object(me).add_object(who).add_str(attr).add_int(
         amount);
     hook.call();
@@ -57,6 +68,7 @@ damage_t CChar::receive_damage(const char* szType, damage_t damage, CChar* who)
 
     if (who && who != this) set_temp("last_damage_from", who->object_id());
 
+    consult_receive(this, "damage", who, szType, damage);
     val = query(szType) - damage;
 
     if (val >= 0)
@@ -105,6 +117,7 @@ damage_t CChar::receive_wound(const char* type, damage_t damage, CChar* who)
 
     if (who && who != this) set_temp("last_damage_from", who->object_id());
 
+    consult_receive(this, "wound", who, type, damage);
     val = query(eff_key) - damage;
 
     if (val >= 0)
@@ -154,6 +167,7 @@ damage_t CChar::receive_curing(const char* szType, damage_t heal)
     max = query(max_key);
 
     damage_t applied = val + heal > max ? max - val : heal;
+    if (applied > 0) consult_receive(this, "curing", NULL, szType, applied);
     set(eff_key, val + applied);
 
     if (applied > 0) notify_receive(this, "curing", NULL, szType, applied);
@@ -181,6 +195,7 @@ damage_t CChar::receive_healing(const char* szType, damage_t heal)
     if (val >= eff) return 0;
 
     damage_t applied = val + heal > eff ? eff - val : heal;
+    if (applied > 0) consult_receive(this, "healing", NULL, szType, applied);
     set(szType, val + applied);
 
     if (applied > 0) notify_receive(this, "healing", NULL, szType, applied);

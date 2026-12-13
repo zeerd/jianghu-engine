@@ -17,7 +17,7 @@
 #include "Combatd.h"
 #include "CombatCalc.h"
 #include "CombatAnnounce.h"
-#include "CombatRules.h"
+#include "LuaHook.h"
 #include "AutoFight.h"
 #include "CombatConfig.h"
 #include "Money.h"
@@ -199,11 +199,11 @@ int CChar::cmd_hit_ob(CChar* who, char* arg)
 
     if (env != who->environment()) return 0;  // 不在同一场景中
 
-    // 出手准入：C++ 只申报时机，规则归数据集（hooks.combat_rule attack_gate，
-    // 各 phase 签名与语义见 lua-default/data/hooks.lua）。kill / fight_ob /
-    // AutoFight 等一切动手路径都经 cmd_hit_ob，询问点在此收拢、只问一次；
+    // 出手准入（hooks.pre_hit）：C++ 只申报时机，规则归数据集（各钩子签名
+    // 与语义见 lua-default/data/hooks.lua）。kill / fight_ob / AutoFight 等
+    // 一切动手路径都经 cmd_hit_ob，询问点在此收拢、只问一次；
     // 某世界是否允许出手（如新手保护）由 script_root 数据集声明。
-    std::string gate = combat_rule_reason("attack_gate", this, who);
+    std::string gate = lua_hook_reason("pre_hit", this, who, nullptr);
     if (!gate.empty()) return notify_fail("%s", gate.c_str());
 
     if (who->query_attr(CChar::IS_CORPSE)) return 0;
@@ -329,6 +329,11 @@ int CChar::cmd_hit_ob(CChar* who, char* arg)
     }
 
     room->begin_fight(0);  // 开始战斗
+
+    // 出手动作完成后（hooks.post_hit）：本次命令的战斗建立/开始已落地
+    CLuaHookCall post("post_hit");
+    post.add_object(this).add_object(who);
+    post.call();
 
     return 1;
 }

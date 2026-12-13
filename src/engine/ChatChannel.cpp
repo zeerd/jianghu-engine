@@ -349,7 +349,7 @@ int CChatChannel::group_listener(CUser* ppl, const char* value, const char* key)
 }
 
 // 过滤链表：门派频道按师徒系统分组（全体门派共用的机制，留 C++）；
-// 数据集频道（如帮派）的分组判定经 hooks.channel_group 下放脚本。
+// 数据集频道（如帮派）的分组判定经 rules.channel_group 下放脚本。
 // 返回 0 = 发言者未入组（notify_fail 已填写文案）；1 = list 已填充。
 int CChatChannel::filter_list(CMapping* ch, CChar* me, const char* verb,
                               MAP2USER& list)
@@ -363,13 +363,13 @@ int CChatChannel::filter_list(CMapping* ch, CChar* me, const char* verb,
         group_key = "family/family_name";
     }
     else {
-        CLuaHookCall hook("channel_group");
-        hook.add_str(verb).add_object(me);
-        if (hook.call() && !hook.result_is_nil()) {
+        CLuaRuleCall rule("channel_group");
+        rule.add_str(verb).add_object(me);
+        if (rule.call() && !rule.result_is_nil()) {
             std::string reject;
-            if (hook.table_field_str("reject", reject))
+            if (rule.table_field_str("reject", reject))
                 return notify_fail("%s", reject.c_str());
-            hook.table_field_str("key", group_key);
+            rule.table_field_str("key", group_key);
         }
     }
 
@@ -575,9 +575,9 @@ int CChatChannel::do_channel(CContainer* ob, CChar* who, const char* arg1,
     else
         wiz_name = "$HIW【天神】$HIY";
 
-    // 频道发言可由脚本接管（hooks.do_channel）：返回广播行数组则接管
+    // 频道发言可由脚本接管（hooks.pre_channel）：返回广播行数组则接管
     // 本次发言并逐行广播，nil 则交还内置频道分支
-    CLuaHookCall hook("do_channel");
+    CLuaHookCall hook("pre_channel");
     if (hook.valid()) {
         hook.add_str(verb.c_str())
             .add_object(me)
@@ -653,6 +653,12 @@ int CChatChannel::do_channel(CContainer* ob, CChar* who, const char* arg1,
                              mouren.c_str(), fmt),
                     &list);
     }
+
+    // 发言广播完成后（hooks.post_channel）：内置分支的收尾通知；
+    // pre_channel 接管时不触发——广播已由脚本完成
+    CLuaHookCall post("post_channel");
+    post.add_str(verb.c_str()).add_object(me);
+    post.call();
 
     return 1;
 }

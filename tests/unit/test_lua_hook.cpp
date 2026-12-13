@@ -4,13 +4,16 @@
 //   1. 缺席语义：引擎可用但 hooks.<name> 未定义 → call()=false、结果按 nil，
 //      不崩不报错（调用方照常走自身默认逻辑）。
 //   2. 实参/返回值往返：对象/整数/布尔/字符串压参与标量返回读取。
-//   3. table 契约：{damage, text, handled} 字段读取（set_effect/resolve_parry
+//   3. table 契约：{damage, text, handled} 字段读取（pre_land/pre_damage
 //   载体）。
-//   4. 字符串数组契约：逐元素读取（hooks.do_channel 返回广播行的载体）。
+//   4. 字符串数组契约：逐元素读取（hooks.pre_channel 返回广播行的载体）。
 //   5. pcall 保护：脚本 error → call()=false、结果按 nil、不崩。
 //   6. 栈平衡：先构造 A 再构造并完成 B 的调用，随后 A
 //   调用仍正确，析构后栈深还原。
-//   7. boot：重置 hooks/commands 两表并按根回退加载文件；NULL 状态返回 false。
+//   7. boot：重置 hooks/rules/commands 三表并按根回退加载文件；NULL 状态返回
+//   false。
+//   8. rules 表：CLuaRuleCall 走 rules 全局表、与 hooks 同名互不串台；
+//      lua_hook_reason / lua_hook_yes 的 {reason}/{yes} 表态消费与缺席回退。
 //
 #include "pch.h"
 
@@ -19,6 +22,7 @@
 #include <string>
 
 #include "IniParser.h"
+#include "User.h"
 #include "lua/LuaEngine.h"
 #include "lua/LuaHook.h"
 #include "test_lua_env.h"
@@ -46,7 +50,10 @@ protected:
                       "hooks.t_nil = nil hooks.t_true = nil "
                       "hooks.t_table = nil hooks.t_lines = nil "
                       "hooks.t_error = nil hooks.t_first = nil "
-                      "hooks.t_second = nil");
+                      "hooks.t_second = nil "
+                      "rules.t_absent = nil rules.t_iso = nil "
+                      "hooks.t_iso = nil "
+                      "hooks.t_reason = nil hooks.t_yes = nil");
     }
 
     static ::testing::AssertionResult Exec(const char* chunk)
@@ -181,7 +188,7 @@ TEST_F(LuaHookTest, InterleavedCallsKeepStackBalanced)
     EXPECT_EQ(lua_gettop(m_L), top_before);
 }
 
-// 8. boot：重置两表并从默认根加载文件；NULL 状态返回 false
+// 8. boot：重置三表并从默认根加载文件；NULL 状态返回 false
 TEST_F(LuaHookTest, BootLoadsHookTables)
 {
     EXPECT_FALSE(lua_hook_boot(nullptr));
@@ -190,6 +197,9 @@ TEST_F(LuaHookTest, BootLoadsHookTables)
 
     lua_getglobal(m_L, "hooks");
     EXPECT_TRUE(lua_istable(m_L, -1));
+    lua_pop(m_L, 1);
+    lua_getglobal(m_L, "rules");
+    EXPECT_TRUE(lua_istable(m_L, -1)) << "boot 重建 rules 查询表";
     lua_pop(m_L, 1);
     lua_getglobal(m_L, "commands");
     EXPECT_TRUE(lua_istable(m_L, -1));
@@ -306,4 +316,99 @@ TEST_F(LuaHookTest, CommandAbsentFallsBackQuietly)
 {
     EXPECT_EQ(lua_call_command("no_such_command_abc", nullptr, 0, nullptr), -1);
     EXPECT_EQ(lua_call_command("no_such_command_abc", nullptr, 0, nullptr), -1);
+}
+
+// 14. rules 表缺席：CLuaRuleCall 静默合法（查询缺席 = 按无答案处理）
+TEST_F(LuaHookTest, AbsentRuleIsSilentlyLegal)
+{
+    CLuaRuleCall rule("t_absent");
+    EXPECT_FALSE(rule.valid());
+    EXPECT_FALSE(rule.call());
+    EXPECT_TRUE(rule.result_is_nil());
+}
+
+// 15. 同名字段在 hooks 与 rules 两表互不串台：各查各的表
+TEST_F(LuaHookTest, RuleAndHookTablesAreIsolated)
+{
+    ASSERT_TRUE(
+        Exec("hooks.t_iso = function() return 'hooks' end "
+             "rules.t_iso = function() return 'rules' end"));
+
+    CLuaHookCall hook("t_iso");
+    ASSERT_TRUE(hook.valid());
+    ASSERT_TRUE(hook.call());
+    EXPECT_STREQ(hook.result_str(), "hooks");
+
+    CLuaRuleCall rule("t_iso");
+    ASSERT_TRUE(rule.valid());
+    ASSERT_TRUE(rule.call());
+    EXPECT_STREQ(rule.result_str(), "rules");
+
+    Exec("hooks.t_iso = nil rules.t_iso = nil");
+}
+
+// 16. lua_hook_reason：{reason=文案} 表态消费；缺席/非表态回空串
+TEST_F(LuaHookTest, HookReasonConsumesReasonField)
+{
+    ASSERT_TRUE(
+        Exec("hooks.t_reason = function(a, t, d) "
+             "return {reason = '不许动（' .. d .. '）'} end"));
+    CChar actor;
+    CChar target;
+    EXPECT_EQ(lua_hook_reason("t_reason", &actor, &target, "kill"),
+              "不许动（kill）");
+    Exec("hooks.t_reason = nil");
+
+    // 缺席 → 空串（放行）
+    EXPECT_TRUE(lua_hook_reason("t_absent", &actor, &target, nullptr).empty());
+
+    // 非表态返回（字符串而非 table）→ 空串
+    ASSERT_TRUE(Exec("hooks.t_reason = function() return 'x' end"));
+    EXPECT_TRUE(lua_hook_reason("t_reason", &actor, &target, nullptr).empty());
+    Exec("hooks.t_reason = nil");
+}
+
+// 17. lua_hook_yes：{yes=true} 表态消费；缺席/未命中回 false
+TEST_F(LuaHookTest, HookYesConsumesYesField)
+{
+    CChar actor;
+    CChar target;
+
+    ASSERT_TRUE(Exec("hooks.t_yes = function() return {yes = true} end"));
+    EXPECT_TRUE(lua_hook_yes("t_yes", &actor, &target));
+    Exec("hooks.t_yes = nil");
+
+    EXPECT_FALSE(lua_hook_yes("t_absent", &actor, &target));
+
+    ASSERT_TRUE(Exec("hooks.t_yes = function() return {no = true} end"));
+    EXPECT_FALSE(lua_hook_yes("t_yes", &actor, &target));
+    Exec("hooks.t_yes = nil");
+}
+
+// 18. pre_hit 默认数据集规则：玩家互斗任一方 <75 级 → 否决文案；
+//     NPC 进攻不受限（lua-default 新手保护声明的消费链）
+TEST_F(LuaHookTest, HookReason_DefaultNewbieGate)
+{
+    auto make_user = [](const char* name, const char* id, long level) {
+        CUser* u = new CUser();
+        u->set_name(name, id);
+        u->set("id", id);
+        u->set("level", level);
+        return u;
+    };
+    CUser* me     = make_user("生手", "gate_a", 50);
+    CUser* victim = make_user("新手", "gate_v", 50);
+
+    EXPECT_EQ(lua_hook_reason("pre_hit", me, victim, nullptr),
+              "才入江湖，何必动刀动枪。")
+        << "默认规则给出出手否决文案";
+
+    CChar* npc = new CChar();
+    npc->set_name("山鸡", "gate_npc");
+    EXPECT_TRUE(lua_hook_reason("pre_hit", npc, victim, nullptr).empty())
+        << "NPC 进攻不受等级门限制";
+
+    delete me;
+    delete victim;
+    delete npc;
 }

@@ -1,15 +1,17 @@
 // test_attack.cpp - CAttack 攻击管线行为基线
 //
 // 一、直驱 resolve_parry / calculate_damage（AttackTestPeer friend 入口），锚定
-// 套装特效分派器与管线的接线（特效内容本身是数据集钩子脚本，引擎只分派）：
-//   1. 招架成立 → 分派 parry_landed 阶段；
-//   2. 招架失败 → 分派 parry_missed 阶段，脚本未接管时落回伤害结算；
-//   3. 伤害结算 → 分派 post_damage 阶段。
+// 攻击管线钩子挂点的接线（钩子本身是数据集脚本，引擎只按事件词表分派；
+// 词表与契约见 docs/design/hooks.md）：
+//   1. 招架判定前 → hooks.pre_parry；
+//   2. 招架成立 → hooks.post_parry（landed=true）；
+//   3. 招架失败 → hooks.pre_land（可接管跳过伤害），未接管时落回伤害结算
+//      → hooks.post_damage，收尾再走 hooks.post_parry（landed=false）。
 // 另覆盖：armed 持武分支 / pp>1e6 缩放 / 招架消息回落 / 招架经验 /
 //        防御循环 / 双方战斗经验 / hit_ob 消息拼接。
 //
 // 二、直驱 validate_force + apply_ratio_rules，锚定招式倍率的规则窗口：
-//   门派贡献度加成（dataset 的 hooks.attack_ratios）——相符时伤害倍率按
+//   门派贡献度加成（dataset 的 hooks.pre_attack）——相符时伤害倍率按
 //   贡献度随机放大、向零截断、巫师 verbose 播报；不符/缺席/无技能均不变。
 //   以及钩子契约本身：缺席回落、部分字段写回、七个实参、时序在引擎
 //   倍率规则（内功校验）之后。
@@ -144,15 +146,21 @@ protected:
         ch->query_skill_map()->set("parry", skill);
     }
 
-    // 套装分派捕获钩子：按调用序记下阶段名，返回 nil（不接管，管线照常推进）
+    // 攻击管线钩子捕获：按调用序记下钩子名，返回 nil（不接管，管线照常推进）
     static void InstallPhaseCapture()
     {
         EXPECT_EQ(luaL_dostring(CLuaEngine::instance()->get_state(),
-                                "__orig_se = hooks.set_effect;"
-                                "_G.__se_seen = '';"
-                                "hooks.set_effect = function(phase, ...)"
-                                "  _G.__se_seen = _G.__se_seen .. phase .. ';'"
-                                "end"),
+                                "_G.__se_seen = ''; "
+                                "_G.__orig_se = {}; "
+                                "local function cap(n) "
+                                "  _G.__orig_se[n] = hooks[n]; "
+                                "  hooks[n] = function(...) "
+                                "    _G.__se_seen = _G.__se_seen .. n .. ';'; "
+                                "  end; "
+                                "end; "
+                                "cap('pre_parry'); cap('pre_land'); "
+                                "cap('post_land'); cap('post_parry'); "
+                                "cap('post_damage'); cap('post_attack')"),
                   LUA_OK);
     }
 
@@ -174,8 +182,8 @@ protected:
     static void RestorePhaseCapture()
     {
         luaL_dostring(CLuaEngine::instance()->get_state(),
-                      "hooks.set_effect = __orig_se;"
-                      "__orig_se = nil; _G.__se_seen = nil");
+                      "for n, f in pairs(_G.__orig_se) do hooks[n] = f end "
+                      "_G.__orig_se = nil; _G.__se_seen = nil");
     }
 
     // 构造一次招架结算上下文；ap 控制成败（0=必成，1e12≈必败）
@@ -203,7 +211,7 @@ public:
 };
 
 // ====================================================================
-// Fixture：攻击倍率规则窗口（apply_ratio_rules / hooks.attack_ratios）
+// Fixture：攻击倍率规则窗口（apply_ratio_rules / hooks.pre_attack）
 // ====================================================================
 class RatioRulesTest : public ::testing::Test {
 protected:
@@ -321,8 +329,8 @@ TEST_F(RatioRulesTest, HookAbsent_LeavesRatiosUnchanged)
 {
     lua_State* L = CLuaEngine::instance()->get_state();
     ASSERT_EQ(luaL_dostring(L,
-                            "__orig_ar = hooks.attack_ratios "
-                            "hooks.attack_ratios = nil"),
+                            "__orig_ar = hooks.pre_attack "
+                            "hooks.pre_attack = nil"),
               LUA_OK);
 
     SetFamily(&me, "少林派");
@@ -332,7 +340,7 @@ TEST_F(RatioRulesTest, HookAbsent_LeavesRatiosUnchanged)
     AttackContext ctx = MakeRatioCtx(100, 20, 30, 40);
     AttackTestPeer::call_apply_ratio_rules(attack, ctx);
 
-    luaL_dostring(L, "hooks.attack_ratios = __orig_ar __orig_ar = nil");
+    luaL_dostring(L, "hooks.pre_attack = __orig_ar __orig_ar = nil");
 
     EXPECT_EQ(ctx.damage_ratio, 100);
     EXPECT_EQ(ctx.parry_ratio, 20);
@@ -347,15 +355,15 @@ TEST_F(RatioRulesTest, PartialFields_OverwriteOnlyPresent)
 {
     lua_State* L = CLuaEngine::instance()->get_state();
     ASSERT_EQ(luaL_dostring(L,
-                            "__orig_ar = hooks.attack_ratios\n"
-                            "hooks.attack_ratios = function() "
+                            "__orig_ar = hooks.pre_attack\n"
+                            "hooks.pre_attack = function() "
                             "return { force = 7 } end"),
               LUA_OK);
 
     AttackContext ctx = MakeRatioCtx(100, 20, 30, 40);
     AttackTestPeer::call_apply_ratio_rules(attack, ctx);
 
-    luaL_dostring(L, "hooks.attack_ratios = __orig_ar __orig_ar = nil");
+    luaL_dostring(L, "hooks.pre_attack = __orig_ar __orig_ar = nil");
 
     EXPECT_EQ(ctx.force_ratio, 7) << "给出的字段应写回";
     EXPECT_EQ(ctx.damage_ratio, 100);
@@ -372,8 +380,8 @@ TEST_F(RatioRulesTest, HookArgs_MatchContract)
 
     lua_State* L = CLuaEngine::instance()->get_state();
     ASSERT_EQ(luaL_dostring(L,
-                            "__orig_ar = hooks.attack_ratios\n"
-                            "hooks.attack_ratios = function(m, v, sk, d, p, "
+                            "__orig_ar = hooks.pre_attack\n"
+                            "hooks.pre_attack = function(m, v, sk, d, p, "
                             "dg, f)\n"
                             "  __ar_me = m:querystr('id')\n"
                             "  __ar_victim = v:querystr('id')\n"
@@ -387,7 +395,7 @@ TEST_F(RatioRulesTest, HookArgs_MatchContract)
     AttackContext ctx = MakeRatioCtx(11, 22, 33, 44);
     AttackTestPeer::call_apply_ratio_rules(attack, ctx);
 
-    luaL_dostring(L, "hooks.attack_ratios = __orig_ar __orig_ar = nil");
+    luaL_dostring(L, "hooks.pre_attack = __orig_ar __orig_ar = nil");
 
     auto get_str = [L](const char* g) {
         lua_getglobal(L, g);
@@ -443,8 +451,8 @@ TEST_F(RatioRulesTest, RunsAfterForceValidation_SeesEngineAdjustedRatio)
 
     lua_State* L = CLuaEngine::instance()->get_state();
     ASSERT_EQ(luaL_dostring(L,
-                            "__orig_ar = hooks.attack_ratios\n"
-                            "hooks.attack_ratios = function(m, v, sk, d, p, "
+                            "__orig_ar = hooks.pre_attack\n"
+                            "hooks.pre_attack = function(m, v, sk, d, p, "
                             "dg, f)\n"
                             "  __ar_damage = d __ar_force = f\n"
                             "  return nil\n"
@@ -455,7 +463,7 @@ TEST_F(RatioRulesTest, RunsAfterForceValidation_SeesEngineAdjustedRatio)
     AttackTestPeer::call_validate_force(attack, ctx);
     AttackTestPeer::call_apply_ratio_rules(attack, ctx);
 
-    luaL_dostring(L, "hooks.attack_ratios = __orig_ar __orig_ar = nil");
+    luaL_dostring(L, "hooks.pre_attack = __orig_ar __orig_ar = nil");
     lua_getglobal(L, "__ar_damage");
     int64_t seen_damage = lua_tointeger(L, -1);
     lua_pop(L, 1);
@@ -471,9 +479,9 @@ TEST_F(RatioRulesTest, RunsAfterForceValidation_SeesEngineAdjustedRatio)
 }
 
 // ====================================================================
-// 招架成立：管线分派 parry_landed 阶段（套装特效接入点），damage 定格
+// 招架成立：管线走 pre_parry → post_parry（landed），damage 定格哨兵
 // ====================================================================
-TEST_F(FamilySetTest, ParryLanded_DispatchesSetEffectPhase)
+TEST_F(FamilySetTest, ParryLanded_FiresPostParryWithFlag)
 {
     InstallPhaseCapture();
 
@@ -481,14 +489,14 @@ TEST_F(FamilySetTest, ParryLanded_DispatchesSetEffectPhase)
     AttackTestPeer::call_resolve_parry(attack, ctx);
 
     EXPECT_EQ(ctx.damage, kResultParry);
-    EXPECT_EQ(CapturedPhases(), "parry_landed;");
+    EXPECT_EQ(CapturedPhases(), "pre_parry;post_parry;");
 
     RestorePhaseCapture();
 }
 
 // ====================================================================
-// 招架失败：分派 parry_missed 阶段；脚本未接管 → else-if 链不拦截，
-// 落回伤害结算（并分派 post_damage）
+// 招架失败：pre_land 拦截窗口先征询；脚本未接管 → 落回伤害结算
+// （post_damage），收尾 post_parry（landed=false）
 // ====================================================================
 TEST_F(FamilySetTest, ParryMissed_Unhandled_FallsThroughToDamage)
 {
@@ -503,8 +511,10 @@ TEST_F(FamilySetTest, ParryMissed_Unhandled_FallsThroughToDamage)
             damaged = true;
             EXPECT_NE(ctx.result.find("点的伤害"), std::string::npos)
                 << "未接管时应正常落回 calculate_damage";
-            EXPECT_EQ(CapturedPhases(), "parry_missed;post_damage;")
-                << "失败支先分派 parry_missed，落回伤害结算再分派 post_damage";
+            EXPECT_EQ(CapturedPhases(),
+                      "pre_parry;pre_land;post_land;post_damage;post_parry;")
+                << "失败支先过 pre_land 拦截窗口（未接管 → post_land），"
+                   "落回伤害结算再 post_parry";
         }
     }
     EXPECT_TRUE(damaged) << "me str=20 下伤害应 > 0（ap=1e12 招架几乎必败）";
@@ -513,7 +523,7 @@ TEST_F(FamilySetTest, ParryMissed_Unhandled_FallsThroughToDamage)
 }
 
 // ====================================================================
-// 伤害结算：管线分派 post_damage 阶段（套装特效接入点）
+// 伤害结算：管线分派 post_damage（hooks.post_damage）
 // ====================================================================
 TEST_F(FamilySetTest, CalculateDamage_DispatchesPostDamagePhase)
 {
@@ -529,6 +539,34 @@ TEST_F(FamilySetTest, CalculateDamage_DispatchesPostDamagePhase)
     EXPECT_EQ(CapturedPhases(), "post_damage;");
 
     RestorePhaseCapture();
+}
+
+// ====================================================================
+// post_damage 契约：{text=…} 追加战报；handled/damage 写回一律忽略
+// （post 只佐笔，不决定事件走向）
+// ====================================================================
+TEST_F(FamilySetTest, PostDamage_TextAppended_IgnoresWriteback)
+{
+    lua_State* L = CLuaEngine::instance()->get_state();
+    ASSERT_EQ(luaL_dostring(L,
+                            "hooks.post_damage = function() "
+                            "return {handled = true, damage = 999, "
+                            "text = '【落地附文】'} end"),
+              LUA_OK);
+    victim.set("eff_hp", (long)1000000);
+
+    AttackContext ctx;
+    ctx.me     = &me;
+    ctx.victim = &victim;
+    ctx.ap     = 1e12;
+    AttackTestPeer::call_calculate_damage(attack, ctx);
+    luaL_dostring(L, "hooks.post_damage = nil");
+
+    EXPECT_NE(ctx.result.find("【落地附文】"), std::string::npos)
+        << "text 并入战报";
+    EXPECT_NE(ctx.damage, 999) << "post 不消费 damage 写回";
+    EXPECT_EQ((long long)victim.query("hp"), 1000000LL - ctx.damage)
+        << "掉血按结算值入账（handled 不拦截）";
 }
 
 // ====================================================================
@@ -704,13 +742,13 @@ TEST_F(FamilySetTest, CalculateDamage_MeHitOb_MessageAppended)
 }
 
 // ====================================================================
-//  后置增强钩子：覆盖伤害（结算前写回）/ 追加文案
+//  pre_damage 契约：数值返回 = 结算前覆盖伤害 / 表字段改写与追加文案
 // ====================================================================
 TEST_F(FamilySetTest, CalculateDamageHook_NumberOverrideApplied)
 {
     lua_State* L = CLuaEngine::instance()->get_state();
     ASSERT_EQ(luaL_dostring(L,
-                            "hooks.calculate_damage = function() "
+                            "hooks.pre_damage = function() "
                             "return 4321 end"),
               LUA_OK);
     // eff_hp 必须与 hp 同步：创伤分支（约 1/7 概率）会把 eff_hp 缺省为0
@@ -722,34 +760,152 @@ TEST_F(FamilySetTest, CalculateDamageHook_NumberOverrideApplied)
     ctx.victim = &victim;
     ctx.ap     = 1e12;
     AttackTestPeer::call_calculate_damage(attack, ctx);
-    luaL_dostring(L, "hooks.calculate_damage = nil");
+    luaL_dostring(L, "hooks.pre_damage = nil");
 
     EXPECT_EQ(ctx.damage, 4321) << "钩子数值返回应在结算前覆盖伤害";
     EXPECT_EQ((long)victim.query("hp"), 1000000L - 4321)
         << "覆盖后的伤害应作用于受害者气血";
 }
 
-TEST_F(FamilySetTest, ResolveParryHook_OverrideAndTextApplied)
+// ====================================================================
+//  post_parry 契约：{text=…} 追加战报；{damage=…} 不再写回
+//  （damage 不作用于本次掉血，且会覆盖 RESULT_PARRY 哨兵）
+// ====================================================================
+TEST_F(FamilySetTest, PostParry_TextAppended_DamageNotWritten)
 {
     lua_State* L = CLuaEngine::instance()->get_state();
     ASSERT_EQ(luaL_dostring(L,
-                            "hooks.resolve_parry = function(me, victim, "
-                            "damage, parry_skill) "
+                            "hooks.post_parry = function(me, victim, "
+                            "has_weapon, parry_skill, damage, landed) "
+                            "__pp_landed = landed "
                             "return {damage = 42, text = '【增强文案】'} end"),
               LUA_OK);
 
     AttackContext ctx = MakeParryCtx(0.0);  // ap=0 → 招架必成
     AttackTestPeer::call_resolve_parry(attack, ctx);
-    luaL_dostring(L, "hooks.resolve_parry = nil");
+    luaL_dostring(L, "hooks.post_parry = nil");
 
-    EXPECT_EQ(ctx.damage, 42) << "表字段 damage 应写回 ctx";
+    EXPECT_EQ(ctx.damage, kResultParry)
+        << "post 不消费 damage 写回（哨兵保持）";
     EXPECT_NE(ctx.result.find("【增强文案】"), std::string::npos)
         << "表字段 text 应追加到战报";
+    lua_getglobal(L, "__pp_landed");
+    EXPECT_TRUE(lua_toboolean(L, -1)) << "招架成立支 landed=true";
+    lua_pop(L, 1);
+    luaL_dostring(L, "__pp_landed = nil");
+}
+
+// ====================================================================
+//  pre_land 契约：handled=true 接管——跳过伤害结算、damage/text 写回生效
+// ====================================================================
+TEST_F(FamilySetTest, PreLandHandled_SkipsDamageAndWritesBack)
+{
+    lua_State* L = CLuaEngine::instance()->get_state();
+    ASSERT_EQ(luaL_dostring(L,
+                            "hooks.pre_land = function() "
+                            "return {handled = true, damage = 777, "
+                            "text = '【特效吸收】'} end"),
+              LUA_OK);
+
+    long long hp_before = victim.query("hp");
+    AttackContext ctx   = MakeParryCtx(1e12);  // ap=1e12 → 招架几乎必败
+    bool consulted      = false;
+    for (int i = 0; i < 100 && !consulted; i++) {
+        ctx.damage = 0;
+        ctx.result.clear();
+        AttackTestPeer::call_resolve_parry(attack, ctx);
+        if (ctx.damage == 777) consulted = true;
+    }
+    luaL_dostring(L, "hooks.pre_land = nil");
+
+    ASSERT_TRUE(consulted) << "ap=1e12 下招架应几乎必败、落到 pre_land";
+    EXPECT_EQ(ctx.damage, 777) << "接管支的 damage 写回应保留";
+    EXPECT_NE(ctx.result.find("【特效吸收】"), std::string::npos);
+    EXPECT_EQ(victim.query("hp"), hp_before) << "接管即跳过伤害结算";
+}
+
+// ====================================================================
+//  pre_land 契约：未接管 → text 并入战报，damage 被伤害结算重算覆盖
+// ====================================================================
+TEST_F(FamilySetTest, PreLandUnhandled_FallsThroughToDamage)
+{
+    lua_State* L = CLuaEngine::instance()->get_state();
+    ASSERT_EQ(luaL_dostring(L,
+                            "hooks.pre_land = function() "
+                            "return {handled = false, damage = 888, "
+                            "text = '【命中附文】'} end"),
+              LUA_OK);
+
+    AttackContext ctx = MakeParryCtx(1e12);
+    bool damaged      = false;
+    for (int i = 0; i < 100 && !damaged; i++) {
+        ctx.damage = 0;
+        ctx.result.clear();
+        AttackTestPeer::call_resolve_parry(attack, ctx);
+        if (ctx.damage > 0 && ctx.damage != 888) damaged = true;
+    }
+    luaL_dostring(L, "hooks.pre_land = nil");
+
+    ASSERT_TRUE(damaged) << "未接管应落回伤害结算";
+    EXPECT_NE(ctx.result.find("【命中附文】"), std::string::npos)
+        << "text 在拦截窗口写入战报";
+}
+
+// ====================================================================
+//  pre_land 实参契约：(me, victim, has_weapon, parry_skill, parry_msg,
+//  damage, damage_base)
+// ====================================================================
+TEST_F(FamilySetTest, PreLandArgs_MatchContract)
+{
+    lua_State* L = CLuaEngine::instance()->get_state();
+    ASSERT_EQ(luaL_dostring(L,
+                            "hooks.pre_land = function(m, v, hw, sk, pm, d, "
+                            "db) "
+                            "_G.__pl_cap = {me = m:querystr('id'), "
+                            "vic = v:querystr('id'), weapon = hw, "
+                            "skill = sk, dmg = d, base = db} "
+                            "return nil end"),
+              LUA_OK);
+
+    AttackContext ctx = MakeParryCtx(1e12);
+    bool consulted    = false;
+    for (int i = 0; i < 100 && !consulted; i++) {
+        ctx.damage      = 0;
+        ctx.damage_base = 13;
+        AttackTestPeer::call_resolve_parry(attack, ctx);
+        lua_getglobal(L, "__pl_cap");
+        consulted = lua_istable(L, -1) != 0;
+        lua_pop(L, 1);
+    }
+    luaL_dostring(L, "hooks.pre_land = nil");
+
+    ASSERT_TRUE(consulted) << "ap=1e12 下应走到 pre_land";
+    lua_getglobal(L, "__pl_cap");
+    ASSERT_TRUE(lua_istable(L, -1));
+    lua_getfield(L, -1, "me");
+    EXPECT_STREQ(lua_tostring(L, -1), "atk1");
+    lua_pop(L, 1);
+    lua_getfield(L, -1, "vic");
+    EXPECT_STREQ(lua_tostring(L, -1), "def1");
+    lua_pop(L, 1);
+    lua_getfield(L, -1, "weapon");
+    EXPECT_FALSE(lua_toboolean(L, -1)) << "空手 → has_weapon=false";
+    lua_pop(L, 1);
+    lua_getfield(L, -1, "skill");
+    EXPECT_STREQ(lua_tostring(L, -1), "parry");  // 空映射回落 "parry"
+    lua_pop(L, 1);
+    lua_getfield(L, -1, "dmg");
+    EXPECT_EQ((long long)lua_tointeger(L, -1), 0);
+    lua_pop(L, 1);
+    lua_getfield(L, -1, "base");
+    EXPECT_EQ((long long)lua_tointeger(L, -1), 13) << "damage_base 快照透传";
+    lua_pop(L, 2);
+    luaL_dostring(L, "_G.__pl_cap = nil");
 }
 
 // ====================================================================
 // 深路：resolve_dodge 分支矩阵 / send_verbose_debug 双侧 /
-//       calculate_damage 的 hooks.calculate_damage 覆盖
+//       calculate_damage 的 hooks.pre_damage 覆盖
 // ====================================================================
 
 class AttackDeepTest : public ::testing::Test {
@@ -914,8 +1070,8 @@ TEST_F(AttackDeepTest, CalculateDamageHookOverrides)
 {
     lua_State* L = g_LuaEngine->get_state();
     luaL_dostring(L,
-                  "__orig_cd = hooks.calculate_damage\n"
-                  "hooks.calculate_damage = function(me, victim, damage)\n"
+                  "__orig_cd = hooks.pre_damage\n"
+                  "hooks.pre_damage = function(me, victim, damage)\n"
                   "  return { damage = 5, text = '钩子附文' }\n"
                   "end");
 
@@ -930,5 +1086,5 @@ TEST_F(AttackDeepTest, CalculateDamageHookOverrides)
     EXPECT_NE(ctx.result.find("钩子附文"), std::string::npos)
         << "钩子 text 并入结果(437-438)";
 
-    luaL_dostring(L, "hooks.calculate_damage = __orig_cd __orig_cd = nil");
+    luaL_dostring(L, "hooks.pre_damage = __orig_cd __orig_cd = nil");
 }

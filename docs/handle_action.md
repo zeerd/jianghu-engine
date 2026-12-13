@@ -48,7 +48,7 @@ virtual int handle_action(char* comm, CChar* me, char* arg, char* tar) = 0;
 - **`CRoom::handle_action(4 参)`**（`src/room/Room.cpp`）实现帮派 `back`（返回总部）命令；未命中时经 `CRoom::forward_action_to_contents` 把命令转给房间里的每个物件——NPC/物品的四参钩子（脚本 `handle_action4`）只有这条链可达。`CFBRoom` 不做 `back`、只做转发（`src/room/FBRoom.cpp`）。
 - **`CChar::handle_action(4 参)`**（`src/char/CharInterface.cpp`，`CChar::handle_action`）遍历角色背包内的物品，逐个调用其四参 `handle_action`——这是**随身物品截获命令**的机制（例如武器截获 `kill`）。房间转发到角色时进入这条链。
 - 业务级准入规则（如免战保护）不在 C++ 实现：命令分发器在角色目标截获之前询问
-  `hooks.combat_rule("command_gate", actor, target, comm)`，具体状态键由脚本自行约定，见下节调用顺序。
+  `hooks.pre_command(actor, target, comm)`，具体状态键由脚本自行约定，见下节调用顺序。
 - **居民区脚本**（`lua-default/room/resident_base.lua` 的 `handle_action`，对声明 `type = "resident"` 且脚本自调 `install` 装配的房间）处理房产命令（`enter`/`applyhouse`/…），末尾回退房间基类 `base_handle_action4`，即 `CRoom::handle_action`（`src/room/Room.cpp`）。
 - **房屋脚本**（`lua-default/room/house_base.lua` 的 `handle_action`）截获
   `kill`/`fight`/`cast`/`join` 等，阻止非主人滥用房产，末尾同样回退房间基类
@@ -69,7 +69,7 @@ flowchart TD
     C -->|返回0| C2["①a 房间转发室内物件<br/>CRoom::forward_action_to_contents  (4参)"]
     C2 -->|任一物件返回非0| R1
     C2 -->|全部返回0| D{"② 目标截获（有 target 时）<br/>who = where->present / me->present"}
-    D -->|who 是 is_living 角色| CG["②a command_gate 询问<br/>combat_rule_reason(me, who, Comm)"]
+    D -->|who 是 is_living 角色| CG["②a pre_command 询问<br/>lua_hook_reason(me, who, Comm)"]
     CG -->|"返回 {reason=文案}"| R2[message_vision 播报，return 1]
     CG -->|放行| E["who:handle_action(Comm, me, arg)  (3参)"]
     D -->|who 是物品| F["who:handle_action(Comm, me, arg)  (3参)"]
@@ -102,8 +102,8 @@ flowchart TD
        if (who->is_character()) {
            if (is_living(who)) {
                // 命令准入：数据集规则否决即吞掉本次命令并向房间播报文案
-               std::string gate = combat_rule_reason(
-                   "command_gate", me, static_cast<CChar*>(who), Comm);
+               std::string gate = lua_hook_reason(
+                   "pre_command", me, static_cast<CChar*>(who), Comm);
                if (!gate.empty()) {
                    message_vision(gate.c_str(), me, who);
                    return 1;
@@ -118,7 +118,7 @@ flowchart TD
    }
    ```
 
-   is_living 角色先过 `hooks.combat_rule("command_gate", me, who, Comm)`：脚本返回
+   is_living 角色先过 `hooks.pre_command(me, who, Comm)`：脚本返回
    `{reason=文案}` 即由 C++ `message_vision` 播报并吞掉命令（「脚本写状态 → 拦截命令」
    这类准入规则全部住在这里，C++ 只负责询问，不认识具体状态键）；
    返回 nil 才继续三参 `handle_action`。物品直接走三参版。
@@ -272,9 +272,9 @@ end
 | 主题 | 位置 |
 |---|---|
 | 接口声明 | `src/interfaces/IActionHandler.h` |
-| 命令分发顺序 | `src/cmd/CmdHandle.cpp`（`CCmdHandle::command`：①环境截获 → ①a 房间转发室内物件 → ②目标截获 + `command_gate` 准入询问） |
+| 命令分发顺序 | `src/cmd/CmdHandle.cpp`（`CCmdHandle::command`：①环境截获 → ①a 房间转发室内物件 → ②目标截获 + `pre_command` 准入询问） |
 | 环境转发 | `src/room/Room.cpp`（`CRoom::forward_action_to_contents`；`CFBRoom` 复用、不做 `back`） |
-| 命令准入钩子 | `src/combat/CombatRules.cpp`（`hooks.combat_rule`） |
+| 命令准入钩子 | `src/lua/LuaHook.cpp`（`hooks.pre_command`，经 `lua_hook_reason` 消费 `{reason}`） |
 | Room 桥接 | `src/lua/LuaRoom.inl`（`CLuaRoomT::handle_action`）/ `src/lua/LuaRoom.h` |
 | NPC 桥接 | `src/lua/LuaNpc.inl`（`CLuaNpcT::handle_action`，3 参 / 4 参两重载，4 参字段 `handle_action4`） |
 | Item 桥接 | `src/lua/LuaItem.inl`（`CLuaItemT::handle_action`，3 参 / 4 参两重载，4 参字段 `handle_action4`） |

@@ -1,7 +1,7 @@
--- exam.lua — 天下大考：用 hooks.do_channel 写一个频道接管的最小示例。
+-- exam.lua — 天下大考：用 hooks.pre_channel 写一个频道接管的最小示例。
 --
 -- 引擎不认任何「考试」类型——出题、判分、奖励全是数据集逻辑，挂在通用钩子
--- hooks.do_channel 上（签名与返回值契约见 lua-default/data/hooks.lua）：
+-- hooks.pre_channel 上（签名与返回值契约见 lua-default/data/hooks.lua）：
 --   返回 nil  = 交还内置频道分支（其余频道的回显与渲染不受影响）；
 --   返回数组  = 接管本次发言，元素即逐行广播的文案。
 -- answer 频道自身的配置（msg_speak/newbie 等）在 data/channel_config.lua，
@@ -23,10 +23,10 @@ local QUESTIONS = {
 }
 
 function M.install(hooks)
-    -- hooks.do_channel(verb, me, fmt, mouren, msg_speak)
+    -- hooks.pre_channel(verb, me, fmt, mouren, msg_speak)
     --   answer 频道：先「出题」再作答；答对发历练并推送属性快照，
     --   让客户端面板不停留在旧值。其余频道一律返回 nil，交还内置分支。
-    function hooks.do_channel(verb, me, fmt, mouren, msg_speak)
+    function hooks.pre_channel(verb, me, fmt, mouren, msg_speak)
         if verb ~= "answer" then
             return nil
         end

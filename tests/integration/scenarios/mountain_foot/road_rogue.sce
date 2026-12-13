@@ -10,7 +10,7 @@
 #     do_talk「讨教」→ fight_ob 还手但不记账——这一句才真正开战；
 #     accept_object 收受贿赂 → remove_all_killer 双方销账；
 #     die 接管死亡：killer_reward（私发击杀奖励）→ make_corpse（房间里的尸体）→ 自毁
-#   data/hooks.fight 的左手连击（can_combo 匕首，私发文案，装备来自 left_hand.sce）
+#   data/hooks.lua 的 post_fight 左手连击（can_combo 匕首，私发文案，装备来自 left_hand.sce）
 #
 # 顺序约束（为什么话全说在开战之前）：
 #   · 战斗中 talk 被引擎挡死（CmdUserSocial.cpp 的 is_fighting 分支），所以
@@ -79,7 +79,7 @@ wait text 无仇无怨 timeout=10000
 wait battle timeout=15000
 # 开打这一刻没有记仇私发——fight_ob 不碰名单（缓冲已清，这三秒里若记了账必露头）
 wait notext 想杀死你 timeout=3000
-# 左手连击的私发文案（left_hand.sce 收尾戴着匕首进本段，hooks.fight 左手支）
+# 左手连击的私发文案（left_hand.sce 收尾戴着匕首进本段，hooks.post_fight 左手支）
 wait text 左手短兵疾递 timeout=15000
 
 # --- 卸力起势（教材 parry_adv.lua，前置见 parry_xieli_prep.sce）----------------

@@ -209,7 +209,7 @@ TEST_F(ForceAdvRecoverTest, PrepareGate_SkippedWhenSwitchOn)
 }
 
 // ====================================================================
-// 施法内功前置闸门对「Lua 注册法术」同样生效 + hooks.char_rule("cast_force")
+// 施法内功前置闸门对「Lua 注册法术」同样生效 + hooks.pre_cast
 // 通用 hook 放行路径（前世内功）。
 // ====================================================================
 namespace {
@@ -249,27 +249,24 @@ TEST_F(ForceAdvRecoverTest, LuaMagic_GatePassesWhenMapped)
     delete skill;
 }
 
-TEST_F(ForceAdvRecoverTest, LuaMagic_GatePassesViaCharRuleHook)
+TEST_F(ForceAdvRecoverTest, LuaMagic_GatePassesViaCastHook)
 {
     lua_State* L = CLuaEngine::instance()->get_state();
-    ASSERT_EQ(
-        luaL_dostring(L,
-                      "__orig_char_rule = hooks.char_rule;"
-                      "hooks.char_rule = function(phase, actor, target) "
-                      "if phase == \"cast_force\" then return {yes = true} end "
-                      "return nil end"),
-        LUA_OK);
+    ASSERT_EQ(luaL_dostring(L,
+                            "__orig_cast = hooks.pre_cast;"
+                            "hooks.pre_cast = function(actor, target) "
+                            "return {yes = true} end"),
+              LUA_OK);
 
     CLuaSkill* skill = MakeProbeSkill();
     CChar* me        = MakeWoundedChar();  // 未映射限定内功
 
     EXPECT_EQ(skill->cast("probe", me, NULL), 1)
-        << "hooks.char_rule(\"cast_force\") "
+        << "hooks.pre_cast "
            "放行时，未映射也可施法（前世内功路径）";
 
     EXPECT_EQ(
-        luaL_dostring(
-            L, "hooks.char_rule = __orig_char_rule; __orig_char_rule = nil"),
+        luaL_dostring(L, "hooks.pre_cast = __orig_cast; __orig_cast = nil"),
         LUA_OK);
 
     delete me;

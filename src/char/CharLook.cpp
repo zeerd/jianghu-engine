@@ -47,6 +47,11 @@ const char* CChar::inventory_look(CContainer* obj, int flag)
 
 int CChar::do_look(CChar* me)
 {
+    // 观察前置钩子（hooks.pre_look）：观察输出前的征询点
+    CLuaHookCall pre("pre_look");
+    pre.add_object(this).add_object(me);
+    pre.call();
+
     char msg[255];
 
     mapping_value_t per = attr("per");
@@ -163,7 +168,7 @@ int CChar::do_look(CChar* me)
 
     if (DIFFERSTR(querystr("race"), "野兽")) {
         char str[40];
-        const char ability_evaluate[15][20] = {
+        const char ability_evaluate[15][40] = {
             "不堪一击", "粗通皮毛", "半生不熟",           "已有小成",
             "驾轻就熟", "出类拔萃", "神乎其技",           "出神入化",
             "登峰造极", "一代宗师", "深不可测",           "深不可测",
@@ -218,8 +223,8 @@ int CChar::do_look(CChar* me)
         }
     }
 
-    // 观察扩展内容钩子（hooks.do_look）
-    CLuaHookCall hook("do_look");
+    // 观察后置钩子（hooks.post_look）：观察扩展内容，脚本直接输出生效
+    CLuaHookCall hook("post_look");
     hook.add_object(this).add_object(me);
     hook.call();
 

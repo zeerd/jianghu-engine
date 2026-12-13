@@ -2,7 +2,7 @@
 #
 # 覆盖（CChar::die 的击杀结算链）：
 #   announce(dead) → killer_reward → nk_gain 折算 → handle_npc_kill_reward
-#   封顶入账 → make_corpse；hooks.kill_bonus 走**缺席支**（重伤山贼不配
+#   封顶入账 → make_corpse；hooks.pre_kill_reward 走**缺席支**（重伤山贼不配
 #   nk_bonus → 脚本返回 nil → 按 C++ 算出的值入账）。
 #
 # 数值推导（本道是全新账号，combat_exp=0 → dx = cx×4/9 = 0）：

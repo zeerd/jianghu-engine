@@ -226,7 +226,7 @@ TEST_F(CharFightTest, CmdHitOb_DifferentEnv)
 }
 
 // ---------------- cmd_hit_ob 等级门：玩家互斗需双方 >= 75 级 ----------------
-// 玩家互斗的等级限制是数据集规则（hooks.combat_rule attack_gate，默认声明见
+// 玩家互斗的等级限制是数据集规则（hooks.pre_hit，默认声明见
 // lua-default/data/hooks.lua）：两例的拒绝文案由默认数据集给出，规则缺席时
 // C++ 不做任何等级判断。
 static CUser* MakeGateUser(const char* name, const char* id, long level)
@@ -287,8 +287,8 @@ TEST_F(CharFightTest, CmdHitOb_NewbieGateAbsent_AllowsPastGate)
 {
     lua_State* L = CLuaEngine::instance()->get_state();
     EXPECT_EQ(luaL_dostring(L,
-                            "__orig_cr_lv = hooks.combat_rule;"
-                            "hooks.combat_rule = nil"),
+                            "__orig_cr_lv = hooks.pre_hit;"
+                            "hooks.pre_hit = nil"),
               LUA_OK);
 
     CContainer* room = new CContainer();
@@ -312,7 +312,7 @@ TEST_F(CharFightTest, CmdHitOb_NewbieGateAbsent_AllowsPastGate)
 
     EXPECT_EQ(luaL_dostring(L,
                             "if __orig_cr_lv then "
-                            "hooks.combat_rule = __orig_cr_lv end "
+                            "hooks.pre_hit = __orig_cr_lv end "
                             "__orig_cr_lv = nil"),
               LUA_OK);
 }
@@ -364,6 +364,40 @@ TEST_F(CharFightHookTest, Fight_QuickPrepareCombo_ExecutesAndResets)
 
     EXPECT_EQ(ch->query_temp("action_flag"), 0)
         << "连击后 action_flag 必须复位";
+}
+
+// 回合事件三钩子：pre_fight 出手前 → post_attack 整招收尾 → post_fight
+// 连击链后；三者返回值均不消费（post 只佐笔）
+TEST_F(CharFightHookTest, FightHooks_FireInOrder)
+{
+    lua_State* L = CLuaEngine::instance()->get_state();
+    ASSERT_EQ(luaL_dostring(L,
+                            "_G.__fh = ''"
+                            "hooks.pre_fight = function() "
+                            "_G.__fh = _G.__fh .. 'pre_fight;' end "
+                            "hooks.post_attack = function() "
+                            "_G.__fh = _G.__fh .. 'post_attack;' end "
+                            "hooks.post_fight = function() "
+                            "_G.__fh = _G.__fh .. 'post_fight;' end"),
+              LUA_OK);
+
+    ch->set_skill("test_a", 30);
+    ch->prepare_skill("unarmed", "test_a");
+    g_combatd.fight(ch, victim);
+
+    lua_getglobal(L, "__fh");
+    std::string seq = lua_tostring(L, -1) ? lua_tostring(L, -1) : "";
+    lua_pop(L, 1);
+    luaL_dostring(L,
+                  "hooks.pre_fight = nil hooks.post_attack = nil "
+                  "hooks.post_fight = nil _G.__fh = nil");
+
+    EXPECT_NE(seq.find("pre_fight;"), std::string::npos);
+    EXPECT_NE(seq.find("post_fight;"), std::string::npos);
+    EXPECT_NE(seq.find("post_attack;"), std::string::npos)
+        << "整招收尾（武器特效后）应触发 post_attack";
+    EXPECT_LT(seq.find("pre_fight;"), seq.find("post_attack;"));
+    EXPECT_LT(seq.find("post_attack;"), seq.find("post_fight;"));
 }
 
 // combatd_query 绑定：无该键时返回数值

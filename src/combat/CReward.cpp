@@ -12,7 +12,6 @@
 #include "Global.h"
 #include "LuaHook.h"
 #include "PartyConfig.h"
-#include "CombatRules.h"
 
 extern int g_current_time;
 
@@ -327,9 +326,11 @@ void CReward::pk_reward(CChar* killer, CChar* victim)
                  killer->name(1), city[0] ? city : "野外", victim->name(1),
                  killer->query("kill/guilt")));
 
-    // PK 结算落地（罪行档位、悬捕条件等数据集规则）：guilt/repute 已更新、
-    // 播报已发；返回值不消费，nil = 数据集不处理。
-    combat_rule_yes("pk_reward", killer, victim);
+    // PK 结算落地（hooks.post_kill）：罪行档位、悬捕条件等数据集规则的时机，
+    // guilt/repute 已更新、播报已发；返回值不消费，纯副作用通知
+    CLuaHookCall post("post_kill");
+    post.add_object(killer).add_object(victim);
+    post.call();
 }
 
 // 处理PK奖励逻辑
@@ -414,7 +415,7 @@ void CReward::handle_npc_kill_reward(CChar* killer, CChar* victim, exp_t reward)
     // 固定奖励会因这些上游因素失效。脚本在场则以其返回的 reward 入账，
     // 缺席/未返回则按 C++ 封顶值入账；咨询后仍 <=0 的奖励不入账、不发提示，
     // 但要落原因日志——静默会让「杀怪不涨经验」在日志里查无实据。
-    CLuaHookCall hook("kill_bonus");
+    CLuaHookCall hook("pre_kill_reward");
     if (hook.valid()) {
         hook.add_object(killer).add_object(victim).add_int(reward);
         if (hook.call() && !hook.result_is_nil()) {
@@ -431,7 +432,7 @@ void CReward::handle_npc_kill_reward(CChar* killer, CChar* victim, exp_t reward)
                   " 封顶=" MAPPING_VALUE_FMT
                   " 击杀者=%s 历练=" MAPPING_VALUE_FMT
                   " 受害者=%s 历练=" MAPPING_VALUE_FMT,
-                  hook_overrode ? "挂点 kill_bonus 改写为 0"
+                  hook_overrode ? "挂点 pre_kill_reward 改写为 0"
                                 : "nk_gain 回传 0（真因见上文日志）",
                   capped_reward, nk_limit, killer->querystr("id"),
                   killer->query("combat_exp"), victim->querystr("id"),
@@ -444,6 +445,11 @@ void CReward::handle_npc_kill_reward(CChar* killer, CChar* victim, exp_t reward)
 
     tell_object(killer, snprintf(msg, 255, "你杀死%s获得%d点NK经验！",
                                  victim->name(1), (int)reward));
+
+    // 经验入账后（hooks.post_kill_reward）：击杀结算收尾通知
+    CLuaHookCall post("post_kill_reward");
+    post.add_object(killer).add_object(victim).add_int(reward);
+    post.call();
 }
 
 // 杀手奖励主函数
@@ -460,12 +466,18 @@ void CReward::killer_reward(CChar* killer, CChar* victim)
 
             int pkreward = 0;
 
-            // 击杀结算：任一数据集规则命中（如仇敌名单递减）则奖励加倍
-            if (combat_rule_yes("kill_settle", killer, victim)) pkreward++;
+            // 击杀结算（hooks.pre_kill_settle）：任一数据集规则命中
+            // （如仇敌名单递减）则奖励加倍
+            if (lua_hook_yes("pre_kill_settle", killer, victim)) pkreward++;
 
             const char* killerid = killer->querystr("id");
             lose                 = victim_lose(killer, victim);
             if (pkreward) lose = lose * 2;
+
+            // 击杀结算判定落定后（hooks.post_kill_settle）
+            CLuaHookCall post("post_kill_settle");
+            post.add_object(killer).add_object(victim);
+            post.call();
 
             handle_pk_reward(killer, victim, pkreward, pk_chang, lose, killerid,
                              env);

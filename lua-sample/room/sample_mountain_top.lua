@@ -10,7 +10,7 @@ M.type = "room"
 M.name = "青云山山顶"
 
 M.npcs = {
-    -- 练级青蛇：1级，不会还手；击杀由 data/hooks.lua 的 kill_bonus 挂点
+    -- 练级青蛇：1级，不会还手；击杀由 data/hooks.lua 的 pre_kill_reward 挂点
     -- 奖励 10000 经验并掉落蛇胆，死后随房间 reset 自动补充
     "sample_qingshe",
     -- 黑风寨总教头：判师改投的去处（见 npc/sample_heifeng_master.lua）

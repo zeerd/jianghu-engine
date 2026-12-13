@@ -211,7 +211,7 @@ CLuaSkillT::hit_ob(me, victim, damage)
 
 | 步骤 | 检查 | 失败提示 |
 |:---|:---|:---|
-| 1 | 施法内功前置 `check_cast_force` | `valid_force` / `valid_force_pro` / `hooks.char_rule("cast_force")` |
+| 1 | 施法内功前置 `check_cast_force` | `valid_force` / `valid_force_pro` / `hooks.pre_cast(me, skill)` |
 | 2 | 行动点 `check_ap` | "需要xx点AP，你的AP不足。"（仅战斗中） |
 | 3 | 执行脚本函数 | 返回 0 表示失败 |
 

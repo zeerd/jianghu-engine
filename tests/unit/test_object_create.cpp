@@ -1,6 +1,6 @@
-// test_object_create.cpp — 物品创建缺省钩子（hooks.object_create）
+// test_object_create.cpp — 物品创建缺省钩子（hooks.post_create）
 //
-// 契约：CContainer::create 派发 hooks.object_create(obj, flag)；钩子可按
+// 契约：CContainer::create 派发 hooks.post_create(obj, flag)；钩子可按
 // 身份补写图片号等缺省，钩子缺席时 icon 保持未定义。
 //
 //
@@ -73,14 +73,14 @@ TEST_F(ObjectCreateHookTest, HookAbsent_IconUndefined)
 {
     lua_State* L = CLuaEngine::instance()->get_state();
     ASSERT_EQ(luaL_dostring(L,
-                            "__orig_oc = hooks.object_create "
-                            "hooks.object_create = nil"),
+                            "__orig_oc = hooks.post_create "
+                            "hooks.post_create = nil"),
               LUA_OK);
 
     CFightRoom fr;
     fr.create();
 
-    luaL_dostring(L, "hooks.object_create = __orig_oc __orig_oc = nil");
+    luaL_dostring(L, "hooks.post_create = __orig_oc __orig_oc = nil");
     EXPECT_EQ(fr.query("icon"), 0) << "钩子缺席时无 icon 写入";
 }
 
@@ -90,8 +90,8 @@ TEST_F(ObjectCreateHookTest, Dispatch_PushesObjectAndFlag)
     lua_State* L = CLuaEngine::instance()->get_state();
     ASSERT_EQ(luaL_dostring(
                   L,
-                  "__orig_oc = hooks.object_create\n"
-                  "hooks.object_create = function(obj, flag)\n"
+                  "__orig_oc = hooks.post_create\n"
+                  "hooks.post_create = function(obj, flag)\n"
                   "  __oc_args = tostring(obj ~= nil) .. ',' .. type(flag)\n"
                   "  obj:set(\"icon\", 42)\n"
                   "end"),
@@ -100,7 +100,7 @@ TEST_F(ObjectCreateHookTest, Dispatch_PushesObjectAndFlag)
     CFightRoom fr;
     fr.create(7);
 
-    luaL_dostring(L, "hooks.object_create = __orig_oc __orig_oc = nil");
+    luaL_dostring(L, "hooks.post_create = __orig_oc __orig_oc = nil");
 
     lua_getglobal(L, "__oc_args");
     ASSERT_TRUE(lua_isstring(L, -1)) << "钩子未收到实参";

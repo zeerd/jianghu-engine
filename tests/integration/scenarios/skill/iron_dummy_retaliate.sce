@@ -5,7 +5,7 @@
 #   sample_iron_dummy.lua 的 attack 钩子把出手回合交回引擎基类 CChar::attack。
 #   钩子只在战斗房里**轮到己方**的回合派发（CFightRoom::run_team_turn 对存活且
 #   不忙的队员逐拍调 attack，两队交替、一回合一击）——不是挨打触发的额外出手
-#   （挨打侧只有全局 hooks.receive 通告，没有每-NPC 的受击钩子）。所以必须真开
+#   （挨打侧只有全局 hooks.post_receive 通告，没有每-NPC 的受击钩子）。所以必须真开
 #   一战：/cast 只做单方结算、不开战（sword_qi 段即如此），钩子根本派发不到。
 #   顺带：CCmdStandard::kill 的 NPC 分支（cmd_hit_ob 把双方搬进 per-kill 战斗
 #   房）与 halt 的非 threshold 逃战分支（AP 门槛 → do_flee 回原房）。

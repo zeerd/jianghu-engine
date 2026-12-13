@@ -203,14 +203,14 @@ TEST_F(CharLookTest, DoLook_WithInventory)
     delete item;
 }
 
-// ---------------- hooks.do_look: 调用点实参契约 ----------------
+// ---------------- hooks.post_look: 调用点实参契约 ----------------
 TEST_F(CharLookTest, DoLook_HookReceivesTargetAndObserver)
 {
     lua_State* L = CLuaEngine::instance()->get_state();
     // 安装探针前保存真实实现，断言前恢复
     ASSERT_EQ(luaL_dostring(L,
-                            "__orig_do_look = hooks.do_look\n"
-                            "hooks.do_look = function(t, o) "
+                            "__orig_do_look = hooks.post_look\n"
+                            "hooks.post_look = function(t, o) "
                             "_G.__look_cap = {t_id = t:object_id(), "
                             "o_id = o:object_id()} end"),
               LUA_OK);
@@ -218,7 +218,7 @@ TEST_F(CharLookTest, DoLook_HookReceivesTargetAndObserver)
     EXPECT_EQ(ob->do_look(me), 0);
 
     ASSERT_EQ(luaL_dostring(L,
-                            "hooks.do_look = __orig_do_look "
+                            "hooks.post_look = __orig_do_look "
                             "__orig_do_look = nil"),
               LUA_OK);
     lua_getglobal(L, "__look_cap");

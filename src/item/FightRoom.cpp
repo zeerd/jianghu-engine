@@ -38,7 +38,7 @@ void CFightRoom::create(int flag)
     turn = 0;
     tick = 0;
     if (flag == 1) m_fighters_max = 8;
-    CItem::create(flag);  // 基类缺省补全钩子（hooks.object_create）
+    CItem::create(flag);  // 基类缺省补全钩子（hooks.pre_create/post_create）
     return;
 }
 

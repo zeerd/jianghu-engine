@@ -4,10 +4,10 @@
 //   1) 未定义的先天属性按区间随机缺省，已定义的不被覆盖；
 //   2) 最大气血按年龄阶梯公式计算，并受 is_user/undefinedp 门控；
 //   3) 内功气血加成不在 C++ 内置：setup_human 只算基础气血，加成由
-//      hooks.setup_human 脚本侧追加（契约见
+//      hooks.post_setup 脚本侧追加（契约见
 //      data/hooks.lua），钩子缺席即无加成；
 //   4) NPC 的 max_mp/mp/unit/attitude 只在未定义时补缺省；
-//   5) 玩家的掌门称号与等级缺省；头像矩阵由 hooks.setup_human 负责，
+//   5) 玩家的掌门称号与等级缺省；头像矩阵由 hooks.post_setup 负责，
 //      期望头像取自 Lua 规范常量（data/constants.lua）；
 //   6) 体重只在为 0 时按 str 公式补齐。
 //
@@ -214,15 +214,15 @@ TEST_F(SetupHumanTest, MaxHp_TempSyncedToDbase)
 }
 
 // ---------------------------------------------------------------------------
-// 3) 内功气血加成：由 hooks.setup_human 提供，C++ 无内置
+// 3) 内功气血加成：由 hooks.post_setup 提供，C++ 无内置
 // ---------------------------------------------------------------------------
 TEST_F(SetupHumanTest, ForceBonus_HookAbsent_NoBonus)
 {
     // 钩子缺席时不追加任何内功加成：技能再高也只算基础气血
     lua_State* L = CLuaEngine::instance()->get_state();
     ASSERT_EQ(luaL_dostring(L,
-                            "__orig_fb = hooks.setup_human "
-                            "hooks.setup_human = nil"),
+                            "__orig_fb = hooks.post_setup "
+                            "hooks.post_setup = nil"),
               LUA_OK);
 
     CChar* me = MakeNpc(30);
@@ -230,7 +230,7 @@ TEST_F(SetupHumanTest, ForceBonus_HookAbsent_NoBonus)
     me->set_skill("fixture_skill_b", 60);
     setup_human(me);
 
-    luaL_dostring(L, "hooks.setup_human = __orig_fb __orig_fb = nil");
+    luaL_dostring(L, "hooks.post_setup = __orig_fb __orig_fb = nil");
     EXPECT_EQ(me->query("max_hp"), 1220) << "缺席时无加成（仅基础 1220）";
     delete me;
 }
@@ -320,15 +320,15 @@ TEST_F(SetupHumanTest, Icon_HookAbsent_LeavesIconUndefined)
 {
     lua_State* L = CLuaEngine::instance()->get_state();
     ASSERT_EQ(luaL_dostring(L,
-                            "__orig_fb = hooks.setup_human "
-                            "hooks.setup_human = nil"),
+                            "__orig_fb = hooks.post_setup "
+                            "hooks.post_setup = nil"),
               LUA_OK);
 
     CUser* me = MakeUser(30);
     me->set("gender", "男性");
     setup_human(me);
 
-    luaL_dostring(L, "hooks.setup_human = __orig_fb __orig_fb = nil");
+    luaL_dostring(L, "hooks.post_setup = __orig_fb __orig_fb = nil");
     EXPECT_EQ(me->query("icon"), 0) << "钩子缺席时无头像写入";
     delete me;
 }

@@ -207,13 +207,14 @@ TEST_F(CharAttrTest, IsInvalid_True)
     lua_pop(L, k);
 }
 
-// 钩子表 {limit=N} 覆盖默认上限
+// 规则表 {limit=N} 覆盖默认上限（rules.max_mp_limit，由 prelude is_invalid
+// 查问）
 TEST_F(CharAttrTest, IsInvalid_HookLimitOverrides)
 {
     lua_State* L = ensure_lua_env();
     ASSERT_EQ(luaL_dostring(L,
-                            "__orig_char_rule = hooks.char_rule;"
-                            "hooks.char_rule = function(phase, actor, target) "
+                            "__orig_mml = rules.max_mp_limit;"
+                            "rules.max_mp_limit = function(ob) "
                             "return {limit = 42} end"),
               LUA_OK);
 
@@ -232,18 +233,17 @@ TEST_F(CharAttrTest, IsInvalid_HookLimitOverrides)
     lua_pop(L, k);
 
     EXPECT_EQ(
-        luaL_dostring(
-            L, "hooks.char_rule = __orig_char_rule; __orig_char_rule = nil"),
+        luaL_dostring(L, "rules.max_mp_limit = __orig_mml; __orig_mml = nil"),
         LUA_OK);
 }
 
-// 钩子缺席时回退到引擎默认基准：门派豁免不再生效
+// 规则缺席时回退到引擎默认基准：门派豁免不再生效
 TEST_F(CharAttrTest, IsInvalid_FallbackWithoutHook)
 {
     lua_State* L = ensure_lua_env();
     ASSERT_EQ(
         luaL_dostring(
-            L, "__orig_char_rule = hooks.char_rule; hooks.char_rule = nil"),
+            L, "__orig_mml = rules.max_mp_limit; rules.max_mp_limit = nil"),
         LUA_OK);
 
     ch->set("family/family_name", "星宿派");
@@ -255,8 +255,7 @@ TEST_F(CharAttrTest, IsInvalid_FallbackWithoutHook)
     lua_pop(L, k);
 
     EXPECT_EQ(
-        luaL_dostring(
-            L, "hooks.char_rule = __orig_char_rule; __orig_char_rule = nil"),
+        luaL_dostring(L, "rules.max_mp_limit = __orig_mml; __orig_mml = nil"),
         LUA_OK);
 }
 

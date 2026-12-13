@@ -52,10 +52,12 @@
  *                   "must return a module table"（数据集 pub_monster 缺 return
  *                   一例；command/addcard 等 5 例返回 function）。块栈只判
  *                   「在不在 function 体内」，函数体内的 return 不算。
- *  11. hook 名白名单 脚本定义的 hooks.<name> 必须是某个 CLuaHookCall("<name>")
- *                   的消费点，否则引擎永不调用、静默失效；脚本裸调用
- *                   hooks.<name>( 而全语料无人定义，运行期 nil 调用。白名单
- *                   手抄，由 HookWhitelist/ReconcileWithSource 与 src/ 对账。
+ *  11. hook/rule 名白名单 脚本定义的 hooks.<name> 必须是某个
+ *                   CLuaHookCall("<name>") 的消费点、rules.<name> 必须是某个
+ *                   CLuaRuleCall("<name>") 的消费点，否则引擎永不调用、静默
+ *                   失效；脚本裸调用 hooks.<name>( / rules.<name>( 而全语料
+ *                   无人定义，运行期 nil 调用。白名单手抄，由
+ *                   HookWhitelist/ReconcileWithSource 与 src/ 对账。
  *  12. 死移除       remove_call_out("<name>") 的目标全语料无人注册 = 定时器
  *                   从未被取消过，回调照跑（拼错 / 注册改名）。注册名集合取
  *                   字面量 call_out；检出裸标识符式动态注册即整道降级为 NOTE，
@@ -2488,30 +2490,80 @@ void detect_missing_table_return(const std::vector<LexTok>& toks,
     out.push_back(v);
 }
 
-// ======================== 防线 11：hook 名白名单 ========================
+// ======================== 防线 11：hook / rule 名白名单
+// ========================
 //
-// C++ 只以 CLuaHookCall("<name>") 字面量消费 hooks 表，缺席即合法
-// （LuaHook.h：不报错、回落默认逻辑）。由此有两个方向的静默故障：
-//   W 脚本定义了消费点清单之外的 hook —— 引擎永远不会调它，没有任何日志，
+// C++ 只以 CLuaHookCall("<name>") 字面量消费 hooks 表、以
+// CLuaRuleCall("<name>") 字面量消费 rules
+// 表（缺席即合法：不报错、回落默认逻辑）。由此有两个方向的 静默故障：
+//   W 脚本定义了消费点清单之外的名字 —— 引擎永远不会调它，没有任何日志，
 //     整段实现等于没写；
-//   K 脚本裸调用 hooks.<name>(...) 而全语料无人定义 —— 运行期
-//     "attempt to call a nil value (field '<name>')"。
+//   K 脚本裸调用 hooks.<name>(...) / rules.<name>(...) 而全语料无人定义 ——
+//     运行期 "attempt to call a nil value (field '<name>')"。
 // 白名单是手抄的，必然漂移：tests/unit/test_lua_checker.cpp 的
-// HookWhitelist/ReconcileWithSource 从 src/ 反查全部 CLuaHookCall 字面量，
-// 与本表双向对账。
+// HookWhitelist/ReconcileWithSource 从 src/ 反查全部字面量，与本表双向对账。
 const char* const kHookWhitelist[] = {
-    "attack_ratios",     "calculate_damage", "can_prepare_combine",
-    "channel_group",     "char_rule",        "combat_rule",
-    "do_channel",        "do_look",          "fight",
-    "kill_bonus",        "object_create",    "post_buy",
-    "pre_accept_object", "pre_buy",          "pre_talk",
-    "rank_rule",         "receive",          "resolve_parry",
-    "set_effect",        "setup_human",
+    "post_accept_object",
+    "post_attack",
+    "post_buy",
+    "post_cast",
+    "post_channel",
+    "post_combine",
+    "post_command",
+    "post_create",
+    "post_damage",
+    "post_fight",
+    "post_hit",
+    "post_join",
+    "post_kill",
+    "post_kill_reward",
+    "post_kill_settle",
+    "post_land",
+    "post_look",
+    "post_parry",
+    "post_receive",
+    "post_setup",
+    "post_sleep",
+    "post_talk",
+    "pre_accept_object",
+    "pre_attack",
+    "pre_buy",
+    "pre_cast",
+    "pre_channel",
+    "pre_combine",
+    "pre_command",
+    "pre_create",
+    "pre_damage",
+    "pre_fight",
+    "pre_hit",
+    "pre_join",
+    "pre_kill",
+    "pre_kill_reward",
+    "pre_kill_settle",
+    "pre_land",
+    "pre_look",
+    "pre_parry",
+    "pre_receive",
+    "pre_setup",
+    "pre_sleep",
+    "pre_talk",
 };
 
-bool hook_name_whitelisted(const std::string& name)
+// rules 表是查询（问句，无事件位置），白名单独立于 hooks
+const char* const kRuleWhitelist[] = {
+    "channel_group",
+    "max_mp_limit",
+    "mp_login_limit",
+    "rank",
+};
+
+bool hook_name_whitelisted(const std::string& table, const std::string& name)
 {
-    return std::any_of(std::begin(kHookWhitelist), std::end(kHookWhitelist),
+    const char* const* begin = table == "rules" ? std::begin(kRuleWhitelist)
+                                                : std::begin(kHookWhitelist);
+    const char* const* end   = table == "rules" ? std::end(kRuleWhitelist)
+                                                : std::end(kHookWhitelist);
+    return std::any_of(begin, end,
                        [&name](const char* h) { return name == h; });
 }
 
@@ -2519,19 +2571,20 @@ struct HookCallCand {
     size_t file_idx = 0;
     int line        = 0;
     std::string name;
+    std::string table;  // "hooks" / "rules"（K 违例按表措辞与消解）
 };
 
-// 收集脚本对全局 hooks 表的站点：
-//   定义   function hooks.<name>(...)   /   hooks.<name> = <expr>
-//   裸调用 hooks.<name>(...)
-// 形如 `a.hooks.x` 的字段访问、以及局部变量恰好叫 hooks 的情况都不算。
-void collect_hook_sites(const std::vector<LexTok>& toks,
+// 收集脚本对目标全局表（hooks / rules）的站点：
+//   定义   function <table>.<name>(...)   /   <table>.<name> = <expr>
+//   裸调用 <table>.<name>(...)
+// 形如 `a.hooks.x` 的字段访问、以及局部变量恰好叫 hooks/rules 的情况都不算。
+void collect_hook_sites(const std::vector<LexTok>& toks, const char* table,
                         std::map<std::string, int>& defs,
                         std::map<std::string, int>& calls)
 {
     const size_t n = toks.size();
     for (size_t k = 0; k + 2 < n; ++k) {
-        if (toks[k].kind != LT_NAME || toks[k].text != "hooks") continue;
+        if (toks[k].kind != LT_NAME || toks[k].text != table) continue;
         if (k > 0 && toks[k - 1].kind == LT_OP
             && (toks[k - 1].text == "." || toks[k - 1].text == ":"))
             continue;  // 别的表的 hooks 字段
@@ -2561,31 +2614,32 @@ void collect_hook_sites(const std::vector<LexTok>& toks,
 }
 
 // 定义侧当场判（白名单是静态的），调用侧入候选、pass2 用全量定义消解。
+// table 决定查哪张全局表与哪份白名单（"hooks" / "rules"）。
 void detect_hook_names(const std::vector<LexTok>& toks,
                        const std::string& rel_path, size_t file_idx,
-                       std::map<std::string, int>& all_hook_defs,
+                       const char* table, std::map<std::string, int>& all_defs,
                        std::vector<Violation>& out,
                        std::vector<HookCallCand>& call_cands)
 {
     std::map<std::string, int> defs;
     std::map<std::string, int> calls;
-    collect_hook_sites(toks, defs, calls);
+    collect_hook_sites(toks, table, defs, calls);
 
     for (const auto& d : defs) {
-        all_hook_defs.insert(d);  // 同名取首个行号
-        if (hook_name_whitelisted(d.first)) continue;
+        all_defs.insert(d);  // 同名取首个行号
+        if (hook_name_whitelisted(table, d.first)) continue;
         Violation v;
         v.line = d.second;
         v.key  = "W:" + rel_path + ":" + key_escape(d.first);
-        v.detail = "script defines hook '" + d.first
-                   + "' but no C++ site issues CLuaHookCall(\"" + d.first
-                   + "\"); the engine never invokes it, so this definition "
-                     "silently never runs";
+        v.detail = std::string("script defines ") + table + ".'" + d.first
+                   + "' but no C++ site consumes it (CLuaHookCall/"
+                     "CLuaRuleCall literal); the engine never invokes it, so "
+                     "this definition silently never runs";
         out.push_back(v);
     }
     std::transform(calls.begin(), calls.end(), std::back_inserter(call_cands),
-                   [file_idx](const auto& c) {
-                       return HookCallCand{file_idx, c.second, c.first};
+                   [file_idx, table](const auto& c) {
+                       return HookCallCand{file_idx, c.second, c.first, table};
                    });
 }
 
@@ -2879,6 +2933,7 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
     std::set<std::string> all_defs;
     std::set<std::string> all_methods;
     std::map<std::string, int> all_hook_defs;     // 防线11：hook 定义（首行号）
+    std::map<std::string, int> all_rule_defs;     // 防线11：rule 定义（首行号）
     std::vector<HookCallCand> hook_call_cands;    // 防线11：待消解的裸调用
     std::set<std::string> all_callout_names;      // 防线12：字面量注册的回调名
     std::vector<RemoveCalloutCand> remove_cands;  // 防线12：待消解的死移除
@@ -2956,9 +3011,12 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
         // 防线10：chunk 必须返回 table（load_script / command 分发器的契约）
         detect_missing_table_return(toks, rel_paths[i], o.violations);
 
-        // 防线11：hook 名白名单（定义必须命中 C++ 消费点；裸调用必须有定义）
-        detect_hook_names(toks, rel_paths[i], i, all_hook_defs, o.violations,
-                          hook_call_cands);
+        // 防线11：hook/rule 名白名单（定义必须命中 C++
+        // 消费点；裸调用必须有定义）
+        detect_hook_names(toks, rel_paths[i], i, "hooks", all_hook_defs,
+                          o.violations, hook_call_cands);
+        detect_hook_names(toks, rel_paths[i], i, "rules", all_rule_defs,
+                          o.violations, hook_call_cands);
 
         // 防线12：remove_call_out 的死移除（注册名入全量集合，站点入候选）
         collect_callout_names(toks, all_callout_names, has_dynamic_name_reg);
@@ -3010,13 +3068,16 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
             // A5：x.method( —— 点调用与冒号调用落在同一张表上（差别只在实参
             // 里传不传接收者），换个分隔符就放行等于给拼写错误留了条通道。
             // 接收者身份已知的两类不归本道：require 绑定的局部由防线9 按导出
-            // 面判，hooks.<name>( 由防线11 判，两边都更准，重复报只是噪声。
+            // 面判，hooks.<name>( 与 rules.<name>( 由防线11 判，两边都更准，
+            // 重复报只是噪声。
             if (prev && prev->kind == LT_OP && prev->text == "." && next
                 && next->kind == LT_OP && next->text == "(" && k >= 2
                 && toks[k - 2].kind == LT_NAME
                 && receiver_is_chain_head(toks, k - 2)) {
                 const std::string& recv = toks[k - 2].text;
-                if (recv == "hooks" || module_locals.count(recv)) continue;
+                if (recv == "hooks" || recv == "rules"
+                    || module_locals.count(recv))
+                    continue;
                 if (recv == "self") {
                     cands.push_back({i, t.line, t.text, true, true, false});
                     continue;
@@ -3105,12 +3166,16 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
                 analyze_scope(toks, fs);
                 all_defs.insert(fs.defs.begin(), fs.defs.end());
                 all_methods.insert(fs.methods.begin(), fs.methods.end());
-                // 防线11：单文件模式下，别处定义的 hook 也要进全量集合，
+                // 防线11：单文件模式下，别处定义的 hook/rule 也要进全量集合，
                 // 否则本文件的裸调用会被误判成「无人定义」。
                 std::map<std::string, int> extra_defs;
                 std::map<std::string, int> extra_calls;
-                collect_hook_sites(toks, extra_defs, extra_calls);
+                collect_hook_sites(toks, "hooks", extra_defs, extra_calls);
                 for (const auto& d : extra_defs) all_hook_defs.insert(d);
+                extra_defs.clear();
+                extra_calls.clear();
+                collect_hook_sites(toks, "rules", extra_defs, extra_calls);
+                for (const auto& d : extra_defs) all_rule_defs.insert(d);
                 // 防线12：跨根的注册也算数——A 文件移除、B 文件注册是常态
                 collect_callout_names(toks, all_callout_names,
                                       has_dynamic_name_reg);
@@ -3185,14 +3250,16 @@ int check_lua_files(lua_State* L, const std::vector<std::string>& files,
         outcomes[c.file_idx].violations.push_back(v);
     }
 
-    // ---- 防线 11 的跨文件候选：脚本裸调用 hooks.<name>(，全语料无人定义
-    // ---- → 运行期 "attempt to call a nil value"
+    // ---- 防线 11 的跨文件候选：脚本裸调用 hooks.<name>( / rules.<name>(，
+    // ---- 全语料无人定义 → 运行期 "attempt to call a nil value"
     for (const HookCallCand& c : hook_call_cands) {
-        if (all_hook_defs.count(c.name)) continue;
+        const std::map<std::string, int>& defs
+            = c.table == "rules" ? all_rule_defs : all_hook_defs;
+        if (defs.count(c.name)) continue;
         Violation v;
         v.line = c.line;
         v.key  = "K:" + rel_paths[c.file_idx] + ":" + key_escape(c.name);
-        v.detail = "hook '" + c.name
+        v.detail = c.table + " '" + c.name
                    + "' is called but no script defines it; the call raises "
                      "\"attempt to call a nil value (field '" + c.name
                      + "')\" at runtime";

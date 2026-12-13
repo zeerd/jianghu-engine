@@ -385,7 +385,7 @@ TEST_F(CmdStandardCombatTest, Kill_DefaultNewbieGate_Rejected)
     delete killer;
 }
 
-// ---------------- join 战斗：NPC 方代表筛选（hooks.combat_rule 数据集规则）
+// ---------------- join 战斗：NPC 方代表筛选（hooks.pre_join 数据集规则）
 // ----------------
 TEST_F(CmdStandardCombatTest, Join_NpcSideRejectsOrdinaryNpcTeam)
 {
@@ -403,10 +403,9 @@ TEST_F(CmdStandardCombatTest, Join_FallbackRejectsContentExemptNpc)
 {
     ensure_lua_env();
     lua_State* L = CLuaEngine::instance()->get_state();
-    ASSERT_EQ(
-        luaL_dostring(
-            L, "__orig_join_cr = hooks.combat_rule; hooks.combat_rule = nil"),
-        LUA_OK);
+    ASSERT_EQ(luaL_dostring(
+                  L, "__orig_join_cr = hooks.pre_join; hooks.pre_join = nil"),
+              LUA_OK);
 
     MakeJoinScene("天山铁姥", "join_tielao_fb");
 
@@ -415,10 +414,9 @@ TEST_F(CmdStandardCombatTest, Join_FallbackRejectsContentExemptNpc)
     EXPECT_EQ(result, 0);
     EXPECT_STREQ(g_notify_fail_msg, "此战斗禁止加入NPC一方!");
 
-    EXPECT_EQ(
-        luaL_dostring(
-            L, "hooks.combat_rule = __orig_join_cr; __orig_join_cr = nil"),
-        LUA_OK);
+    EXPECT_EQ(luaL_dostring(
+                  L, "hooks.pre_join = __orig_join_cr; __orig_join_cr = nil"),
+              LUA_OK);
 }
 
 // ---------------- cast 的 PK 敌意标记矩阵（hostile 标志 × target 形态）
@@ -900,15 +898,12 @@ TEST_F(CmdStandardCombatTest, Kill_AttackGateVeto_Rejected)
 {
     ensure_lua_env();
     lua_State* L = CLuaEngine::instance()->get_state();
-    EXPECT_EQ(
-        luaL_dostring(L,
-                      "__orig_cr = hooks.combat_rule;"
-                      "hooks.combat_rule = function(phase,a,t,d)"
-                      "  if phase == 'attack_gate' then return "
-                      "{reason='此处不准动手'} end"
-                      "  if __orig_cr then return __orig_cr(phase,a,t,d) end"
-                      ";end"),
-        LUA_OK);
+    EXPECT_EQ(luaL_dostring(L,
+                            "__orig_cr = hooks.pre_hit;"
+                            "hooks.pre_hit = function(a,t,d)"
+                            "  return {reason='此处不准动手'}"
+                            "end"),
+              LUA_OK);
 
     CUser* killer = MakeGateUser("访客", "k_veto1", 80);
     killer->move(room);
@@ -922,9 +917,8 @@ TEST_F(CmdStandardCombatTest, Kill_AttackGateVeto_Rejected)
     EXPECT_EQ(0, CallKill(killer, victim->object_id(), (char*)""));
     EXPECT_STREQ(g_notify_fail_msg, "此处不准动手") << "数据集规则否决出手准入";
 
-    EXPECT_EQ(
-        luaL_dostring(L, "hooks.combat_rule = __orig_cr; __orig_cr = nil"),
-        LUA_OK);
+    EXPECT_EQ(luaL_dostring(L, "hooks.pre_hit = __orig_cr; __orig_cr = nil"),
+              LUA_OK);
 
     killer->move(nullptr);
     delete killer;
@@ -961,16 +955,13 @@ TEST_F(CmdStandardCombatTest, Kill_InvokesPreKillHook)
 {
     ensure_lua_env();
     lua_State* L = CLuaEngine::instance()->get_state();
-    EXPECT_EQ(
-        luaL_dostring(L,
-                      "__orig_cr = hooks.combat_rule;"
-                      "__pre_kill_hits = 0;"
-                      "hooks.combat_rule = function(phase,a,t,d)"
-                      "  if phase == 'pre_kill' then __pre_kill_hits = "
-                      "__pre_kill_hits + 1 end"
-                      "  if __orig_cr then return __orig_cr(phase,a,t,d) end"
-                      ";end"),
-        LUA_OK);
+    EXPECT_EQ(luaL_dostring(L,
+                            "__orig_cr = hooks.pre_kill;"
+                            "__pre_kill_hits = 0;"
+                            "hooks.pre_kill = function(a,t) "
+                            "  __pre_kill_hits = __pre_kill_hits + 1 "
+                            "end"),
+              LUA_OK);
     g_current_time = 1000000;
 
     CUser* killer = MakeGateUser("闹市侠", "k_city1", 80);
@@ -989,7 +980,7 @@ TEST_F(CmdStandardCombatTest, Kill_InvokesPreKillHook)
     lua_pop(L, 1);
 
     EXPECT_EQ(luaL_dostring(L,
-                            "hooks.combat_rule = __orig_cr; __orig_cr = nil; "
+                            "hooks.pre_kill = __orig_cr; __orig_cr = nil; "
                             "__pre_kill_hits = nil"),
               LUA_OK);
 

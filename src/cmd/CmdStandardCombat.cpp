@@ -3,7 +3,7 @@
 #include "../room/Room.h"
 #include "../item/FightRoom.h"
 #include "../npc/Npc.h"
-#include "../combat/CombatRules.h"
+#include "LuaHook.h"
 
 int CCmdStandard::kill(CChar* me, int32_t target, char* arg)  // 记仇的
 {
@@ -39,8 +39,10 @@ int CCmdStandard::kill(CChar* me, int32_t target, char* arg)  // 记仇的
         who->set_killer(me);
 
         // 击杀生效前的世界规则（城内 PK 守卫反应、案发处置等）由数据集在
-        // pre_kill 该时机实现；此时机的返回值不参与决策。
-        combat_rule_yes("pre_kill", me, who);
+        // hooks.pre_kill 该时机实现；该时机为纯通知，返回值不参与决策。
+        CLuaHookCall pre("pre_kill");
+        pre.add_object(me).add_object(who);
+        pre.call();
         if (is_user(me) && is_user(who)) static_cast<CUser*>(me)->ready_pk();
         return 1;
     }
@@ -187,7 +189,7 @@ int CCmdStandard::join_battle(CChar* me, int32_t target, const char* arg)
         if (!obj1->is_character()) continue;
         CChar* room_char = static_cast<CChar*>(obj1);
         if (!is_user(room_char) && !room_char->query("help")
-            && !combat_rule_yes("join_battle", me, room_char)) {
+            && !lua_hook_yes("pre_join", me, room_char)) {
             team_obj = static_cast<team_index_t>(
                 room_char->query_temp("fight/fight_team"));
             break;
@@ -209,6 +211,11 @@ int CCmdStandard::join_battle(CChar* me, int32_t target, const char* arg)
 
         // PK Mark!
         if (is_user(me)) static_cast<CUser*>(me)->ready_pk();
+
+        // 入列生效后（hooks.post_join）
+        CLuaHookCall post("post_join");
+        post.add_object(me).add_object(obj);
+        post.call();
     }
     return 1;
 }

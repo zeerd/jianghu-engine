@@ -8,8 +8,9 @@
 # 两份压缩包，均落在 dist\：
 #   运行包 jianghu-<版本>-x64.zip，解开为同名目录，内容为
 #     jianghu.exe、libmysql.dll、config.ini、lua-default\、lua-sample\、
-#     jianghu_cli.exe、cli\sample.dat、skills\（dataset-authoring、
-#     quest-authoring 两个内容创作技能，随包供数据集/任务链创作引用）
+#     jianghu_cli.exe、cli.conf、cli\sample.dat、skills\
+#     （dataset-authoring、quest-authoring 两个内容创作技能，随包供
+#     数据集/任务链创作引用）
 #   调试包 jianghu-<版本>-x64-symbols.zip，解开为 jianghu-<版本>-symbols\，
 #     内容为 jianghu.pdb、jianghu.map、jianghu_cli.pdb。它们与运行包里的
 #     可执行文件出自同一次构建，做 dump 回溯时把 pdb 放到可执行文件同目录
@@ -18,6 +19,8 @@
 # jianghu_cli_lib.pdb 不再单独收集；测试可执行文件与测试符号两份包都不含。
 # cli\sample.dat 保持 cli\ 前缀：jianghu_cli 的默认 map_file 就是
 # cli/sample.dat（相对 CWD），在包目录起客户端即可直接自动寻路。
+# cli.conf 是连接配置示例（源文件 cli\cli.conf.sample），CLI 只认
+# --config 指定的路径，不自动加载包内配置，故示例随包放根目录。
 #
 # config.ini 由 config.ini.sample 生成，[lua] 的两处脚本根改写成随包相对目录：
 # 服务器按 CWD 解析相对路径，在包目录起服即可加载脚本；仓库根的 sample 保留
@@ -139,6 +142,11 @@ $SampleDat = Join-Path $RootDir 'cli\sample.dat'
 if (-not (Test-Path $SampleDat)) { throw "地图数据缺失：$SampleDat" }
 New-Item -ItemType Directory -Force -Path (Join-Path $StageDir 'cli') | Out-Null
 Copy-Item $SampleDat (Join-Path $StageDir 'cli')
+
+# CLI 连接配置示例：放包根目录，用 --config cli.conf 指定
+$CliConfSample = Join-Path $RootDir 'cli\cli.conf.sample'
+if (-not (Test-Path $CliConfSample)) { throw "CLI 配置示例缺失：$CliConfSample" }
+Copy-Item $CliConfSample (Join-Path $StageDir 'cli.conf')
 
 # 配置：sample → 包内 config.ini，脚本根改随包相对目录（服务器按 CWD 解析）
 $samplePath = Join-Path $RootDir 'config.ini.sample'

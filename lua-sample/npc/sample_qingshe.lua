@@ -1,6 +1,6 @@
 -- sample_qingshe.lua  青蛇
 -- 示例NPC：展示低级练级怪的简单实现。
--- 击杀奖励走 C++ 挂点 hooks.kill_bonus（见 data/hooks.lua），挂点对每次玩家
+-- 击杀奖励走 C++ 挂点 hooks.pre_kill_reward（见 data/hooks.lua），挂点对每次玩家
 -- 击杀都会被调用（含 nk_gain 算出 0 的情况），击杀者固定获得 10000 经验。
 -- 掉落在死亡本身：脚本接管 die，把蛇胆丢在脚下后回链标准死亡流程。
 
@@ -18,7 +18,7 @@ function npc.create(self)
     self:set("max_hp", 300)
     self:set("hp", 300)
 
-    -- 固定击杀经验 10000：走 data/hooks.lua 的 kill_bonus 挂点入账，
+    -- 固定击杀经验 10000：走 data/hooks.lua 的 pre_kill_reward 挂点入账，
     -- 不受 nk_gain 历练折算影响（杂鱼对手折出来是 0）
     self:set("nk_bonus", 10000)
 

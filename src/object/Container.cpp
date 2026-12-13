@@ -71,13 +71,19 @@ int32_t CContainer::query_attr(int attr)
     return CMainObject::query_attr(attr);
 }
 
-// 物品缺省补全钩子（hooks.object_create）：数据集按身份补 icon 等缺省
+// 物品缺省补全钩子：pre_create 在创建前、post_create 在缺省补全后，
+// 数据集按身份补 icon 等缺省
 void CContainer::create(int flag)
 {
-    CLuaHookCall hook("object_create");
-    hook.add_object(this);
-    hook.add_int(flag);
-    hook.call();
+    CLuaHookCall pre("pre_create");
+    pre.add_object(this);
+    pre.add_int(flag);
+    pre.call();
+
+    CLuaHookCall post("post_create");
+    post.add_object(this);
+    post.add_int(flag);
+    post.call();
 }
 
 void CContainer::init(CChar* me) {}

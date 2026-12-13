@@ -679,16 +679,25 @@ int CCmdStandard::enable(CChar* me, int32_t target, char* arg)
     return 1;
 }
 
-// 空手组合能力判定（hooks.can_prepare_combine）：true 可组合 / false 拒绝；
+// 空手组合能力判定（hooks.pre_combine）：true 可组合 / false 拒绝；
 // 钩子缺席或返回 nil 时仅由 valid_combine 结果决定
 static bool can_prepare_combine(CChar* me, const char* skill_a,
                                 const char* skill_b)
 {
     bool valid = load_skill(skill_a)->valid_combine(skill_b) != 0;
-    CLuaHookCall hook("can_prepare_combine");
+    CLuaHookCall hook("pre_combine");
     hook.add_object(me).add_str(skill_a).add_str(skill_b).add_bool(valid);
     if (!hook.call() || hook.result_is_nil()) return valid;
     return hook.result_bool();
+}
+
+// 组合生效后（hooks.pre_combine 的对侧）：完成技能准备的收尾通知
+static void notify_combine_done(CChar* me, const char* skill_a,
+                                const char* skill_b)
+{
+    CLuaHookCall post("post_combine");
+    post.add_object(me).add_str(skill_a).add_str(skill_b);
+    post.call();
 }
 
 // 反查技能激发在哪个空手种类槽下：种类是否空手由种类脚本的 unarmed
@@ -760,6 +769,7 @@ int CCmdStandard::prepare(CChar* me, int32_t target, char* arg)
 
         me->flush_my_skill(me);
         tell_object(me, "完成技能准备。");
+        notify_combine_done(me, arg, map_to);
         return 1;
     }
 
@@ -781,6 +791,8 @@ int CCmdStandard::prepare(CChar* me, int32_t target, char* arg)
 
         me->flush_my_skill(me);
         tell_object(me, "完成技能准备。");
+        // v 仍是准备前的既有组合：count==1 时与新技能成对，否则单技
+        notify_combine_done(me, arg, v.count() > 0 ? v[0] : nullptr);
 
         return 1;
     }

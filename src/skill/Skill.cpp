@@ -10,8 +10,8 @@
 #include "Global.h"
 #include "Sql.h"
 #include "LuaBindEnums.h"
+#include "LuaHook.h"
 #include "ServerConfig.h"
-#include "CharRules.h"
 
 //---------------------------------------------------------
 // Construction/Destruction
@@ -177,8 +177,7 @@ int CSkill::valid_force_pro(CChar* me) { return 0; }
 //   1) 已准备（映射）的内功被本技能接受；
 //   2) 技能脚本扩展 valid_force_pro；
 //   3) 引擎配置 force_no_need_prepare：学会即算；
-//   4) 数据集通用规则 hooks.char_rule("cast_force", me,
-//   this)（如前世修习过的内功）。
+//   4) 数据集通用规则 hooks.pre_cast(me, this)（如前世修习过的内功）。
 // 返回非 0 表示满足；0 表示不满足（由调用方拒绝施法）。
 int CSkill::check_cast_force(CChar* me)
 {
@@ -196,7 +195,7 @@ int CSkill::check_cast_force(CChar* me)
         }
     }
 
-    if (!gift) gift = char_rule_yes("cast_force", me, this);
+    if (!gift) gift = lua_hook_yes("pre_cast", me, this);
 
     if (!gift && !valid_force(me->query_skill_mapped("force"))
         && !valid_force_pro(me))
@@ -272,7 +271,7 @@ int l_add_magic(lua_State* L)
 
 // self:valid_force(name) -> 1|0
 // 查询某内功名是否被本技能接受；复用技能自身的 valid_force（含 Lua 脚本覆写）。
-// 供数据集 hook（如 hooks.char_rule 的 cast_force）复用技能的 force 判定。
+// 供数据集 hook（如 hooks.pre_cast）复用技能的 force 判定。
 int l_valid_force(lua_State* L)
 {
     CMainObject* obj = get_object(L, 1);

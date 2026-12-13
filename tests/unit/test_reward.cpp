@@ -14,7 +14,6 @@
 #include <cstring>
 #include <memory>
 #include "Char.h"
-#include "CombatRules.h"
 #include "CReward.h"
 #include "Global.h"
 #include "Npc.h"
@@ -32,7 +31,7 @@ extern MAP2USER g_user_list;
 namespace {
 class RewardTest : public ::testing::Test {
 protected:
-    // 装载 dataset 的 hooks.lua：kill_settle 规则由 hooks.combat_rule 提供
+    // 装载 dataset 的 hooks.lua：kill_settle 规则由 hooks.pre_kill_settle 提供
     void SetUp() override { ensure_lua_env(); }
     // 经验取值刻意让基础损失恰为 (4000+15000)/150 = 126 点
     static CUser* MakeUser(const char* name, const char* id, long exp)
@@ -472,28 +471,24 @@ TEST_F(RewardPartyTest, NkGain_SameFamily_Zero)
     victim->set("family/family_name", "武当");
     EXPECT_EQ(0, g_reward.nk_gain(killer, victim)) << "同门派不发击杀经验";
 }
-// ---------------- pk_reward：结算钩子派发（pk_reward 钩子契约）
+// ---------------- post_kill：结算钩子派发（post_kill 钩子契约）
 // ---------------- 罪行档位与悬捕条件归数据集实现；C++ 只保留
 // guilt/repute/播报并派发
-// combat_rule("pk_reward")。断言：恰好派发一次、actor/target 正确、
+// hooks.post_kill。断言：恰好派发一次、actor/target 正确、
 // 派发时 kill/guilt 已是本次更新后的终值。
 TEST_F(RewardPartyTest, PkReward_DispatchesPkRewardHook)
 {
     ensure_lua_env();
     lua_State* L = CLuaEngine::instance()->get_state();
     EXPECT_EQ(luaL_dostring(L,
-                            "__orig_cr = hooks.combat_rule;"
+                            "__orig_cr = hooks.post_kill;"
                             "pkp_calls = 0; pkp_guilt = -1; pkp_vmark = -1;"
-                            "hooks.combat_rule = function(phase,a,t,d)"
-                            "  if phase == 'pk_reward' then"
-                            "    pkp_calls = pkp_calls + 1"
-                            "    pkp_guilt = a:query('kill/guilt')"
-                            "    pkp_vmark = t:query('pkp/victim_mark', \"T\")"
-                            "    a:set('pkp/dispatched', 1, \"T\")"
-                            "  end"
-                            "  if __orig_cr then "
-                            "return __orig_cr(phase,a,t,d) end"
-                            ";end"),
+                            "hooks.post_kill = function(a,t)"
+                            "  pkp_calls = pkp_calls + 1"
+                            "  pkp_guilt = a:query('kill/guilt')"
+                            "  pkp_vmark = t:query('pkp/victim_mark', \"T\")"
+                            "  a:set('pkp/dispatched', 1, \"T\")"
+                            "end"),
               LUA_OK);
     auto lua_long = [L](const char* name) -> long {
         lua_getglobal(L, name);
@@ -513,15 +508,14 @@ TEST_F(RewardPartyTest, PkReward_DispatchesPkRewardHook)
     EXPECT_EQ(0, killer->query("repute")) << "(vi-ki)*10 恒 0";
 
     EXPECT_EQ(1, (int)killer->query_temp("pkp/dispatched"))
-        << "pk_reward 派发且 actor=killer（标记落在 killer 上）";
+        << "post_kill 派发且 actor=killer（标记落在 killer 上）";
     EXPECT_EQ(1, (int)lua_long("pkp_calls")) << "每次 pk_reward 恰好派发一次";
     EXPECT_EQ(7, (int)lua_long("pkp_vmark")) << "target=victim";
     EXPECT_EQ(50, (int)lua_long("pkp_guilt"))
         << "派发时 kill/guilt 已是更新后终值（先更新后派发）";
 
-    EXPECT_EQ(
-        luaL_dostring(L, "hooks.combat_rule = __orig_cr; __orig_cr = nil"),
-        LUA_OK);
+    EXPECT_EQ(luaL_dostring(L, "hooks.post_kill = __orig_cr; __orig_cr = nil"),
+              LUA_OK);
 }
 // ---------------- killer_reward：PK 结算（kill_settle 放行 → 双倍损失）
 // ----------------
@@ -530,13 +524,10 @@ TEST_F(RewardPartyTest, KillerReward_PkSettle_TitlesAndRoomTell)
     ensure_lua_env();
     lua_State* L = CLuaEngine::instance()->get_state();
     EXPECT_EQ(luaL_dostring(L,
-                            "__orig_cr = hooks.combat_rule;"
-                            "hooks.combat_rule = function(phase,a,t,d)"
-                            "  if phase == 'kill_settle' then "
-                            "return {yes=true} end"
-                            "  if __orig_cr then "
-                            "return __orig_cr(phase,a,t,d) end"
-                            ";end"),
+                            "__orig_cr = hooks.pre_kill_settle;"
+                            "hooks.pre_kill_settle = function(a,t)"
+                            "  return {yes=true}"
+                            "end"),
               LUA_OK);
 
     // PK 结算只对玩家-玩家生效：受害者必须是玩家
@@ -575,19 +566,16 @@ TEST_F(RewardPartyTest, KillerReward_PkSettle_TitlesAndRoomTell)
 
     // 阶段B：kill_settle 不命中 → pkreward=0；仅凶手带 PK 标 → 追打 pk_reward
     EXPECT_EQ(luaL_dostring(L,
-                            "hooks.combat_rule = function(phase,a,t,d)"
-                            "  if phase == 'kill_settle' then "
-                            "return {yes=false} end"
-                            "  if __orig_cr then "
-                            "return __orig_cr(phase,a,t,d) end"
-                            ";end"),
+                            "hooks.pre_kill_settle = function(a,t)"
+                            "  return {yes=false}"
+                            "end"),
               LUA_OK);
     killer->set_temp("pending/PK", 100);
     g_reward.killer_reward(killer, pvic);
     EXPECT_GT(killer->query("kill/free"), 0)
         << "pkreward=0 且 pk=1 → 走 pk_reward";
     EXPECT_EQ(
-        luaL_dostring(L, "hooks.combat_rule = __orig_cr; __orig_cr = nil"),
+        luaL_dostring(L, "hooks.pre_kill_settle = __orig_cr; __orig_cr = nil"),
         LUA_OK);
 
     pvic->move(nullptr);
@@ -599,8 +587,8 @@ TEST_F(RewardPartyTest, NpcKillReward_HookBonusOverrides)
     ensure_lua_env();
     lua_State* L = CLuaEngine::instance()->get_state();
     EXPECT_EQ(luaL_dostring(L,
-                            "__orig_kb = hooks.kill_bonus;"
-                            "hooks.kill_bonus = function(k,v,r)"
+                            "__orig_kb = hooks.pre_kill_reward;"
+                            "hooks.pre_kill_reward = function(k,v,r)"
                             "  return {reward = r + 7}"
                             "end"),
               LUA_OK);
@@ -612,15 +600,16 @@ TEST_F(RewardPartyTest, NpcKillReward_HookBonusOverrides)
     g_reward.killer_reward(killer, v);
     EXPECT_EQ(77, killer->query("combat_exp")) << "脚本 reward 覆盖入账(429)";
     EXPECT_TRUE(killer->has("获得77点NK经验"));
-    EXPECT_EQ(luaL_dostring(L, "hooks.kill_bonus = __orig_kb; __orig_kb = nil"),
-              LUA_OK);
+    EXPECT_EQ(
+        luaL_dostring(L, "hooks.pre_kill_reward = __orig_kb; __orig_kb = nil"),
+        LUA_OK);
     delete v;
 }
-// ---------------- kill_bonus：奖励为 0 时挂点仍被咨询（固定奖励不失效）
+// ---------------- pre_kill_reward：奖励为 0 时挂点仍被咨询（固定奖励不失效）
 // ---------------- 击杀奖励是数据集规则（如 1 级练级山鸡固定 10000
 // 经验），不得因 nk_gain 的上游因素（组队分红回传 0、晕倒归属拒发、高 cx
-// 经验折算钳成 0）算出 0 而失效：handle_npc_kill_reward 必须先咨询 kill_bonus
-// 挂点，脚本返回 固定奖励即可入账并发提示；之后 (仍) 为 0
+// 经验折算钳成 0）算出 0 而失效：handle_npc_kill_reward 必须先咨询
+// pre_kill_reward 挂点，脚本返回 固定奖励即可入账并发提示；之后 (仍) 为 0
 // 的奖励保持静默——不入账、不 发提示、挂点缺席时行为与从前一致。
 TEST_F(RewardPartyTest, NpcKillReward_ZeroReward_StillConsultsHook)
 {
@@ -649,8 +638,8 @@ TEST_F(RewardPartyTest, NpcKillReward_ZeroReward_StillConsultsHook)
     // 挂点在场：C++ 算出 0 也必须被咨询，固定奖励照常入账并发提示
     EXPECT_EQ(luaL_dostring(L,
                             "kb_calls = 0;"
-                            "__orig_kb = hooks.kill_bonus;"
-                            "hooks.kill_bonus = function(k,v,r)"
+                            "__orig_kb = hooks.pre_kill_reward;"
+                            "hooks.pre_kill_reward = function(k,v,r)"
                             "  kb_calls = kb_calls + 1"
                             "  return {reward = 10000}"
                             "end"),
@@ -662,10 +651,11 @@ TEST_F(RewardPartyTest, NpcKillReward_ZeroReward_StillConsultsHook)
     EXPECT_EQ(1000000 + 10000, killer->query("combat_exp"))
         << "挂点写入的固定奖励入账（不按 nk_gain 的 0 丢弃）";
     EXPECT_TRUE(killer->has("获得10000点NK经验"));
-    EXPECT_EQ(luaL_dostring(L,
-                            "hooks.kill_bonus = __orig_kb; __orig_kb = nil;"
-                            "kb_calls = nil"),
-              LUA_OK);
+    EXPECT_EQ(
+        luaL_dostring(L,
+                      "hooks.pre_kill_reward = __orig_kb; __orig_kb = nil;"
+                      "kb_calls = nil"),
+        LUA_OK);
     delete v;
 }
 // ---------------- killer_reward：凡人杀玩家 → 惩罚 + 谣言 ----------------

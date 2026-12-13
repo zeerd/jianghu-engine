@@ -299,7 +299,6 @@
     <ClCompile Include="src\char\CharInterface.cpp" />
     <ClCompile Include="src\char\CharLevel.cpp" />
     <ClCompile Include="src\char\CharLook.cpp" />
-    <ClCompile Include="src\char\CharRules.cpp" />
     <ClCompile Include="src\char\CharSave.cpp" />
     <ClCompile Include="src\char\CharSkill.cpp" />
     <ClCompile Include="src\engine\GameInit.cpp" />
@@ -325,8 +324,6 @@
     <ClCompile Include="src\combat\CombatConfig.cpp" />
     <ClCompile Include="src\combat\Combatd.cpp" />
     <ClCompile Include="src\combat\CReward.cpp" />
-    <ClCompile Include="src\combat\CombatRules.cpp" />
-    <ClCompile Include="src\combat\SetEffect.cpp" />
     <ClCompile Include="src\combat\WeaponEffect.cpp" />
     <!-- item -->
     <ClCompile Include="src\item\BankOwner.cpp" />

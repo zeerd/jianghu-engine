@@ -56,16 +56,16 @@ IO 层         IOCP 多线程：只收包、分类入队、回填投递（src/ne
 1. **命令回落链**：`g_cmd_standard` → `g_cmd_user` → `g_cmd_wizard` →
    `lua_call_command`（`src/cmd/CmdHandle.cpp`）——C++ 内置三张表，Lua `commands`
    表兜底，命令按名懒加载。
-2. **规则询问点（phase）**：C++ 只申报引擎时机，规则内容与归属全归 Lua 数据集
-   （`hooks.char_rule` 等），新增规则无需改动 C++ 层
-   （`src/char/CharRules.h`、`src/combat/CombatRules.h`）。
+2. **规则询问点**：C++ 只申报引擎时机，规则内容与归属全归 Lua 数据集
+   （`hooks.pre_hit`、`rules.*` 等，事件词表与契约见 `docs/design/hooks.md`），
+   新增规则无需改动 C++ 层。
 3. **技能行为全脚本化**：`CLuaSkill` 是唯一技能实现，脚本未实现的回调回落
    `CSkill` 基类；法术一律经 `lua_func` 由脚本实现
    （`src/lua/LuaSkill.h`、`src/skill/Skill.h`）。
 
 绑定方向：Lua → C++ 走集中绑定表（`src/lua/LuaBind.cpp`，userdata + 元表
-`jianghu_object`，绑定包装统一把 C++ 异常转为 Lua error）；C++ → Lua 走钩子表
-（`hooks` / `commands`）与回调。绑定表由仓库根 `check-binds.ps1` 做四方对账门禁。
+`jianghu_object`，绑定包装统一把 C++ 异常转为 Lua error）；C++ → Lua 走钩子/查询表
+（`hooks` / `rules`）、命令表（`commands`）与回调。绑定表由仓库根 `check-binds.ps1` 做四方对账门禁。
 
 - **后果**：数据集可独立于引擎演进、可热重载；动态语言的类型风险由启动前静态
   校验（`--check-lua`，见 §5）补偿。

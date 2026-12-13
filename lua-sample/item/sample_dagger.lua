@@ -12,7 +12,7 @@ return {
 
         self:set("wield_position", WIELD_LEFT_HAND)
         self:set("skill_type", "sword")
-        -- 轻便可连发：hooks.fight 左手连击的判据
+        -- 轻便可连发：hooks.post_fight 左手连击的判据
         self:set("can_combo", 1)
 
         self:set("base_weight", 500)

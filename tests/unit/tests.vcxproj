@@ -234,7 +234,6 @@
     <ClCompile Include="test_char_state.cpp" />
     <ClCompile Include="test_char_flush.cpp" />
     <ClCompile Include="test_char_look.cpp" />
-    <ClCompile Include="test_char_rules.cpp" />
     <ClCompile Include="test_lua_backtrace.cpp" />
     <ClCompile Include="test_lua_checker.cpp" />
     <ClCompile Include="test_dispatch_encoding.cpp" />
@@ -265,7 +264,6 @@
     <ClCompile Include="test_bind_char_misc.cpp" />
     <ClCompile Include="test_user_cmd_queue.cpp" />
     <ClCompile Include="test_setup_objects.cpp" />
-    <ClCompile Include="test_combat_rules.cpp" />
     <ClCompile Include="test_dynamic_room.cpp" />
     <ClCompile Include="test_npc_behavior.cpp" />
     <ClCompile Include="test_setup_char.cpp" />
@@ -279,7 +277,6 @@
     <ClCompile Include="test_fb_room.cpp" />
     <ClCompile Include="test_attack.cpp" />
     <ClCompile Include="test_auto_fight.cpp" />
-    <ClCompile Include="test_set_effect.cpp" />
     <ClCompile Include="test_skill_throwing.cpp" />
     <ClCompile Include="test_skill_magic_inherit.cpp" />
     <ClCompile Include="test_skill_cast.cpp" />

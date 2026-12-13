@@ -57,6 +57,11 @@ void CCombatd::fight(CChar* me, CChar* victim)
 
     if (!me->query_attr(CChar::IS_LIVING)) return;
 
+    // 回合前置钩子（hooks.pre_fight）：本次常规出手前的征询点
+    CLuaHookCall pre("pre_fight");
+    pre.add_object(me).add_object(victim);
+    pre.call();
+
     // 进攻！
     do_attack(me, victim, TYPE_REGULAR);
 
@@ -69,8 +74,8 @@ void CCombatd::fight(CChar* me, CChar* victim)
         me->set_temp("action_flag", MAPPING_VALUE_ZERO);
     }
 
-    // 追加攻击钩子（hooks.fight）
-    CLuaHookCall hook("fight");
+    // 追加攻击钩子（hooks.post_fight）
+    CLuaHookCall hook("post_fight");
     hook.add_object(me).add_object(victim);
     hook.call();
 }

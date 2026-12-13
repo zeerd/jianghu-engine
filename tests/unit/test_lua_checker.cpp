@@ -1036,7 +1036,7 @@ TEST_F(HookNameTest, UnknownDefinitionFails)
 TEST_F(HookNameTest, WhitelistedDefinitionPasses)
 {
     EXPECT_EQ(check_snippet("known_def_ok.lua",
-                            "function hooks.combat_rule(phase, actor, target)\n"
+                            "function hooks.pre_hit(phase, actor, target)\n"
                             "    return nil\n"
                             "end\n"),
               0)
@@ -1056,12 +1056,32 @@ TEST_F(HookNameTest, UndefinedCallFails)
 TEST_F(HookNameTest, DefinedCallPasses)
 {
     EXPECT_EQ(check_snippet("defined_call_ok.lua",
-                            "function hooks.combat_rule(phase)\n"
+                            "function hooks.pre_hit(phase)\n"
                             "    return nil\n"
                             "end\n"
-                            "hooks.combat_rule(\"cast_force\")\n"),
+                            "hooks.pre_hit(\"command_gate\")\n"),
               0)
         << "有定义的 hook 调用不得误报";
+}
+
+// rules 表同构：定义消费面之外的查询、裸调用无人定义的查询，同样判失败
+TEST_F(HookNameTest, RuleDefinitionAndCallChecked)
+{
+    EXPECT_EQ(check_snippet("rule_def_bad.lua",
+                            "function rules.totally_not_a_rule(ob)\n"
+                            "    return nil\n"
+                            "end\n"),
+              1)
+        << "清单外的 rule 定义永不被引擎调用，必须判失败";
+    EXPECT_EQ(
+        check_snippet("rule_call_bad.lua", "rules.totally_not_a_rule()\n"), 1)
+        << "无人定义的 rule 调用是运行期 nil 调用，必须判失败";
+    EXPECT_EQ(check_snippet("rule_def_ok.lua",
+                            "function rules.channel_group(verb, me)\n"
+                            "    return nil\n"
+                            "end\n"),
+              0)
+        << "CLuaRuleCall 真实消费的 rule 不得误报";
 }
 
 // ---------------- 防线 7 扩展：random 实参的 '^' 与字面量浮点 ----------------
@@ -1774,103 +1794,135 @@ TEST(RootScriptExemption, ReconcileWithSource)
            "脚本被误判成必须返回 table；清单残留已删除的加载点 → 真违规被放过";
 }
 
-// ---------------- 防线 11：hook 白名单与源码对账 ----------------
+// ---------------- 防线 11：hook / rule 白名单与源码对账 ----------------
 //
-// kHookWhitelist 是手抄的：源码新增一个 CLuaHookCall("<name>") 而未登记，
-// 脚本定义它就会被误判成「引擎永不调用」的死定义；清单里残留已经删掉的
-// 消费点，则会放过真正的死定义。本用例从 src/ 反查全部 CLuaHookCall 字面量，
-// 与清单双向比对。
+// kHookWhitelist / kRuleWhitelist 是手抄的：源码新增一个
+// CLuaHookCall("<name>") / CLuaRuleCall("<name>") 而未登记，脚本定义它就会被
+// 误判成「引擎永不调用」的死定义；清单里残留已经删掉的消费点，则会放过真正的
+// 死定义。本用例从 src/ 反查全部字面量，与两份清单分别双向比对。
 TEST(HookWhitelist, ReconcileWithSource)
 {
     const std::filesystem::path root = repo_root();
     ASSERT_FALSE(root.empty())
         << "从当前目录上溯找不到仓库根（src/lua/LuaBind.cpp）";
 
-    // 1) src/ 里全部 CLuaHookCall("<name>") 字面量
-    // 形态是 `CLuaHookCall <var>("<name>")`；`class CLuaHookCall` 与
-    // `CLuaHookCall::CLuaHookCall(const char* name)` 都不带这种引号参数，
+    // 1) src/ 里全部 <keyword>("<name>") 字面量
+    // 形态是 `<keyword> <var>("<name>")`；`class <keyword>` 与
+    // `<keyword>::<keyword>(...)` 都不带这种引号参数，
     // 按「变量名 + ( + "」的形状过滤即可。
-    std::set<std::string> expected;
-    std::error_code ec;
-    for (auto it
-         = std::filesystem::recursive_directory_iterator(root / "src", ec);
-         !ec && it != std::filesystem::recursive_directory_iterator(); ++it) {
-        std::error_code f_ec;
-        if (!it->is_regular_file(f_ec) || it->path().extension() != ".cpp") {
-            continue;
-        }
-        const std::string src = read_source_file(it->path());
-        size_t p              = 0;
-        while ((p = src.find("CLuaHookCall", p)) != std::string::npos) {
-            size_t j = p + strlen("CLuaHookCall");
-            while (j < src.size() && isspace((unsigned char)src[j])) ++j;
-            if (j < src.size() && src[j] == ':') {  // CLuaHookCall::xxx
-                p = j;
+    auto scan_literals = [&](const char* keyword) -> std::set<std::string> {
+        std::set<std::string> found;
+        std::error_code ec;
+        for (auto it
+             = std::filesystem::recursive_directory_iterator(root / "src", ec);
+             !ec && it != std::filesystem::recursive_directory_iterator();
+             ++it) {
+            std::error_code f_ec;
+            if (!it->is_regular_file(f_ec)
+                || it->path().extension() != ".cpp") {
                 continue;
             }
-            while (j < src.size()
-                   && (isalnum((unsigned char)src[j]) || src[j] == '_')) {
-                ++j;  // 变量名
-            }
-            while (j < src.size() && isspace((unsigned char)src[j])) ++j;
-            if (j >= src.size() || src[j] != '(') {
-                p = j;
-                continue;
-            }
-            ++j;
-            while (j < src.size() && isspace((unsigned char)src[j])) ++j;
-            if (j < src.size() && src[j] == '"') {
-                const size_t e = src.find('"', j + 1);
-                if (e != std::string::npos) {
-                    const std::string name = src.substr(j + 1, e - j - 1);
-                    // 只认合法 Lua 标识符：注释/头注里写的
-                    // CLuaHookCall("<name>") 是占位符，不是真实消费点
-                    if (!name.empty()
-                        && (isalpha((unsigned char)name[0])
-                            || name[0] == '_')) {
-                        bool ident = true;
-                        for (size_t c = 1; c < name.size(); ++c) {
-                            if (!isalnum((unsigned char)name[c])
-                                && name[c] != '_') {
-                                ident = false;
-                                break;
-                            }
-                        }
-                        if (ident) expected.insert(name);
-                    }
-                    p = e + 1;
+            const std::string src = read_source_file(it->path());
+            size_t p              = 0;
+            const size_t kw_len   = strlen(keyword);
+            while ((p = src.find(keyword, p)) != std::string::npos) {
+                size_t j = p + kw_len;
+                while (j < src.size() && isspace((unsigned char)src[j])) ++j;
+                if (j < src.size() && src[j] == ':') {  // <keyword>::xxx
+                    p = j;
                     continue;
                 }
+                while (j < src.size()
+                       && (isalnum((unsigned char)src[j]) || src[j] == '_')) {
+                    ++j;  // 变量名
+                }
+                while (j < src.size() && isspace((unsigned char)src[j])) ++j;
+                if (j >= src.size() || src[j] != '(') {
+                    p = j;
+                    continue;
+                }
+                ++j;
+                while (j < src.size() && isspace((unsigned char)src[j])) ++j;
+                if (j < src.size() && src[j] == '"') {
+                    const size_t e = src.find('"', j + 1);
+                    if (e != std::string::npos) {
+                        const std::string name = src.substr(j + 1, e - j - 1);
+                        // 只认合法 Lua 标识符：注释/头注里写的
+                        // <keyword>("<name>") 是占位符，不是真实消费点
+                        if (!name.empty()
+                            && (isalpha((unsigned char)name[0])
+                                || name[0] == '_')) {
+                            bool ident = true;
+                            for (size_t c = 1; c < name.size(); ++c) {
+                                if (!isalnum((unsigned char)name[c])
+                                    && name[c] != '_') {
+                                    ident = false;
+                                    break;
+                                }
+                            }
+                            if (ident) found.insert(name);
+                        }
+                        p = e + 1;
+                        continue;
+                    }
+                }
+                p = j;
             }
-            p = j;
         }
-    }
-    ASSERT_FALSE(expected.empty())
-        << "src/ 里一个 CLuaHookCall 字面量都没扫到，反查逻辑失效了";
+        return found;
+    };
 
-    // 2) 清单
+    // 2) 清单：从 LuaSyntaxChecker.cpp 里按表名抠出字符串集合
     const std::string checker_src
         = read_source_file(root / "src" / "lua" / "LuaSyntaxChecker.cpp");
     ASSERT_FALSE(checker_src.empty()) << "读不到 LuaSyntaxChecker.cpp";
-    const size_t table_begin = checker_src.find("kHookWhitelist[] = {");
-    ASSERT_NE(table_begin, std::string::npos) << "找不到 kHookWhitelist";
-    const size_t table_end = checker_src.find("};", table_begin);
-    ASSERT_NE(table_end, std::string::npos) << "kHookWhitelist 没有闭合";
+    auto parse_whitelist = [&](const char* decl) -> std::set<std::string> {
+        std::set<std::string> listed;
+        const size_t table_begin = checker_src.find(decl);
+        if (table_begin == std::string::npos) return listed;
+        const size_t table_end = checker_src.find("};", table_begin);
+        if (table_end == std::string::npos) return listed;
+        size_t r = table_begin;
+        while (r < table_end) {
+            const size_t q = checker_src.find('"', r);
+            if (q == std::string::npos || q >= table_end) break;
+            const size_t e = checker_src.find('"', q + 1);
+            if (e == std::string::npos || e >= table_end) break;
+            listed.insert(checker_src.substr(q + 1, e - q - 1));
+            r = e + 1;
+        }
+        return listed;
+    };
 
-    std::set<std::string> listed;
-    size_t r = table_begin;
-    while (r < table_end) {
-        const size_t q = checker_src.find('"', r);
-        if (q == std::string::npos || q >= table_end) break;
-        const size_t e = checker_src.find('"', q + 1);
-        if (e == std::string::npos || e >= table_end) break;
-        listed.insert(checker_src.substr(q + 1, e - q - 1));
-        r = e + 1;
+    std::set<std::string> expected_hooks = scan_literals("CLuaHookCall");
+    ASSERT_FALSE(expected_hooks.empty())
+        << "src/ 里一个 CLuaHookCall 字面量都没扫到，反查逻辑失效了";
+    // {reason}/{yes} 门禁经 lua_hook_reason / lua_hook_yes 派发，字面量在
+    // 这两个辅助函数的实参里，同样计入 hooks 消费面
+    for (const char* helper : {"lua_hook_reason", "lua_hook_yes"}) {
+        const std::set<std::string> from_helper = scan_literals(helper);
+        expected_hooks.insert(from_helper.begin(), from_helper.end());
     }
-    ASSERT_GT(listed.size(), 5u) << "kHookWhitelist 解析结果异常";
-
-    EXPECT_EQ(expected, listed)
+    const std::set<std::string> listed_hooks
+        = parse_whitelist("kHookWhitelist[] = {");
+    ASSERT_GT(listed_hooks.size(), 5u) << "kHookWhitelist 解析结果异常";
+    EXPECT_EQ(expected_hooks, listed_hooks)
         << "hook 白名单必须与 src/ 逐条对账：新增 CLuaHookCall 而未登记 → "
            "脚本定义它会被误判成死定义；清单残留已删除的消费点 → "
            "真死定义被放过";
+
+    // rules 白名单可含仅 Lua 侧消费的查询（如 max_mp_limit 由 prelude 查问，
+    // src/ 无字面量），故只做「扫描 ⊆ 清单」方向 + 数量下限
+    const std::set<std::string> expected_rules = scan_literals("CLuaRuleCall");
+    ASSERT_FALSE(expected_rules.empty())
+        << "src/ 里一个 CLuaRuleCall 字面量都没扫到，反查逻辑失效了";
+    const std::set<std::string> listed_rules
+        = parse_whitelist("kRuleWhitelist[] = {");
+    ASSERT_FALSE(listed_rules.empty()) << "kRuleWhitelist 解析结果异常";
+    for (const std::string& name : expected_rules) {
+        EXPECT_TRUE(listed_rules.count(name))
+            << "CLuaRuleCall(\"" << name
+            << "\") 未登记进 kRuleWhitelist → "
+               "脚本定义它会被误判成死定义";
+    }
 }

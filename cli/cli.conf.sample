@@ -1,0 +1,26 @@
+; jianghu_cli 连接配置示例
+; 用法：jianghu_cli.exe --config cli.conf（本文件需显式指定才会加载）
+; 格式：key = value，; 或 # 开头为注释；未写的键取内置缺省值
+
+; 服务端地址与端口：与包内 config.ini 的 [server] port 一致
+host = 127.0.0.1
+port = 6600
+
+; 登录凭据：非空时连接后自动登录；留空则进游戏后用 /login <账号> <密码>
+account =
+password =
+
+; 会话日志目录（~ 展开为主目录），目录不存在时自动创建
+logs_dir = ~/.local/share/jianghu/logs
+
+; 心跳保活间隔（秒），0 = 关闭
+heartbeat_interval = 15
+
+; 通讯帧 XOR 密钥：与 config.ini 的 [security] comm_key 同值；
+; 两侧都留空 = 内置默认密钥，改服务端密钥必须同步改这里
+comm_key =
+
+; .go 自动寻路用的房间地图：相对当前工作目录，在包目录起客户端即用包内 cli\sample.dat
+map_file = cli/sample.dat
+; 每步进房等待上限（毫秒），超时视为寻路失败
+map_step_timeout_ms = 5000
