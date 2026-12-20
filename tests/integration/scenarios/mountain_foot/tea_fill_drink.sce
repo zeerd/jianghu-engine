@@ -19,6 +19,8 @@
 #   call_out_room 逗留计时（room/sample_tea_stall.lua 的 init/tea_linger，
 #     delay=10 拍）：进房登记 → 留在房里到点私发续茶（fire 支）；重新进房
 #     登记 → 离房后 notext 监视到期无出现（离房即作废，cancel 支）
+#   临时 NPC（同文件 init/see_off）：素体 blank_npc 现场捏人 + move 放人，
+#     进房断言在场、到点自报一句走人——不用 add_object，故不进房间登记表
 # 说明：茶棚房间本身不放酒壶，酒壶须先由本道从商人购得（buy_sell.sce）。
 #   存款扣费故本道自办存取（bank.sce 是 L4 的片段，本道只存不取，数额独立）。
 # 并行说明：「记在账上」等回执都是 message_vision 本人版——同房间别道账号
@@ -105,9 +107,15 @@ wait room 青云山山脚
 clear
 cmd /go 山脚茶棚
 wait room 山脚茶棚
+# 临时 NPC 脚夫（同文件 init/see_off）：进房即在场——素体现场捏人 + move
+#   放进来，与续茶同棚、各自按入房起算的 10 拍到点
+wait object 歇脚的脚夫 timeout=10000
 wait text 你在茶棚坐下歇脚 timeout=10000
 clear
 wait text 歇够了脚 timeout=15000
+# 脚夫起身赶路：到点由房间收走。入房那次 clear 早在脚夫到点（入房 + 10 拍）
+#   之前就执行完，走人回执落进缓冲后无人再清它；timeout 盖过到点时刻
+wait text 喝完了，赶路去 timeout=15000
 
 cmd /go 青云山山脚
 wait room 青云山山脚

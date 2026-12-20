@@ -1,88 +1,88 @@
 # 挂点与数据文件（data）
 
-> 事实来源：`lua-default/data/hooks.lua`（挂点契约源头）、
-> `lua-sample/data/*.lua`；dataset 侧以存量为准，冲突时以代码为准。
+> 参考资料：`lua-default/data/hooks.lua`（挂点接口的来源）、
+> `lua-sample/data/*.lua`。dataset 以既有实现为准，与代码冲突时以代码为准。
 
-## 1. 调研
+## 1. 检查 dataset
 
-- 挂点签名**以 `lua-default/data/hooks.lua` 的注释为准**（每条都写了
-  调用点与返回值契约），grep dataset 的 `data/hooks.lua` 看本世界
-  已实现哪些。
-- 查同类先例：要改的行为先 grep 有没有现成挂点在管（改既有挂点
-  比新开口子便宜）。
-- 新 `data/*.lua` 文件名 grep 查重。
+- 挂点参数和返回值以 `lua-default/data/hooks.lua` 的注释为准，每条注释都说明
+  调用位置和返回值含义。检索 dataset 的 `data/hooks.lua`，确认本项目已经实现
+  哪些挂点。
+- 修改某个行为前，先检索是否已有挂点负责该行为；优先修改既有实现，避免重复
+  增加入口。
+- 检索新的 `data/*.lua` 文件名，确保没有重复。
 
-## 2. 加载与回退规则
+## 2. 加载顺序与默认实现
 
-- 开机按 `script_root` → `default_script_root` **逐级回退，
-  整文件先命中者生效**（`lua-default/data/hooks.lua` 头注）——
-  dataset 提供同名 `data/hooks.lua` 即整体覆盖默认实现。
-- **钩子未定义 = 缺席**：C++ 照常执行自身默认逻辑，不视为错误；
-  定义后按返回值契约生效。
-- 部分世界级数据文件可缺席（如 `chanbanword.lua` 缺失按空词表）。
+- 启动时先查 `script_root`，再查 `default_script_root`。**找到的第一个同名文件
+  整体生效，不会把两个文件合并**，见 `lua-default/data/hooks.lua` 文件头注释。
+  因此 dataset 提供同名 `data/hooks.lua` 时，会完整替代默认实现。
+- **未定义某个钩子不是错误**：C++ 继续执行自身默认逻辑；定义后才按返回值处理。
+- 部分全局数据文件可以省略，例如缺少 `chanbanword.lua` 时按空禁词表处理。
 
-## 3. 写法：实现 + install 装配
+## 3. 直接实现与通过 `install` 注册
 
-`data/hooks.lua` 是挂点表的实现文件，子模块模式
-（`lua-sample/data/hooks.lua` 开头）：
+`data/hooks.lua` 是挂点表的实现文件。可以使用子模块组织代码，参考
+`lua-sample/data/hooks.lua` 开头：
 
 ```lua
-require("data.rank").install(rules)          -- 称谓查询装进 rules 表
-require("data.quest").install(hooks)         -- 子模块把挂点装进 hooks 表
-require("data.box_draw_log")                 -- 纯数据/建表的只需 require
+require("data.rank").install(rules)          -- 将称谓查询函数注册到 rules 表
+require("data.quest").install(hooks)         -- 将子模块挂点注册到 hooks 表
+require("data.box_draw_log")                 -- 纯数据或建表模块只需 require
 
-function hooks.post_setup(me) ... end        -- 直接实现的挂点
+function hooks.post_setup(me) ... end        -- 直接实现挂点
 function hooks.pre_kill_reward(killer, victim, reward) ... end
 ```
 
-子模块（`data/rank.lua` 一类）导出 `install(t)`，在其中给 `t.xxx` 赋函数
-（rank 装 `rules`，其余装 `hooks`）——**契约不变，只是组织方式**。
+`data/rank.lua` 等子模块导出 `install(t)`，在函数内给 `t.xxx` 赋函数：
+`rank` 注册到 `rules`，其他挂点模块通常注册到 `hooks`。挂点接口不变，
+`install` 只负责组织代码。
 
-## 4. 常用挂点速查
+## 4. 常用挂点
 
-完整契约见 `lua-default/data/hooks.lua` 注释与 `docs/design/hooks.md`
-（事件词表），这里只列常见入口：
+完整接口见 `lua-default/data/hooks.lua` 注释和 `docs/design/hooks.md`。
+下表只列常见入口：
 
-| 挂点 | 调用点 | 返回值契约 |
+| 挂点 | 调用时机 | 返回值 |
 |---|---|---|
-| `post_setup(me)` | 属性/气血初始化末尾（NPC 与玩家都走，自行 `is_user()` 区分） | 无；用 dbase 标记防重复发放 |
-| `post_look(target, observer)` | 观察时 | 无（纯输出） |
-| `post_fight(me, victim)` | 每次常规出手结算后 | 无（可 `combat_attack*` 追加，注意 `action_flag` 置位/复位） |
-| `pre_kill_reward(killer, victim, reward)` | 击杀经验封顶后、入账前 | `{reward=N}` 覆盖入账；nil = 按常规 |
-| `pre_buy(vendor, buyer, goods)` | 成交前 | `{price=N}` 改价；nil = 基准价 |
-| `post_buy(vendor, buyer, goods)` | 成交后 | 无（补话头） |
-| `pre_talk(npc, me, ask)` | 每次对话咨询 | `{handled=true}` 接管；nil = 照常 |
-| `pre_accept_object(npc, me, item)` | 交物时 | `{handled=true}` 接管；nil = 照常 |
-| `pre_hit(actor, target, detail)` | 出手准入 | `{reason=文案}` 否决（世界观策略：能不能动手）；nil = 放行 |
-| `pre_attack` / `pre_damage` / `pre_land` / `post_parry` / `post_damage` / `post_attack` | 战斗结算链各节点 | pre 按字段覆盖/接管，post 只佐笔 `{text=…}`（详见契约注释） |
+| `post_setup(me)` | 属性和气血初始化末尾；NPC 与玩家都会调用，用 `is_user()` 区分 | 无；用 dbase 标记防止重复发放 |
+| `post_look(target, observer)` | 观察对象时 | 无，只输出内容 |
+| `post_fight(me, victim)` | 每次常规攻击结算后 | 无；可用 `combat_attack*` 追加攻击，注意设置和恢复 `action_flag` |
+| `pre_kill_reward(killer, victim, reward)` | 击杀经验封顶后、发放前 | `{reward=N}` 修改发放值；nil 表示按常规处理 |
+| `pre_buy(vendor, buyer, goods)` | 成交前 | `{price=N}` 修改价格；nil 表示使用原价 |
+| `post_buy(vendor, buyer, goods)` | 成交后 | 无，可补充台词 |
+| `pre_talk(npc, me, ask)` | 每次向 NPC 询问时 | `{handled=true}` 表示已处理；nil 表示继续默认流程 |
+| `pre_accept_object(npc, me, item)` | 交付物品时 | `{handled=true}` 表示已处理；nil 表示继续默认流程 |
+| `pre_hit(actor, target, detail)` | 攻击前检查 | `{reason=文案}` 表示拒绝；nil 表示允许 |
+| `pre_attack` / `pre_damage` / `pre_land` / `post_parry` / `post_damage` / `post_attack` | 战斗结算的不同阶段 | pre 根据返回字段修改结果或接管；post 用 `{text=…}` 补充文本，详见接口注释 |
 
-**任务链只挂在 `pre_talk` / `pre_accept_object` 两个通用挂点上**
-（引擎不认「任务」类型）——任务侧完整用法转 `quest-authoring`。
+**任务链只使用 `pre_talk`、`pre_accept_object` 两个通用挂点**，引擎没有单独的
+「任务」挂点类型。完整任务写法使用 `quest-authoring`。
 
-## 5. 世界级数据文件
+## 5. 全局数据文件
 
-`data/` 下除 hooks 外还有配置/数据文件，按需提供：
+`data/` 下除 hooks 外，还有按需提供的数据和配置：
 
 | 文件 | 用途 |
 |---|---|
 | `channel_config.lua` | 扩展频道配置 |
-| `chanbanword.lua` | 频道禁词表（可缺席） |
+| `chanbanword.lua` | 频道禁词表，可省略 |
 | `city_data.lua` | 城市区域配置 |
-| `rank.lua` / `exam.lua` / `quest.lua` | 子模块，经 `install(...)` 装配（rank 进 `rules`，其余进 `hooks`） |
+| `rank.lua` / `exam.lua` / `quest.lua` | 通过 `install(...)` 注册的子模块；`rank` 注册到 `rules`，其余注册到 `hooks` |
 
-- **建表时序**：DB 建表语句须在 `require` 期登记——建表由开机
-  `prepare_tables` 统一执行，晚于它登记的表永远建不出来
-  （`lua-sample/data/box_draw_log.lua` 头注）。
-- DB 四连：`db_register_ddl` / `db_execute` / `db_query` 等，
-  写法照抄存量。
+- **数据库建表时机**：建表语句必须在 `require` 阶段登记，由启动时的
+  `prepare_tables` 统一执行。晚于该阶段登记的表不会被创建，详见
+  `lua-sample/data/box_draw_log.lua` 文件头注释。
+- 常用数据库函数包括 `db_register_ddl`、`db_execute`、`db_query`，
+  写法参照既有模块。
 
-## 6. 本类专属坑
+## 6. 排查表
 
-| 症状 | 病因 | 动作 |
+| 症状 | 原因 | 处理 |
 |---|---|---|
-| 改了 hooks 不生效 | dataset 没提供同名 `data/hooks.lua`，或文件在别的脚本根 | 核 script_root 与文件位置；回退是**整文件**生效 |
-| 挂点签名对不上 | 按记忆写参数顺序 | 查 `lua-default/data/hooks.lua` 契约注释 |
-| 起步金/奖励发了多次 | 没用 dbase 标记 gating | 照 `post_setup` 写法加标记键 |
-| DB 表永远建不出来 | 建表语句登记晚于 `prepare_tables` | require 期登记（§5） |
-| 子模块挂点没挂上 | 没调 `install(hooks)`，或调用点在实现之前 | 核 `data/hooks.lua` 开头的 require 顺序 |
-| 钩子抛错吞了行为 | Lua 报错被引擎记 `LOG_ERROR` 后走兜底 | 看日志修脚本；判空防 nil |
+| 修改 hooks 后不生效 | dataset 未提供同名 `data/hooks.lua`，或文件不在正确的脚本根目录 | 核对 `script_root` 和文件位置；同名文件是整体替代，不会合并 |
+| 挂点参数对不上 | 凭记忆编写参数顺序 | 查看 `lua-default/data/hooks.lua` 的接口注释 |
+| 初始金钱或奖励重复发放 | 没有使用 dbase 完成标记 | 参照 `post_setup` 添加并检查标记键 |
+| 数据库表一直未创建 | 建表语句晚于 `prepare_tables` 才登记 | 改为在 `require` 阶段登记，见 §5 |
+| 子模块挂点未注册 | 没有调用 `install(hooks)`，或调用与实现顺序错误 | 检查 `data/hooks.lua` 开头的 `require` 和 `install` 顺序 |
+| 钩子报错后行为不符合预期 | Lua 错误被引擎记录为 `LOG_ERROR`，随后执行默认处理 | 根据日志修复脚本，并在使用前检查 nil |

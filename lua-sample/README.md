@@ -163,7 +163,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 
 | 场景 | 文件 | 说明 |
 |------|------|------|
-| 山脚茶棚 | `room/sample_tea_stall.lua` | 有水源（resource/water），可 fill 装茶；进房逗留事件演示 `call_out_room`（呆满 10 拍续茶，提前离开即作废） |
+| 山脚茶棚 | `room/sample_tea_stall.lua` | 有水源（resource/water），可 fill 装茶；进房逗留事件演示 `call_out_room`（呆满 10 拍续茶，提前离开即作废）；**临时 NPC** 范例——素体 `blank_npc` 现场捏人 + `move` 放人、到点 `destruct` 收走，不用 `add_object` 故不进房间登记表，`destruct` 后不再出现（对照 `npcs` 声明的固定刷新 NPC 随房间刷新复生） |
 
 ### 半山腰
 
@@ -289,7 +289,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 | `sample_mountain_foot.lua` | 山脚：向导+商人+巡游道人，三箱（木箱/药箱/锁着的箱子） |
 | `sample_mountain_mid.lua` | 半山腰：师父 + 练功木人 + 铁人桩 + 重伤山贼；`valid_startroom`/`sleep_room` |
 | `sample_mountain_top.lua` | 山顶：副本入口，青蛇练级点 |
-| `sample_tea_stall.lua` | 茶棚：水源 fill（含茶钱 fee）；`init` 里 `call_out_room` 逗留计时 |
+| `sample_tea_stall.lua` | 茶棚：水源 fill（含茶钱 fee）；`init` 里 `call_out_room` 逗留计时；临时 NPC——`load("npc", "blank_npc")` + `move` 放人、房间 `call_out` 到点 `destruct` 收走 |
 | `sample_bank.lua` | 钱庄：type=bankowner 老板（存取款/贷款）；**房间双名演示**——注册名 `山脚钱庄`（门与寻址用）vs 显示名 `钱庄`（客户端抬头用），设定见该文件头注 |
 | `sample_arena.lua` | 演武场：脚本驱动比武的落脚点 |
 | `sample_woods.lua` | 林间空地：死胡同支线，山道强人驻扎 |

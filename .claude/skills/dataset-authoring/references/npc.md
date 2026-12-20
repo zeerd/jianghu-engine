@@ -1,19 +1,21 @@
 # NPC 脚本（npc）
 
-> 事实来源：`lua-sample/npc/*.lua`、`lua-default/npc/*.lua` 及头注；
-> dataset 侧以存量 NPC 为准，冲突时以代码为准。
+> 参考资料：`lua-sample/npc/*.lua`、`lua-default/npc/*.lua` 及其文件头注释。
+> dataset 以既有 NPC 为准，与代码冲突时以代码为准。
 
-## 1. 调研
+## 1. 检查 dataset
 
-- 按职能 grep（店小二/掌柜/师父/守卫…），同职能存量优先复用或改造。
-- 读同类 NPC 的回调写法：聊天型看 `sample_guide`，战斗型看
-  `sample_bandit_low`，商人看 `sample_vendor`。
-- 新 NPC 文件名 grep 查重（`base_name` = 文件名，同名撞索引）；
-  反查哪些房间 `add_object("npc", ...)` 摆了同名者。
+- 按职能检索，例如店小二、掌柜、师父、守卫，优先复用或修改同职能 NPC。
+- 阅读同类 NPC 的回调：聊天型参考 `sample_guide`，战斗型参考
+  `sample_bandit_low`，商人参考 `sample_vendor`。
+- 检索新 NPC 文件名，确保没有重复；`base_name` 等于文件名，同名会发生索引冲突。
+- 查找 NPC 被哪些房间使用时，分别检索三处：`npcs` 声明、
+  `add_object("npc", ...)`、`load("npc", ...)` + `move`。最后一种是临时 NPC，
+  只检索 `add_object` 会漏掉，见 `room.md` §4.2。
 
-## 2. 骨架
+## 2. 基本结构
 
-两种等价写法，跟 dataset 存量走：
+以下两种写法等价，按 dataset 的既有习惯选择：
 
 ```lua
 -- 写法一：表模块（lua-sample 常用）
@@ -22,17 +24,17 @@ function npc.create(self) ... end
 function npc.do_talk(self, me, ask) ... end
 return npc
 
--- 写法二：内联 return 表
+-- 写法二：直接返回表
 return {
     create = function(self) ... end,
     do_talk = function(self, me, ask) ... end,
 }
 ```
 
-`create` 里的基本属性：
+`create` 中常用的基本属性：
 
 ```lua
-self:set_name("中文名", "pin yin")     -- 中文名 + /t 用英文 id
+self:set_name("中文名", "pin yin")     -- 中文名 + /t 使用的英文 id
 self:set("title", "山脚向导")
 self:set("gender", "男性")
 self:set("age", 55)
@@ -41,90 +43,91 @@ self:set("attitude", "friendly")
 self:set("chat_chance", 5)             -- 闲聊概率(%)，需配 chat_msg
 ```
 
-战斗型另设 `level` / `combat_exp` / `max_hp` / `hp` / `race`，
-见 `lua-sample/npc/sample_qingshe.lua`。
+战斗 NPC 还需要设置 `level`、`combat_exp`、`max_hp`、`hp`、`race` 等，
+参考 `lua-sample/npc/sample_qingshe.lua`。
 
 ## 3. 回调表
 
 ```lua
-create         = function(self) end,                    -- 属性、注册询问；先于 setup
-setup          = function(self) end,                    -- 被接管时需 self:base_setup()
-init           = function(self, me) end,                -- 玩家进入 NPC 所在房间时
-do_talk        = function(self, me, ask) end,           -- 返回非 0 接管；回退 self:base_do_talk(me, ask)
-handle_action  = function(self, comm, me, arg) end,     -- 菜单/命令截获，非 0 终止命令链
-handle_action4 = function(self, comm, me, arg, tar) end,-- 四参版（带目标 id）
-accept_object  = function(self, me, item) end,          -- 1 收 / 0 拒
-do_look        = function(self, me) end,                -- 被观察（定义后完全接管）
-die            = function(self) end,                    -- 死亡结算
-chat_msg       = function(self) end,                    -- 闲聊，需配 chat_chance
-chat_msg_combat= function(self) end,                    -- 战斗闲聊，需配 chat_chance_combat
-relay_say      = function(self, me, msg) end,           -- 玩家定向 say 时
-finish_kill / hit_ob / attack / accept_fight = ...,    -- 战斗链
+create         = function(self) end,                     -- 属性、注册询问；先于 setup
+setup          = function(self) end,                     -- 覆盖时需调用 self:base_setup()
+init           = function(self, me) end,                 -- 玩家进入 NPC 所在房间时
+do_talk        = function(self, me, ask) end,            -- 返回非 0 接管；回退 self:base_do_talk(me, ask)
+handle_action  = function(self, comm, me, arg) end,      -- 菜单/命令截获，非 0 终止命令链
+handle_action4 = function(self, comm, me, arg, tar) end, -- 四参版（带目标 id）
+accept_object  = function(self, me, item) end,           -- 1 收 / 0 拒
+do_look        = function(self, me) end,                 -- 被观察（定义后完全接管）
+die            = function(self) end,                     -- 死亡处理
+chat_msg       = function(self) end,                     -- 闲聊，需配 chat_chance
+chat_msg_combat = function(self) end,                    -- 战斗闲聊，需配 chat_chance_combat
+relay_say      = function(self, me, msg) end,            -- 玩家定向 say 时
+finish_kill / hit_ob / attack / accept_fight = ...,     -- 战斗流程
 ```
 
-**接管与回退**：定义了钩子即接管，想保留基座行为就显式回退
-（`self:base_do_talk(me, ask)`、`self:base_setup()`）。
+**覆盖与基类行为**：脚本定义某个回调后，就会替代对应的默认处理。需要保留基类
+行为时，显式调用 `self:base_do_talk(me, ask)`、`self:base_setup()` 等基类函数。
 
 ## 4. 询问与菜单
 
 ```lua
-self:set_inquiry("话题", "字面回答")        -- 只是预置文本回答
-self:set_inquiry_func("话题", "函数名")     -- 回调：调脚本 table 里的同名函数
+self:set_inquiry("话题", "字面回答")        -- 预置文本回答
+self:set_inquiry_func("话题", "函数名")     -- 调用脚本 table 中的同名函数
 self:add_menu_item("显示文字", "命令", me)
 self:send_menu(me)
 ```
 
-- **回调必须用 `set_inquiry_func`**：`set_inquiry(话题, "do_xxx")`
-  会让玩家看到字面 `do_xxx`（dataset 存量有旧写法，新建一律不学）。
-- 回调返回**非 nil 字符串**才会 `say` 并弹菜单；返回空串只弹菜单。
-- **空 `send_menu` = 无输出**；`send_menu` 前必须先 `add_menu_item`。
-- 菜单命令两种落点：
-  - 裸关键词 → 点击回灌为 `ask`，回到 `do_talk(me, ask)`；
-  - `"$0动词 $1"` → 进 `handle_action(comm, me, arg)`，
-    **必须带 `$1`**（目标槽），裸动词不进 `handle_action`。
-- 延时/跨段：`self:call_out("函数名", 秒, object_id())`（传函数值），
-  撤销 `self:remove_call_out("fn")`。
+- **回调必须使用 `set_inquiry_func`**。`set_inquiry(话题, "do_xxx")` 会把
+  `do_xxx` 作为回答直接显示给玩家。既有代码中的旧写法不要沿用。
+- 回调返回非 nil 字符串时，引擎会通过 `say` 显示该字符串并弹出菜单；返回空串时
+  只弹菜单。
+- 没有菜单项时调用 `send_menu` 不会显示菜单；调用前必须先 `add_menu_item`。
+- 菜单命令有两种写法：
+  - 裸关键词：点击后作为 `ask` 命令回到 `do_talk(me, ask)`。
+  - `"$0动词 $1"`：进入 `handle_action(comm, me, arg)`。必须带 `$1` 目标参数，
+    裸动词不会进入 `handle_action`。
+- 延时或跨阶段调用：`self:call_out("函数名", 秒, object_id())`（传函数值）；
+  撤销使用 `self:remove_call_out("fn")`。
 
-## 5. 死亡接管
+## 5. 自定义死亡处理
 
-脚本定义 `die` 即**整个接管**死亡，顺序固定：
+脚本定义 `die` 后会完全替代默认死亡处理，按以下顺序编写：
 
 ```lua
 function npc.die(self)
-    -- 1. 先做掉落/结算
-    -- 2. 后 self:die("base") 回链标准死亡流程
+    -- 1. 先处理掉落和任务结算
+    -- 2. 再调用基础死亡流程
+    self:die("base")
 end
 ```
 
-- **不回链 `die("base")` 就既不掉尸体、也不结算击杀经验**
-  （例外：镜像 NPC 一类刻意不回链的，见 `mirror_base` 装配注释）。
-- 击杀者判定：`find("object", self:query("last_damage_from", "T"))`
-  + 归属键 `self:querystr("owner") == me:id(1)`。
-- 固定击杀经验写 `set("nk_bonus", N)`，由 `hooks.pre_kill_reward` 挂点入账
-  （不受 nk_gain 历练折算影响）；挂点契约见 `references/data.md`。
+- **不调用 `self:die("base")`，就不会生成尸体，也不会结算击杀经验**。
+  镜像 NPC 等刻意不调用基础流程的例外，见 `mirror_base` 的模块注释。
+- 击杀者通过 `find("object", self:query("last_damage_from", "T"))` 查找，
+  并用 `self:querystr("owner") == me:id(1)` 核对归属。
+- 固定击杀经验使用 `set("nk_bonus", N)`，由 `hooks.pre_kill_reward` 发放，
+  不经过 `nk_gain` 历练折算；挂点接口见 `references/data.md`。
 
 ## 6. 战斗 NPC 要点
 
-- `chat_chance_combat` 控制战斗中自动出招概率，`chat_msg_combat()`
-  里调 `perform_action()` 出绝招
-  （`lua-sample/npc/sample_bandit_low.lua`）。
-- 动物无技能体系：`self:set_beast_verbs({ "poke" })` 白名单取内置动作。
-- 记仇 vs 切磋：`/kill` 双向 `set_killer` 记入追杀名单，
-  `/fight` 不碰名单；读法 `is_killing`、销账 `remove_all_killer`。
-- 镜像 NPC：`require("npc.mirror_base")` + 文件末尾
-  `mirror_base.install(npc)`——**必须在全部脚本定义之后调用**
-  （install 只补缺省钩子，早调会被覆盖逻辑反转）；
-  `make_mirror` 经模块引用调用（不是 `self:` 方法），且不设名字，
-  抄完必须把名字写回来。
+- `chat_chance_combat` 控制战斗中自动出招的概率，在 `chat_msg_combat()` 中调用
+  `perform_action()` 使用绝招，参考 `lua-sample/npc/sample_bandit_low.lua`。
+- 没有技能体系的动物通过 `self:set_beast_verbs({ "poke" })` 指定允许使用的内置动作。
+- `/kill` 会双向调用 `set_killer`，将对方加入追杀名单；`/fight` 不修改该名单。
+  查询使用 `is_killing`，清除使用 `remove_all_killer`。
+- 镜像 NPC 使用 `require("npc.mirror_base")`，并在文件末尾调用
+  `mirror_base.install(npc)`。**必须等全部自定义函数定义完再调用 `install`**：
+  它只补充缺失的回调，提前调用会使后续定义覆盖错误的函数。
+- `make_mirror` 通过模块调用，不是 `self:` 方法；它不会设置名称，创建镜像后
+  必须重新设置名称。
 
-## 7. 本类专属坑
+## 7. 排查表
 
-| 症状 | 病因 | 动作 |
+| 症状 | 原因 | 处理 |
 |---|---|---|
-| 玩家问话题看到 `do_xxx` 字样 | 用 `set_inquiry` 传了函数名 | 改 `set_inquiry_func` |
-| 菜单点了没反应 | `self:do_xxx()` 静默失败，或命令缺 `$1` | 同文件 `local function` 直调；补 `"$0动词 $1"` |
-| `send_menu` 后无输出 | 之前没 `add_menu_item`，或菜单为空 | 先加项 |
-| NPC 不死/不死透 | `die` 掉落后没回链 `die("base")` | 按 §5 顺序补回链 |
-| 同名 NPC 行为错乱 | 文件名撞索引 | 改文件名（= `base_name`） |
-| 镜像 NPC 钩子不生效 | `install` 调在自定义函数之前 | 移到全部定义之后 |
-| 收了东西却还在玩家包里 | `accept_object` 返回 1 没 `destruct` | 收下即用必须 `destruct(ob)` |
+| 玩家询问话题时看到 `do_xxx` | 用 `set_inquiry` 传了函数名 | 改用 `set_inquiry_func` |
+| 菜单点击后没有反应 | `self:do_xxx()` 静默失败，或命令缺 `$1` | 同文件用 `local function` 直接调用，或补 `"$0动词 $1"` |
+| `send_menu` 后没有菜单 | 之前没有 `add_menu_item`，或菜单为空 | 先添加菜单项 |
+| NPC 没有正常死亡或没有完整结算 | 自定义 `die` 处理掉落后未调用 `die("base")` | 按 §5 调用基础死亡流程 |
+| 同名 NPC 行为混乱 | 文件名重复导致索引冲突 | 修改文件名，即 `base_name` |
+| 镜像 NPC 回调不生效 | 在自定义函数之前调用了 `install` | 移到全部函数定义之后 |
+| 收下物品后仍留在玩家包里 | `accept_object` 返回 1 但没有 `destruct` | 收下即用时调用 `destruct(ob)` |
