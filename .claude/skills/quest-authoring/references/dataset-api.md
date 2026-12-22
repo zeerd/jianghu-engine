@@ -71,16 +71,77 @@ self:add_menu_item("显示文字", "命令", me)
 
 - **回调必须用 `set_inquiry_func`**。`set_inquiry(话题, "do_xxx")` 会把
   `do_xxx` 作为回答直接显示给玩家。既有代码即使有这种写法，新代码也不要沿用。
-- 回调返回非 nil 字符串时，引擎会通过 `say` 显示该字符串并弹出菜单；返回空串时
-  只弹菜单。字符串由引擎代说，是否再写「X 道：……」参照同类既有文本。
+- 回调返回非空字符串时，引擎会通过 `say` 显示该字符串并立刻弹出菜单；返回
+  空串、`nil` 或数字时引擎不追加任何输出，要发菜单就由回调自己
+  `add_menu_item` + `send_menu`。字符串由引擎代说，是否再写「X 道：……」
+  参照同类既有文本。
+- **再点该 NPC 重新进入对话**：玩家直接点该 NPC 时 `talk` 不带话题，`ask`
+  收到空字符串。空话题先交给脚本的 `do_talk`，由脚本按当前状态决定这一轮发
+  什么；脚本没接住时（未定义 `do_talk`，或转交 `base_do_talk`），引擎拿 `ask`
+  找已注册的询问项，空话题和未注册的话题都找不到，就把已注册的询问项全部重新
+  列成菜单。对话拆成多轮时菜单何时出现，见 `script-model.md` §3 第 15 条。
 - **没有菜单项时调用 `send_menu` 不会产生菜单输出**。只需说话时不要调用它。
 - 菜单命令有两种写法：
   - 裸关键词，例如 `"wen"`、`"y"`：点击后作为 `ask` 命令回到
     `do_talk(me, ask)`。引擎自动生成的询问菜单项也使用这种方式。
   - `"$0动词 $1"`：由目标的 `handle_action(comm, me, arg)` 处理。
     **必须带 `$1`**，否则裸动词不会进入 `handle_action`。房间菜单同理。
+- **用作比较的关键词一律 ASCII**：命令串和 `ask ==` 中比较的字符串写
+  `"giveback"`、`"wen"` 这类，中文只放在显示文字 `show` 里。关键词要在脚本
+  源码与引擎送来的字节之间逐字节相等，ASCII 不依赖两边编码一致。
 - 跨阶段或延时调用：`self:call_out("函数名", 秒, object_id())`（传函数值）；
   撤销用 `self:remove_call_out("fn")`。
+
+### 4.1 常驻的菜单与临时的菜单
+
+菜单只有两种：
+
+- **常驻的菜单**：用 `set_inquiry` / `set_inquiry_func` 注册，写进 NPC，所有玩家
+  点开都看得到，不随任务状态消失。
+- **临时的菜单**：用 `add_menu_item` + `send_menu` 发，只发给传进去的那个玩家，
+  不写进 NPC，下次点开不会自动带上。
+
+任务菜单一律用临时的菜单。临时的菜单在任何一个能取到 `me` 的回调里都能发——
+`do_talk`、`accept_object`、`init`、`handle_action`，以及 `create` 里
+`set_inquiry_func` 注册的入口回调皆可。
+
+菜单可以在任何回调里发出，但菜单项的命令只由 `do_talk` 或 `handle_action`
+接住，否则点击只提示「未知的命令」。
+
+- 裸关键词（如 `"giveback"`）：由 NPC 脚本的 `do_talk` 接——它收得到所有话题，
+  包括没注册过的。未命中的话题（含空话题）用
+  `return self:base_do_talk(me, ask)` 交回原有流程，NPC 的原菜单和原回答照旧。
+- `"$0动词 $1"`：由 `handle_action` 接，NPC 脚本没有 `do_talk` 时用这个。
+
+需要一个可点的第一层入口时，才在 `create` 里用 `set_inquiry_func` 注册：它与 NPC
+原有选项并列、人人可见；入口回调里再按状态把本轮菜单发出去。
+
+```lua
+-- NPC 脚本：任务分支在这里，不进任何全局钩子
+function npc.do_talk(self, me, ask)
+    local state = me:query("xx/talk")
+
+    if state == 2 and ask == "" then
+        -- 玩家点开 NPC：只发给该玩家
+        -- show 是给玩家看的文字，cmd 是回到 do_talk 的 ASCII 关键词
+        self:add_menu_item("交还物品", "giveback", me)
+        self:send_menu(me)
+        return 1
+    end
+
+    if state == 2 and ask == "giveback" then
+        self:say("东西带来了吗？", me)
+        me:set("xx/talk", 3)
+        return 1
+    end
+
+    -- 其余话题（含空话题）交回原有流程
+    return self:base_do_talk(me, ask)
+end
+```
+
+状态不命中时整段走 `base_do_talk`。菜单内容随状态改变，修改后玩家下次点开该
+NPC 即可看到新菜单。
 
 ## 5. 战斗处理
 
@@ -285,7 +346,8 @@ load("item", "<模板>"):move(me)         -- 发物品
 1. **不用 `self:do_xxx()` 调用脚本自定义函数**。`self` 是 C++ userdata，
    方法表没有该函数时可能静默回退基类，表现为点击菜单没有反应。同文件用
    `local function` 直接调用，跨文件传函数值。
-2. **回调注册用 `set_inquiry_func`**，见 §4。
+2. **按状态出现的任务菜单一律用临时的菜单**，见 §4.1；只有第一层入口用
+   `set_inquiry_func`，见 §4。
 3. **`send_menu` 前先 `add_menu_item`**；点击后立即执行动作的菜单命令写
    `"$0动词 $1"`。
 4. **出口用 `add_object("door", ...)`**；room `name` 全局唯一，NPC `base_name`
@@ -310,6 +372,8 @@ load("item", "<模板>"):move(me)         -- 发物品
 | 症状 | 原因 | 处理 |
 |---|---|---|
 | 玩家询问话题时看到 `do_xxx` 字样 | 用 `set_inquiry` 传了函数名 | 改用 `set_inquiry_func` |
+| 任务选项谁都看得到，任务做完也还在 | 把按状态出现的选项用 `set_inquiry_func` 注册成了常驻的菜单 | 改用临时的菜单：任一能取到 `me` 的回调用 `add_menu_item` + `send_menu` 发出，见 §4.1 |
+| 点任务菜单项提示「未知的命令」 | 菜单项的命令没有能接住它的入口 | 裸关键词走 NPC 脚本的 `do_talk`，或把命令写成 `"$0动词 $1"` 走 `handle_action` |
 | 菜单点击后提示「未知的命令」 | `self:do_xxx()` 静默失败，或命令缺 `$1` | 改用 `local function`，或补 `"$0动词 $1"` |
 | `send_menu` 后没有菜单 | 之前没有 `add_menu_item`，或菜单为空 | 先添加菜单项 |
 | 应消耗的任务物品留在 NPC 手上 | `accept_object` 返回 1 但没有 `destruct` | 收下即用时调用 `destruct(ob)` |

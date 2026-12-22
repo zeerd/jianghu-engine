@@ -10,6 +10,9 @@
 // 旧版本必须保留可用，且三种失败各打一条不同的日志；重载结果的成败回传
 // （reload_script 的 reloaded 出参、自动重载的计数与实例通知门槛）也归
 // 本文件——失败不得被当成「已重载」上报。
+// 读取失败（文件缺席 / 读出空内容）的瞬态同归本文件：写方落盘窗口先等待
+// 重试且重试静默，一次变化事件只报一次错；失败落读取前的观测态，文件
+// 补写后下个心跳必须自愈装入新内容。
 //
 // 夹具：tests/unit/lua-tests/{npc,item,room,skill}/ 下的 t_error_* 夹具，
 // 每个回调都 error()，一条用例即可驱动整个报错面；通用挂点由用例直接往
@@ -906,6 +909,80 @@ TEST_F(LuaErrorPathTest, CheckForReload_DeletedFileLogsOnceThenStaysSilent)
     ASSERT_TRUE(engine->get_script_str_field(name, LUA_SCRIPT_ITEM, "version",
                                              version));
     EXPECT_EQ(version, "second") << "文件恢复后必须装入新版本";
+
+    std::remove(path.c_str());
+}
+
+// 写方落盘窗口的瞬态自愈：文件存在但读出空内容（非原子写「先清空再落笔」
+// 的开头窗口）时，重载等写方收尾重试一次，仍读不到才按失败语义报错、保留
+// 旧版本。一次变化事件只允许一条错误日志——重试本身静默。失败落的是读取
+// 前的观测态，写方落笔必然改变指纹，下个心跳据此重新触发并装入新内容。
+TEST_F(LuaErrorPathTest, ReloadReadRetry_EmptyFileFailsOnceThenHealsOnWrite)
+{
+    const char* name       = "t_emptyread_item";
+    const std::string path = "tests/unit/lua-tests/item/t_emptyread_item.lua";
+    write_file(path,
+               "return { create = function(self) end, version = \"first\" }\n");
+
+    CLuaEngine* engine = CLuaEngine::instance();
+    const int old_ref  = engine->load_script(name, LUA_SCRIPT_ITEM);
+    ASSERT_NE(old_ref, LUA_NOREF);
+
+    // 空转一遍：把其他夹具 mtime 漂移的条目同步掉，计数只归本条目
+    engine->check_for_reload();
+
+    // 写方清空、尚未落笔：读出空内容
+    write_file(path, "");
+    const char* needle = "Lua reload loadfile failed [t_emptyread_item]";
+    const int before   = count_log_hits(needle);
+    EXPECT_EQ(engine->check_for_reload(), 0) << "读不出内容不得计入重载数";
+    EXPECT_EQ(count_log_hits(needle), before + 1)
+        << "一次变化事件只报一次错：写方窗口的重试必须静默";
+
+    // 失败保留旧版本；按需加载命中旧引用，不新增报错
+    EXPECT_EQ(engine->load_script(name, LUA_SCRIPT_ITEM), old_ref);
+    EXPECT_EQ(count_log_hits(needle), before + 1);
+
+    // 写方落笔：指纹变化，下个心跳装入新版本（观测态没有把收尾吸收掉）
+    write_file(
+        path, "return { create = function(self) end, version = \"second\" }\n");
+    EXPECT_EQ(engine->check_for_reload(), 1);
+    std::string version;
+    ASSERT_TRUE(engine->get_script_str_field(name, LUA_SCRIPT_ITEM, "version",
+                                             version));
+    EXPECT_EQ(version, "second") << "写方收尾后必须自愈装入新内容";
+
+    std::remove(path.c_str());
+}
+
+// 首载语法错的负缓存与自愈：新名字 + 编译不过的内容 → 回 LUA_NOREF、打
+// 一条错误日志（等待写方的重试静默，一次尝试只允许一条），重复请求只回
+// 一行短错误；修好后按指纹变化自愈装入，无需清缓存。
+TEST_F(LuaErrorPathTest, FirstLoadCompileError_NegativeCachedThenHealsOnRepair)
+{
+    const char* name = "t_firstload_broken_item";
+    const std::string path
+        = "tests/unit/lua-tests/item/t_firstload_broken_item.lua";
+    write_file(path, "return { create = function(self) end\n");  // 缺 end
+
+    CLuaEngine* engine = CLuaEngine::instance();
+    {
+        ErrorLogProbe probe("Lua loadfile failed [t_firstload_broken_item]");
+        EXPECT_EQ(engine->load_script(name, LUA_SCRIPT_ITEM), LUA_NOREF);
+        probe.ExpectOnce();
+    }
+    {
+        // 负缓存命中：一行短错误，不再打完整回溯
+        ErrorLogProbe probe("[Lua] t_firstload_broken_item: ");
+        EXPECT_EQ(engine->load_script(name, LUA_SCRIPT_ITEM), LUA_NOREF);
+        probe.ExpectOnce();
+    }
+
+    // 修好：负缓存按指纹变化自愈，直接装入新内容
+    write_file(path, "return { create = function(self) end, healed = true }\n");
+    const int ref = engine->load_script(name, LUA_SCRIPT_ITEM);
+    EXPECT_NE(ref, LUA_NOREF) << "修复后首载必须成功";
+    EXPECT_TRUE(engine->get_script_bool_field(name, LUA_SCRIPT_ITEM, "healed"));
 
     std::remove(path.c_str());
 }

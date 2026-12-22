@@ -31,6 +31,15 @@ enum LuaScriptType {
     LUA_SCRIPT_DATA,  // 通用数据配置脚本（city_data, chanbanword 等）
 };
 
+// 文件快筛指纹：最后写时间（FILETIME，100ns 粒度）+ 字节数，取自同一次
+// 属性查询。秒级 st_mtime 会让「同一秒内的第二次编辑」与上次重载记录判相等、
+// 被快筛当成没变跳过；连续写入也可能落在同一时钟刻度，单靠 mtime 同样会漏——
+// 两者任一不同即放行到哈希确认。读取失败返回全 0（与任何真实指纹都不相等）。
+struct FileFingerprint {
+    long long mtime;
+    long long size;
+};
+
 struct LuaScript {
     std::string file;           // 脚本文件路径
     LuaScriptType type;         // 脚本类型
@@ -363,9 +372,12 @@ private:
     void dump_caller_info(const char* what);
 
     // 记录脚本加载失败（负缓存条目，ref=LUA_NOREF）：同一失败重复请求
-    // 只回一行短错误；文件内容变化（含从无到有）后 load_script 重试首载
+    // 只回一行短错误；文件内容变化（含从无到有）后 load_script 重试首载。
+    // fp + contentHash 必须是读取之前的观测值：读取之后文件再有任何变动，
+    // 下个心跳按指纹必然检出并重新触发（见 docs/design/lua-hot-reload.md §1）
     void record_script_load_failure(const std::string& compositeKey,
                                     const std::string& path, LuaScriptType type,
+                                    const FileFingerprint& fp,
                                     unsigned long contentHash,
                                     const char* errorMsg);
 

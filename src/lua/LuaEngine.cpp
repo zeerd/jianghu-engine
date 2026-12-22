@@ -44,15 +44,6 @@ CLuaEngine::CLuaEngine()
 
 CLuaEngine::~CLuaEngine() { shutdown(); }
 
-// 文件快筛指纹：最后写时间（FILETIME，100ns 粒度）+ 字节数，取自同一次
-// 属性查询。秒级 st_mtime 会让「同一秒内的第二次编辑」与上次重载记录判相等、
-// 被快筛当成没变跳过；连续写入也可能落在同一时钟刻度，单靠 mtime 同样会漏——
-// 两者任一不同即放行到哈希确认。读取失败返回全 0（与任何真实指纹都不相等）。
-struct FileFingerprint {
-    long long mtime;
-    long long size;
-};
-
 static FileFingerprint get_file_fingerprint(const char* path)
 {
     WIN32_FILE_ATTRIBUTE_DATA fad;
@@ -120,52 +111,116 @@ static void clear_loaded_shared_scripts(lua_State* L)
     lua_pop(L, 2);  // stack: (empty)
 }
 
-// 计算文件内容哈希（用于热重载检测，比 mtime 更可靠）
-static unsigned long get_file_hash(const char* path)
+// 读取文件全部字节：打不开返回 false（缺文件或被写方独占）；读出空内容
+// （非原子写先清空、尚未落笔）返回 true 且 out 为空——两种失败在判变口径
+// 下观测值不同（缺文件记 0、空内容记 5381），由调用方按各自观测态处理
+static bool read_file_bytes(const char* path, std::string& out)
 {
     FILE* fp = fopen(path, "rb");
-    if (!fp) return 0;
-
-    unsigned long hash = 5381;
-    int c;
-    while ((c = fgetc(fp)) != EOF) {
-        hash = ((hash << 5) + hash) + (unsigned char)c;  // djb2
-    }
-    fclose(fp);
-    return hash;
-}
-
-// 读取文件内容并转为 GBK 编码。
-// Lua 脚本源文件是 UTF-8，加载前转为 GBK 使 Lua 内部字符串与 C++ 一致，
-// 从而消除每次 Lua↔C++ API 调用时的 Utf8ToGbk/GbkToUtf8 开销。
-// 自动跳过 UTF-8 BOM（EF BB BF）。
-std::string load_file_as_gbk(const char* path)
-{
-    FILE* fp = fopen(path, "rb");
-    if (!fp) return "";
+    if (!fp) return false;
 
     fseek(fp, 0, SEEK_END);
     long size = ftell(fp);
     fseek(fp, 0, SEEK_SET);
     if (size <= 0) {
         fclose(fp);
-        return "";
+        out.clear();
+        return true;
     }
 
-    std::string utf8_content(size, '\0');
-    size_t read = fread(&utf8_content[0], 1, size, fp);
+    out.resize(size);
+    size_t read = fread(&out[0], 1, size, fp);
     fclose(fp);
-    utf8_content.resize(read);
+    out.resize(read);
+    return true;
+}
 
-    // 跳过 UTF-8 BOM（EF BB BF），否则 GBK 转换后会产生垃圾字符
+// djb2 字节哈希：热重载判变的统一口径（缺文件 0、空内容 5381）
+static unsigned long djb2_hash(const std::string& bytes)
+{
+    unsigned long hash = 5381;
+    for (size_t i = 0; i < bytes.size(); ++i) {
+        hash = ((hash << 5) + hash) + (unsigned char)bytes[i];  // djb2
+    }
+    return hash;
+}
+
+// 计算文件内容哈希（用于热重载检测，比 mtime 更可靠）
+static unsigned long get_file_hash(const char* path)
+{
+    std::string bytes;
+    if (!read_file_bytes(path, bytes)) return 0;
+    return djb2_hash(bytes);
+}
+
+// 跳过 UTF-8 BOM（EF BB BF），否则 GBK 转换后会产生垃圾字符
+static std::string utf8_source_to_gbk(const std::string& utf8_content)
+{
     size_t offset = 0;
-    if (read >= 3 && (unsigned char)utf8_content[0] == 0xEF
+    if (utf8_content.size() >= 3 && (unsigned char)utf8_content[0] == 0xEF
         && (unsigned char)utf8_content[1] == 0xBB
         && (unsigned char)utf8_content[2] == 0xBF) {
         offset = 3;
     }
-
     return utf8_to_gbk(utf8_content.c_str() + offset);
+}
+
+// 读取文件内容并转为 GBK 编码。
+// Lua 脚本源文件是 UTF-8，加载前转为 GBK 使 Lua 内部字符串与 C++ 一致，
+// 从而消除每次 Lua↔C++ API 调用时的 Utf8ToGbk/GbkToUtf8 开销。
+std::string load_file_as_gbk(const char* path)
+{
+    std::string bytes;
+    if (!read_file_bytes(path, bytes) || bytes.empty()) return "";
+    return utf8_source_to_gbk(bytes);
+}
+
+// 读取/编译失败后的写方收尾等待：非原子写（先清空再落笔）的开头窗口会被
+// 心跳与按需加载撞上，等一个短周期让写方落笔，重试即可读到完整内容
+static constexpr unsigned int SCRIPT_SOURCE_RETRY_DELAY_MS = 100;
+
+// 脚本源一次「读取 + 编译」尝试的结果：读不出（文件缺席 / 读出空内容）与
+// 编译不过（语法错）都可能只是写方落盘窗口的瞬态，调用方等待写方收尾后
+// 重试一次。fp 是读取之前观测的文件状态、hash 是本次读到字节的哈希（与
+// get_file_hash 同口径，含 BOM）：失败记录只允许用这对读取前的观测值——
+// 读取之后文件再有任何变动，下个心跳按指纹必然检出并重新触发，观测态不会
+// 把写方的收尾吸收掉（见 docs/design/lua-hot-reload.md §1）。
+// Ok 时编译好的 chunk 留在 L 栈顶，其余状态栈保持干净。
+enum class SourceAttemptStatus { Ok, ReadFailed, CompileFailed };
+
+struct SourceAttempt {
+    SourceAttemptStatus status = SourceAttemptStatus::ReadFailed;
+    FileFingerprint fp         = {0, 0};
+    unsigned long hash         = 0;
+    std::string gbk;
+    std::string compile_error;  // CompileFailed 时的编译错误原文
+};
+
+static SourceAttempt attempt_load_source(lua_State* L, const char* path)
+{
+    SourceAttempt attempt;
+    attempt.fp = get_file_fingerprint(path);
+
+    std::string bytes;
+    if (!read_file_bytes(path, bytes)) return attempt;  // 打不开：hash 记 0
+    attempt.hash = djb2_hash(bytes);
+    if (bytes.empty()) return attempt;  // 读出空内容：同走读取失败
+    attempt.gbk = utf8_source_to_gbk(bytes);
+
+    // chunkname 用 @+文件路径而非复合 key：@ 是 Lua 的文件来源标记，错误
+    // 信息与回溯按文件名格式化、全路径原样带出；与 gbk_file_loader 同口径
+    const std::string chunkname = std::string("@") + path;
+    if (luaL_loadbuffer(L, attempt.gbk.c_str(), attempt.gbk.size(),
+                        chunkname.c_str())
+        != LUA_OK) {
+        const char* err       = lua_tostring(L, -1);
+        attempt.compile_error = err ? err : "";
+        lua_pop(L, 1);
+        attempt.status = SourceAttemptStatus::CompileFailed;
+        return attempt;
+    }
+    attempt.status = SourceAttemptStatus::Ok;
+    return attempt;
 }
 
 // Lua require 系统的 GBK 文件加载器。
@@ -847,24 +902,26 @@ int CLuaEngine::load_script(const char* name, LuaScriptType type)
         }
     }
 
-    // 缓存未命中：此处才整文件读盘算哈希
-    unsigned long hash = get_file_hash(path.c_str());
-
-    // 首次加载：读取文件 → UTF-8 转 GBK → 加载到 Lua
-    std::string gbkContent = load_file_as_gbk(path.c_str());
-    if (gbkContent.empty()) {
+    // 缓存未命中：此处才整文件读盘、编译
+    SourceAttempt attempt = attempt_load_source(m_state, path.c_str());
+    if (attempt.status == SourceAttemptStatus::ReadFailed) {
         // 找不到事件：扫描树可能没收录刚放进子目录的文件——失败驱动重扫
         // 后重解析，新路径读得到就按新路径继续本次首载（不循环，仍读不到
         // 才按原语义落负缓存）
         rescan_on_miss();
         std::string resolved = get_script_path(name, type);
         if (resolved != path) {
-            path       = resolved;
-            hash       = get_file_hash(path.c_str());
-            gbkContent = load_file_as_gbk(path.c_str());
+            path    = resolved;
+            attempt = attempt_load_source(m_state, path.c_str());
         }
     }
-    if (gbkContent.empty()) {
+    if (attempt.status != SourceAttemptStatus::Ok) {
+        // 读不出或编译不过先当写方落盘窗口：等写方收尾重试一次，读到且
+        // 编译过就按正常首载继续，仍失败才落负缓存（重试本身不报错）
+        Sleep(SCRIPT_SOURCE_RETRY_DELAY_MS);
+        attempt = attempt_load_source(m_state, path.c_str());
+    }
+    if (attempt.status == SourceAttemptStatus::ReadFailed) {
         // 诊断信息：名字是否在扫描树中、roots
         // 配置，便于定位是数据残留还是目录配置问题
         LOG_ERROR(
@@ -877,22 +934,23 @@ int CLuaEngine::load_script(const char* name, LuaScriptType type)
         // 打印调用来源：哪个脚本哪一行 / 哪个 C++ 函数触发了这次加载
         dump_caller_info(name);
         LOG_ERROR("[Lua] %s: %s", name, "cannot read file");
-        record_script_load_failure(compositeKey, path, type, hash,
-                                   "cannot read file");
+        record_script_load_failure(compositeKey, path, type, attempt.fp,
+                                   attempt.hash, "cannot read file");
         return LUA_NOREF;
     }
-    // chunkname 用 @+文件路径而非复合 key：@ 是 Lua 的文件来源标记，错误
-    // 信息与回溯按文件名格式化、全路径原样带出；与 gbk_file_loader 同口径
-    const std::string chunkname = "@" + path;
-    if (luaL_loadbuffer(m_state, gbkContent.c_str(), gbkContent.size(),
-                        chunkname.c_str())
-        != LUA_OK) {
-        const char* err = lua_tostring(m_state, -1);
-        LOG_ERROR("Lua loadfile failed [%s]: %s", name, err ? err : "unknown");
-        LOG_ERROR("[Lua] %s: %s", name, err ? err : "unknown syntax error");
-        lua_pop(m_state, 1);
-        record_script_load_failure(compositeKey, path, type, hash,
-                                   err ? err : "unknown syntax error");
+    if (attempt.status == SourceAttemptStatus::CompileFailed) {
+        LOG_ERROR("Lua loadfile failed [%s]: %s", name,
+                  attempt.compile_error.empty()
+                      ? "unknown"
+                      : attempt.compile_error.c_str());
+        LOG_ERROR("[Lua] %s: %s", name,
+                  attempt.compile_error.empty()
+                      ? "unknown syntax error"
+                      : attempt.compile_error.c_str());
+        record_script_load_failure(
+            compositeKey, path, type, attempt.fp, attempt.hash,
+            attempt.compile_error.empty() ? "unknown syntax error"
+                                          : attempt.compile_error.c_str());
         return LUA_NOREF;
     }
 
@@ -907,7 +965,8 @@ int CLuaEngine::load_script(const char* name, LuaScriptType type)
         LOG_ERROR("Lua pcall failed [%s]: %s", name, err ? err : "unknown");
         LOG_ERROR("[Lua] %s: %s", name, err ? err : "unknown runtime error");
         lua_pop(m_state, 1);
-        record_script_load_failure(compositeKey, path, type, hash,
+        record_script_load_failure(compositeKey, path, type, attempt.fp,
+                                   attempt.hash,
                                    err ? err : "unknown runtime error");
         return LUA_NOREF;
     }
@@ -916,8 +975,8 @@ int CLuaEngine::load_script(const char* name, LuaScriptType type)
         LOG_ERROR("Lua script %s must return a table", name);
         LOG_ERROR("[Lua] %s: %s", name, "script must return a table");
         lua_pop(m_state, 1);
-        record_script_load_failure(compositeKey, path, type, hash,
-                                   "script must return a table");
+        record_script_load_failure(compositeKey, path, type, attempt.fp,
+                                   attempt.hash, "script must return a table");
         return LUA_NOREF;
     }
 
@@ -928,10 +987,9 @@ int CLuaEngine::load_script(const char* name, LuaScriptType type)
     script.file        = path;
     script.type        = type;
     script.ref         = ref;
-    script.contentHash = hash;
-    FileFingerprint fp = get_file_fingerprint(path.c_str());
-    script.mtime       = fp.mtime;
-    script.file_size   = fp.size;
+    script.contentHash = attempt.hash;
+    script.mtime       = attempt.fp.mtime;
+    script.file_size   = attempt.fp.size;
     script.loaded      = true;
     // 标记来源：默认目录的脚本不参与自动热重载
     script.fromDefault      = is_default_sourced(compositeKey, path);
@@ -943,6 +1001,7 @@ int CLuaEngine::load_script(const char* name, LuaScriptType type)
 void CLuaEngine::record_script_load_failure(const std::string& compositeKey,
                                             const std::string& path,
                                             LuaScriptType type,
+                                            const FileFingerprint& fp,
                                             unsigned long contentHash,
                                             const char* errorMsg)
 {
@@ -951,7 +1010,6 @@ void CLuaEngine::record_script_load_failure(const std::string& compositeKey,
     script.type        = type;
     script.ref         = LUA_NOREF;
     script.contentHash = contentHash;
-    FileFingerprint fp = get_file_fingerprint(path.c_str());
     script.mtime       = fp.mtime;
     script.file_size   = fp.size;
     script.loaded      = false;
@@ -963,14 +1021,16 @@ void CLuaEngine::record_script_load_failure(const std::string& compositeKey,
     m_scripts[compositeKey] = script;
 }
 
-// 失败尝试也落本次观测到的文件状态（mtime + 内容哈希）：热重载观察者以
-// 这两个字段判「文件变了才重试」。失败若沿用旧版本的观测值，已删除或
-// 持续损坏的文件会与旧值永久不等——每个心跳重试一次，报错按心跳节拍
-// 刷屏。观测态前进后观察者静默等待；文件恢复或修复必然改变观测态，届时
-// 自动重新触发重载。旧 ref 仍按「失败保留旧版本」原地保留。
-static void record_observed_file_state(LuaScript& script, unsigned long hash)
+// 失败尝试也落观测态：热重载观察者以 mtime+内容哈希判「文件变了才重试」。
+// 沿用旧版本的观测值，已删除或持续损坏的文件会与旧值永久不等——每个心跳
+// 重试一次，报错按心跳节拍刷屏。观测态取读取之前的观测值（attempt.fp /
+// attempt.hash）：读取之后文件再有任何变动，下个心跳按指纹必然检出并重新
+// 触发，观测态不会把写方的收尾吸收掉。旧 ref 仍按「失败保留旧版本」原地
+// 保留。
+static void record_observed_file_state(LuaScript& script,
+                                       const FileFingerprint& fp,
+                                       unsigned long hash)
 {
-    FileFingerprint fp = get_file_fingerprint(script.file.c_str());
     script.mtime       = fp.mtime;
     script.file_size   = fp.size;
     script.contentHash = hash;
@@ -997,20 +1057,24 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
     script.file = get_script_path(bareName, script.type);
 
     // 先尝试加载新脚本（不释放旧引用，语法错误时保留旧版本）
-    unsigned long hash     = get_file_hash(script.file.c_str());
-    std::string gbkContent = load_file_as_gbk(script.file.c_str());
-    if (gbkContent.empty()) {
+    SourceAttempt attempt = attempt_load_source(m_state, script.file.c_str());
+    if (attempt.status == SourceAttemptStatus::ReadFailed) {
         // 找不到事件：文件可能被挪进子目录而扫描树尚未收录——失败驱动重扫
         // 后重解析，读得到新路径就按新路径继续本次重载
         rescan_on_miss();
         std::string resolved = get_script_path(bareName, script.type);
         if (resolved != script.file) {
             script.file = resolved;
-            hash        = get_file_hash(script.file.c_str());
-            gbkContent  = load_file_as_gbk(script.file.c_str());
+            attempt     = attempt_load_source(m_state, script.file.c_str());
         }
     }
-    if (gbkContent.empty()) {
+    if (attempt.status != SourceAttemptStatus::Ok) {
+        // 读不出或编译不过先当写方落盘窗口：等写方收尾重试一次，读到且
+        // 编译过就按正常重载继续，仍失败才按原语义保留旧版本（重试不报错）
+        Sleep(SCRIPT_SOURCE_RETRY_DELAY_MS);
+        attempt = attempt_load_source(m_state, script.file.c_str());
+    }
+    if (attempt.status == SourceAttemptStatus::ReadFailed) {
         // 读不到文件：没有任何错误对象入栈，弹栈会破坏 Lua 栈
         script.hasError  = true;
         script.errorMsg  = "cannot read file";
@@ -1023,20 +1087,14 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
             m_script_map.count(compositeKey) ? "YES" : "NO");
         dump_caller_info(bareName);
         LOG_ERROR("[Lua] %s: %s", bareName, script.errorMsg.c_str());
-        record_observed_file_state(script, hash);
+        record_observed_file_state(script, attempt.fp, attempt.hash);
         return script.ref;  // 文件缺失，保留旧版本
     }
-
-    // chunkname 用 @+文件路径：与 load_script 同口径，错误消息按文件名
-    // 格式化、全路径原样带出，chunk 来源即可定位到文件
-    const std::string reload_chunkname = "@" + script.file;
-    if (luaL_loadbuffer(m_state, gbkContent.c_str(), gbkContent.size(),
-                        reload_chunkname.c_str())
-        != LUA_OK) {
+    if (attempt.status == SourceAttemptStatus::CompileFailed) {
         // 语法错误，记录错误状态，保留旧版本
-        const char* err  = lua_tostring(m_state, -1);
-        script.hasError  = true;
-        script.errorMsg  = err ? err : "unknown syntax error";
+        script.hasError = true;
+        script.errorMsg = attempt.compile_error.empty() ? "unknown syntax error"
+                                                        : attempt.compile_error;
         script.errorTime = time(NULL);
         // 诊断信息：保留版本引用、文件时间戳、hash、名字是否在扫描树中
         LOG_ERROR(
@@ -1045,12 +1103,12 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
             bareName, (int)script.ref, script.mtime,
             (unsigned long)script.contentHash,
             m_script_map.count(compositeKey) ? "YES" : "NO",
-            err ? err : "unknown");
+            attempt.compile_error.empty() ? "unknown"
+                                          : attempt.compile_error.c_str());
         // 打印调用来源：哪个脚本哪一行 / 哪个 C++ 函数触发了这次重载
         dump_caller_info(bareName);
         LOG_ERROR("[Lua] %s: %s", bareName, script.errorMsg.c_str());
-        lua_pop(m_state, 1);
-        record_observed_file_state(script, hash);
+        record_observed_file_state(script, attempt.fp, attempt.hash);
         return script.ref;  // 语法错误，保留旧版本
     }
 
@@ -1069,7 +1127,7 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
                   bareName, err ? err : "unknown");
         LOG_ERROR("[Lua] %s: %s", bareName, script.errorMsg.c_str());
         lua_pop(m_state, 1);
-        record_observed_file_state(script, hash);
+        record_observed_file_state(script, attempt.fp, attempt.hash);
         return script.ref;  // 运行错误，保留旧版本
     }
 
@@ -1082,7 +1140,7 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
                   bareName);
         LOG_ERROR("[Lua] %s: %s", bareName, script.errorMsg.c_str());
         lua_pop(m_state, 1);
-        record_observed_file_state(script, hash);
+        record_observed_file_state(script, attempt.fp, attempt.hash);
         return script.ref;  // 返回类型错误，保留旧版本
     }
 
@@ -1091,10 +1149,9 @@ int CLuaEngine::reload_script(const char* compositeKey, bool* reloaded)
         luaL_unref(m_state, LUA_REGISTRYINDEX, script.ref);
 
     script.ref         = luaL_ref(m_state, LUA_REGISTRYINDEX);
-    script.contentHash = hash;
-    FileFingerprint fp = get_file_fingerprint(script.file.c_str());
-    script.mtime       = fp.mtime;
-    script.file_size   = fp.size;
+    script.contentHash = attempt.hash;
+    script.mtime       = attempt.fp.mtime;
+    script.file_size   = attempt.fp.size;
     script.loaded      = true;
     script.hasError    = false;
     script.errorMsg.clear();
