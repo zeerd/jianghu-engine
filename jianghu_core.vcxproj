@@ -314,8 +314,7 @@
     <ClCompile Include="src\char\SetupChar.cpp" />
     <ClCompile Include="src\user\User.cpp" />
     <ClCompile Include="src\user\UserMgr.cpp" />
-    <ClCompile Include="src\config\PartyConfig.cpp" />
-    <ClCompile Include="src\config\ServerConfig.cpp" />
+    <ClCompile Include="src\config\GameConfig.cpp" />
     <!-- combat -->
     <ClCompile Include="src\combat\Attack.cpp" />
     <ClCompile Include="src\combat\AutoFight.cpp" />
@@ -428,8 +427,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="src\config\MainConfig.h" />
-    <ClInclude Include="src\config\PartyConfig.h" />
-    <ClInclude Include="src\config\ServerConfig.h" />
+    <ClInclude Include="src\config\GameConfig.h" />
     <ClInclude Include="src\engine\Channel.h" />
     <ClInclude Include="src\engine\BanlistManager.h" />
     <ClInclude Include="src\engine\ChatChannel.h" />

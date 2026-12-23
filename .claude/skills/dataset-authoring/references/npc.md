@@ -101,7 +101,7 @@ end
 ```
 
 - **不调用 `self:die("base")`，就不会生成尸体，也不会结算击杀经验**。
-  镜像 NPC 等刻意不调用基础流程的例外，见 `mirror_base` 的模块注释。
+  镜像 NPC 等会刻意不调用基础流程，这类例外见 `mirror_base` 的模块注释。
 - 击杀者通过 `find("object", self:query("last_damage_from", "T"))` 查找，
   并用 `self:querystr("owner") == me:id(1)` 核对归属。
 - 固定击杀经验使用 `set("nk_bonus", N)`，由 `hooks.pre_kill_reward` 发放，
@@ -113,7 +113,7 @@ end
   `perform_action()` 使用绝招，参考 `lua-sample/npc/sample_bandit_low.lua`。
 - 没有技能体系的动物通过 `self:set_beast_verbs({ "poke" })` 指定允许使用的内置动作。
 - `/kill` 会双向调用 `set_killer`，将对方加入追杀名单；`/fight` 不修改该名单。
-  查询使用 `is_killing`，清除使用 `remove_all_killer`。
+  查询追杀名单用 `is_killing`，清除用 `remove_all_killer`。
 - 镜像 NPC 使用 `require("npc.mirror_base")`，并在文件末尾调用
   `mirror_base.install(npc)`。**必须等全部自定义函数定义完再调用 `install`**：
   它只补充缺失的回调，提前调用会使后续定义覆盖错误的函数。

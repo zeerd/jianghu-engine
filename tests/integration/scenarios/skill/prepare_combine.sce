@@ -6,7 +6,7 @@
 #     路径（CmdWizardSystem::set_skill）
 #   CCmdStandard::enable 的 hand / unarmed 两槽（skill_map 新增映射）
 #   CCmdStandard::prepare 的**成功**分支：can_prepare_combine → CLuaSkill::
-#   valid_combine 脚本字段（hand_adv/unarmed_adv 双侧声明）——与
+#   valid_combine 脚本字段（hand_adv 与 unarmed_adv 都声明了该字段）——与
 #   enable_practice.sce 的「无字段回落 0 → 这两种拳术技能不能组合」拒绝分支
 #   成对成反，正反两面都有断言
 #   CCombatd::fight 的连击分支：无武器且 prepare_count>1 → TYPE_QUICK

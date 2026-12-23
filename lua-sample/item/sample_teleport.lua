@@ -58,7 +58,7 @@ return {
         self:set("uses", 5) -- 可使用 5 次
     end,
 
-    -- init(self)：记主——放在身上时把持有者写进 owner，引擎据此拒卖
+    -- init(self)：放在身上时把持有者写进 owner，引擎据此拒卖
     -- （Vendor 读到 owner 即回「这样东西不能卖」），防传送符被转卖套现
     init = function(self)
         self:base_init()

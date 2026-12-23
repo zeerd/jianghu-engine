@@ -7,7 +7,7 @@
 #include <functional>
 
 #include "CmdHandle.h"
-#include "PartyConfig.h"
+#include "GameConfig.h"
 
 // 自由函数声明
 bool verify_user(const char* userid, const char* passwd);

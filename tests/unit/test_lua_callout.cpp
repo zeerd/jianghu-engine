@@ -176,7 +176,7 @@ protected:
         return id;
     }
 
-    // 读取回调写入的 Lua 全局量（未写入时为 0）
+    // 读取回调写入的 Lua 全局变量（未写入时为 0）
     int LuaInt(const char* name)
     {
         lua_getglobal(L, name);

@@ -21,8 +21,8 @@
 #include "User.h"
 #include "mock/mock_database.h"
 #include "mock/mock_itemmgr.h"
-#include "IniParser.h"    // g_ini_data（share_exp 翻转）
-#include "PartyConfig.h"  // CPartyConfig::init
+#include "IniParser.h"   // g_ini_data（share_exp 翻转）
+#include "GameConfig.h"  // CGameConfig::init
 #include "test_lua_env.h"
 #include "test_scoped_room.h"
 #include "test_state_recorder.h"  // 分红/播报的可观察面
@@ -234,7 +234,7 @@ protected:
         g_current_time = 1000000;  // pending/PK、kill_time 可观测
         // 分享用例可能翻转 share_exp，逐用例复位为默认开
         g_ini_data["party"].clear();
-        CPartyConfig::init();
+        CGameConfig::init();
         room = new CContainer();
         room->set_name("旷野", "reward_party_room");
         room->set("infinity", 1);
@@ -273,7 +273,7 @@ protected:
         delete room;
         g_current_time = m_saved_time;
         g_ini_data["party"].clear();
-        CPartyConfig::init();  // 兜底复位共享配置
+        CGameConfig::init();  // 兜底复位共享配置
     }
     // 室内盟友：带战斗中标（进入 nk_gain 的组队收集循环）
     StateRecordingUser* MakeAlly(const char* id, long exp, long team)
@@ -392,7 +392,7 @@ TEST_F(RewardPartyTest, NkGain_PartyMasterBranch_SoloReward)
 TEST_F(RewardPartyTest, NkGain_ShareExpOff_PartyDenied_CoupleExempt)
 {
     g_ini_data["party"]["share_exp"] = "no";
-    CPartyConfig::init();
+    CGameConfig::init();
     killer->set_temp("party/number", 2);
     victim->set_temp("last_fainted_from", "rk1");
     EXPECT_EQ(0, g_reward.nk_gain(killer, victim))
@@ -401,7 +401,7 @@ TEST_F(RewardPartyTest, NkGain_ShareExpOff_PartyDenied_CoupleExempt)
     victim->set("combat_exp", (long)700000);
     EXPECT_GT(g_reward.nk_gain(killer, victim), 0) << "夫妻组队不受限";
     g_ini_data["party"].clear();
-    CPartyConfig::init();
+    CGameConfig::init();
 }
 // ---------------- nk_gain：折算分子取受害者实战经验 ----------------
 // 档位 nkgain 与有效经验 combat_exp 是两个量：档位定量级、历练定能否折出
@@ -551,7 +551,7 @@ TEST_F(RewardPartyTest, KillerReward_PkSettle_TitlesAndRoomTell)
         << "lose=126 经 kill_settle 双倍后入账";
     EXPECT_EQ(252, pvic->query("kill/pklose"));
     EXPECT_EQ(1, pvic->query("pds"));
-    EXPECT_EQ(0, pvic->query_temp("pending/PK")) << "双侧 PK 标被清";
+    EXPECT_EQ(0, pvic->query_temp("pending/PK")) << "双方 PK 标被清";
     EXPECT_EQ(0, killer->query_temp("pending/PK"));
     EXPECT_EQ(0, killer->query("kill/free")) << "pkreward=1 时不追打 pk_reward";
     EXPECT_EQ(g_current_time, pvic->query("kill/kill_time"));

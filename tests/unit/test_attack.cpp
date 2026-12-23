@@ -904,7 +904,7 @@ TEST_F(FamilySetTest, PreLandArgs_MatchContract)
 }
 
 // ====================================================================
-// 深路：resolve_dodge 分支矩阵 / send_verbose_debug 双侧 /
+// 深路：resolve_dodge 分支矩阵 / send_verbose_debug 攻守双方 /
 //       calculate_damage 的 hooks.pre_damage 覆盖
 // ====================================================================
 
@@ -1063,7 +1063,7 @@ TEST_F(AttackDeepTest, SendVerboseDebugBothSidesAndDamageStates)
 
     AttackTestPeer::call_send_verbose_debug(attack, ctx);
 
-    SUCCEED() << "verbose 双侧双态消息已发出";
+    SUCCEED() << "verbose 攻守双方、两种状态的消息已发出";
 }
 
 TEST_F(AttackDeepTest, CalculateDamageHookOverrides)

@@ -20,7 +20,7 @@ int CCmdUser::party(CChar* me, int32_t target, char* arg)
         return notify_fail(
             "你现在正在与别人队伍中，要想自己组建队伍需要先行离队。");
 
-    if (me->query_temp("party/number") >= CPartyConfig::max_members())
+    if (me->query_temp("party/number") >= CGameConfig::max_members())
         return notify_fail("已经邀请了这么多的队友，足够闯荡江湖了吧？");
 
     if (EQUALSTR(target_char->querystr_temp("party/master"),
@@ -277,7 +277,7 @@ int CCmdUser::pair(CChar* me, int32_t target, char* arg)
     mapping_value_t wholv = target_char->query("level");
 
     if (EQUALSTR(me->id(1), myid) && EQUALSTR(target_char->id(1), yourid)
-        && (abs(melv - wholv) <= CPartyConfig::couple_level_diff())) {
+        && (abs(melv - wholv) <= CGameConfig::couple_level_diff())) {
         int result = party(me, target, arg);
         if (result) me->set_temp("party/couple", 1);
         return result;
@@ -297,7 +297,7 @@ int CCmdUser::accept_pair(CChar* me, int32_t target, char* arg)
     mapping_value_t wholv = target_char->query("level");
 
     if (EQUALSTR(me->id(1), myid) && EQUALSTR(target_char->id(1), yourid)
-        && (abs(melv - wholv) <= CPartyConfig::couple_level_diff())) {
+        && (abs(melv - wholv) <= CGameConfig::couple_level_diff())) {
         int result = accept_party(me, target, arg);
         if (result) me->set_temp("party/couple", 1);
         return result;

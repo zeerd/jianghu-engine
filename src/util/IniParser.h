@@ -7,6 +7,7 @@
  */
 
 #include <stdio.h>
+#include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
 #include <string>
@@ -103,6 +104,15 @@ static inline int ini_get_int(const char* section, const char* key, int def)
     const char* v = ini_get(section, key, NULL);
     if (!v) return def;
     return atoi(v);
+}
+
+// 获取 64 位整数值（金额等槽位域配置项，值域超过 int 时用它）
+static inline int64_t ini_get_int64(const char* section, const char* key,
+                                    int64_t def)
+{
+    const char* v = ini_get(section, key, NULL);
+    if (!v) return def;
+    return strtoll(v, NULL, 10);
 }
 
 // 获取布尔值（true/1/yes/on 为真）

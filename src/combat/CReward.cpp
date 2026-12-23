@@ -11,7 +11,7 @@
 #include "Container.h"
 #include "Global.h"
 #include "LuaHook.h"
-#include "PartyConfig.h"
+#include "GameConfig.h"
 
 extern int g_current_time;
 
@@ -159,7 +159,7 @@ exp_t CReward::nk_gain(CChar* killer, CChar* victim)
     CUser* player3 = nullptr;
 
     // 如果配置关闭组队经验，且击杀者处于组队中，直接返回 0
-    if (!CPartyConfig::share_exp()) {
+    if (!CGameConfig::share_exp()) {
         if (killer->querystr_temp("party/master")[0]
             || killer->query_temp("party/number")) {
             // 夫妻组队不受 share_exp 限制
@@ -238,7 +238,7 @@ exp_t CReward::nk_gain(CChar* killer, CChar* victim)
     mapping_value_t cx           = killer->query("combat_exp");
 
     // 假如玩家处于组队状态且启用经验共享
-    if (CPartyConfig::share_exp() && killer->query_temp("party/number")) {
+    if (CGameConfig::share_exp() && killer->query_temp("party/number")) {
         CContainer* env1       = killer->environment();
         const DTItemList* list = env1->get_item_list();
         for (auto val : *list) {

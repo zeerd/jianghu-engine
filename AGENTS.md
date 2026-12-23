@@ -16,8 +16,8 @@
 
 ## 编码规范/风格
 
-遵循`.claude/rules/copilot-instructions.md`中的指令文件。
-遵循`.claude/rules/naming.instructions.md`中的指令文件。
+按`.claude/rules/copilot-instructions.md`中的指令执行。
+按`.claude/rules/naming.instructions.md`中的指令执行。
 
 ### 文件编码（BOM）
 

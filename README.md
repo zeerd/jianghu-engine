@@ -30,7 +30,7 @@ C++ 实现核心驱动（网络、战斗、属性、持久化等），具体游�
 
 ## 构建
 
-支持 **Win32** 与 **x64**，默认（生产同构）的是 **x64**。使用 Visual Studio 2026 打开
+支持 **Win32** 与 **x64**，默认使用生产同构的 **x64**。使用 Visual Studio 2026 打开
 `jianghu.sln`，或命令行：
 
 ```cmd
@@ -159,7 +159,7 @@ TCP 文本协议：`\t` 分隔、GBK 编码、XOR 混淆，`&C=N&<键>=<值>&`
 
 ## 测试
 
-Google Test；引擎测试源码放在 `tests/unit/`（`test_<功能>.cpp`），
+单元测试用 Google Test：引擎测试源码放在 `tests/unit/`（`test_<功能>.cpp`），
 CLI 测试源码放在 `cli/tests/`（`<功能>_test.cc`）。
 集成测试（CLI 无头剧本 + 真实服务器 + OpenCppCoverage）入口在仓库根的
 `run-integration-tests.ps1`，剧本与专用配置在 `tests/integration/`。

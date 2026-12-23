@@ -15,8 +15,7 @@
 #include "IniParser.h"
 #include "../util/Logger.h"
 #include "ItemMgr.h"
-#include "../config/PartyConfig.h"
-#include "../config/ServerConfig.h"
+#include "../config/GameConfig.h"
 
 #include <process.h>
 #include <cstdlib>
@@ -103,11 +102,8 @@ int init_game(const char* ipaddress, const char* name, const char* password)
     logger_set_level(logger_level_from_str(ini_get("log", "level", "trace")));
     logger_set_path(ini_get("log", "path", "log"));
 
-    // 初始化组队配置
-    CPartyConfig::init();
-
-    // 初始化玩法开关
-    CServerConfig::init();
+    // 读入 config.ini 的 [server] / [party] / [bank] 配置
+    CGameConfig::init();
 
     srand((unsigned)time(NULL));
     g_current_time = g_boot_time = static_cast<int>(time(NULL));

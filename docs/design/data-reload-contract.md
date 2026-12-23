@@ -30,7 +30,7 @@
 | 1.5 | 玩家背包（`m_item_list` + `auto_load` 键） | **`CUser`/`CChar` 的 `m_item_list`**，每角色一份；`auto_load` 键在其 `_M` 里 | 玩家 | 是（`jianghudb`） | 不碰 | 定住 | |
 | 1.6 | 装备槽 `m_equip_list` + 物品 `equipped` 键 | **`CChar` 成员**（`src/char/Char.h:264`），每角色一份；`equipped` 键在物品自己的 `_M` 里 | 玩家 | 否（靠 `equipped` 恢复） | 不碰 | 定住 | |
 | 1.7 | 角色技能四表 `skills/learned/skill_map/skill_prepare` | **`CChar` 成员**，每角色一份 | 玩家（学习动作） | 是（`cc_savedata`） | 不碰（reload all 清的是技能**定义**缓存 `g_skill_list`，与本行两回事） | 定住 | |
-| 1.8 | callout 队列 `m_callout_list` | **`CContainer` 成员**（`Container.h:199`），每个容器实例一份（房间/角色/NPC/物品都有） | 脚本 `call_out` 注册 | 否 | **不迁移**：重载成功即旧 ref 失效，挂起回调被丢 | 需裁定（改了脚本，已挂起回调跟不跟） | |
+| 1.8 | callout 队列 `m_callout_list` | **`CContainer` 成员**（`Container.h:199`），每个容器实例一份（房间/角色/NPC/物品都有） | 脚本 `call_out` 注册 | 否 | **不迁移**：重载成功即旧 ref 失效，挂起回调被丢 | 需裁定（改了脚本后，已挂起的回调是否跟随） | |
 | 1.9 | NPC 问询表 `m_list_lua_inquiry` | **`CLuaNpcT` 成员**（`src/lua/LuaNpc.h:179`），每个 Lua NPC 实例一份 | 脚本（`set_inquiry`） | 否 | 只增不减——脚本删掉的 topic 残留 | 刷新 | |
 | 1.10 | 心跳注册链 `g_heart_beat` | **进程全局一条链**（成员为对象指针，`src/engine/HeartBeat.cpp` 遍历） | 运行期（setup/战斗入链） | 否 | 不碰 | 定住 | |
 
@@ -69,8 +69,8 @@
 
 | # | 数据 | 持有者（作用域） | 权威源 | 落盘 | reload 现状 | 我的建议 | 你的裁定 |
 |---|---|---|---|---|---|---|---|
-| 5.1 | 房间实例缓存 `g_room_list` | **进程全局**（`src/object/Global.cpp:31`），key=`base_name`，每注册名一份实例 | 实例（由脚本 `create` 建出） | 否 | **永不重建** ← 门问题的根 | 需裁定（实例要不要随重载重建/重装配） | |
-| 5.2 | 脚本缓存 `m_scripts` + `package.loaded` | **`CLuaEngine` 成员 + Lua 状态**，进程单例 | 脚本文件 | 否 | 刷新（这正是 reload 的本职） | 刷新 | |
+| 5.1 | 房间实例缓存 `g_room_list` | **进程全局**（`src/object/Global.cpp:31`），key=`base_name`，每注册名一份实例 | 实例（由脚本 `create` 建出） | 否 | **永不重建** ← 门问题的根源 | 需裁定（实例要不要随重载重建/重装配） | |
+| 5.2 | 脚本缓存 `m_scripts` + `package.loaded` | **`CLuaEngine` 成员 + Lua 状态**，进程单例 | 脚本文件 | 否 | 刷新（这正是 reload 的职责） | 刷新 | |
 | 5.3 | 技能定义缓存 `g_skill_list`、condition 缓存 `g_condition_list` | **进程全局**（`Global.cpp:32-33`），按名各一份 | 脚本 | 否 | 单发按名摘除 / `reload all` 整清 | 刷新 | |
 | 5.4 | 房间中文地名索引 | **`CLuaEngine` 成员**，进程单例 | 脚本 `name` | 否 | 三条路径都重建 | 刷新 | |
 | 5.5 | 命令分发器已解析缓存 | Lua 命令分发器 + C++ 已解析缓存，进程单例 | 脚本 `command/*.lua` | 否 | **只 `reload all` 刷，单发不刷** | 需裁定（单发是否也该刷） | |

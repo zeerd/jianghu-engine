@@ -24,8 +24,8 @@
 
 另有一门**基础**技能由默认脚本目录提供：毒术（`lua-default/skill/basic/poison.lua`，
 按 script_root → default_script_root 回退加载）。涂毒
-（`item/poison_base.lua` 的 `do_mo`）以 `query_skill("poison") > 0` 为准入，
-没有它涂毒只会把毒抹到自己手上；等级同时是毒效时效（登记 `remove_effect`
+（`item/poison_base.lua` 的 `do_mo`）以 `query_skill("poison") > 0` 作为准入条件，
+没有它涂毒只会把毒抹到自己手上；技能等级同时决定毒效持续时间（登记 `remove_effect`
 的拍数）。
 
 ## 共享模块（require）
@@ -64,7 +64,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 | 房间公共 | `room/sample_room_common.lua` | 通用 do_look |
 | 秘籍公共 | `item/sample_book_common.lua` | 数据驱动创建 |
 | 食物基类 | `item/food_base.lua`（lua-default） | 包子复用：吃食判定 + 回血回气 + 吃完销毁 |
-| 毒药基类 | `item/poison_base.lua`（lua-default） | 蛇胆复用：观察（剩余次数 + 涂毒菜单）、涂毒 `do_mo`、毒效 `remove_effect`；**服下走自己的 `handle_action`**（`poison_base.handle_action` 的 use 分支会抢在 use 命令之前拦下、丢掉即时双损伤） |
+| 毒药基类 | `item/poison_base.lua`（lua-default） | 蛇胆复用：观察（剩余次数 + 涂毒菜单）、涂毒 `do_mo`、毒效 `remove_effect`；**服下走自己的 `handle_action`**（`poison_base.handle_action` 的 use 分支会在 use 命令之前把它拦下，丢掉即时双损伤） |
 
 ## 物品体系
 
@@ -110,17 +110,17 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 `room/sample_resident.lua` 演示引擎的**居民区**房间：脚本声明
 `type = "resident"`，并在 return 前调用 `room/resident_base.lua` 的 `install`
 装配通用逻辑（`require` + `install`），玩家在住宅区
-申请成为本城居民，缴银登记房屋后即可「回家」进入自己的宅院。
+申请成为本城居民，缴纳银两登记房屋后即可「回家」进入自己的宅院。
 
 | 场景 | 文件 | 说明 |
 |------|------|------|
-| 青云城住宅区 | `room/sample_resident.lua` | `type = "resident"`（脚本自装 `install` 属区逻辑）；`resident="青云"` 是城名；山脚有门可进；驻守月老（`sample_marriage`）演示结婚/离婚 |
+| 青云城住宅区 | `room/sample_resident.lua` | `type = "resident"`（脚本自行调用 `install` 装配居民区逻辑）；`resident="青云"` 是城名；山脚有门可进；驻守月老（`sample_marriage`）演示结婚/离婚 |
 | 宅院仆役 | `lua-default/npc/monster_yongren.lua` | 引擎建房时按固定基名 `monster_yongren` 载入（默认脚本侧），替房主看家拦人 |
 | 月老（结婚登记） | `npc/sample_marriage.lua` | 住宅区驻守，演示结婚/离婚全流程（费用 100 金） |
 
 
 **房屋逻辑通用、玩家不写脚本**：房间名以 `house_` 开头即由引擎建成前缀
-动态房，加载 `room/house_base.lua`（租借品看管与外人指令截获拆在其子模块
+动态房，加载 `room/house_base.lua`（租借品看管与对外人指令的截获拆到其子模块
 `room/house_rent.lua`），含一个「柜子」、一个仆役、一扇通回住宅区的门，
 房屋描述与登记由 `room/resident_base.lua` 维护（`registerhouse` →
 `update_register` → `set_house`）。
@@ -131,9 +131,9 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 
 | NPC | 文件 | 说明 |
 |-----|------|------|
-| 老李头（向导） | `npc/sample_guide.lua` | 聊天NPC，随机自言自语；演示四条回调链——`set_inquiry_func` 问路、`paihangbang` 排行榜查询（`handle_action("update")` 行消费）、`do_look` 观察钩子（`eff_status_msg`）、`relay_say` 说话作揖（`do_emote`）；在山顶随机刷出"奇怪的树"（`item/sample_tree.lua`）；身兼任务发起人（`data/quest.lua`） |
+| 老李头（向导） | `npc/sample_guide.lua` | 聊天NPC，随机自言自语；演示四条回调链——`set_inquiry_func` 问路、`paihangbang` 排行榜查询（由 `handle_action("update")` 这一行消费）、`do_look` 观察钩子（`eff_status_msg`）、`relay_say` 说话作揖（`do_emote`）；在山顶随机刷出"奇怪的树"（`item/sample_tree.lua`）；身兼任务发起人（`data/quest.lua`） |
 | 杂货老板（商人） | `npc/sample_vendor.lua` | 出售武器、秘籍、药品、酒壶、棋子等；`/ask 交易` 菜单索取交易文书；定价走 `hooks.pre_buy` 看脸改价 |
-| 云游道人（巡游） | `npc/sample_wanderer.lua` | `random_move` 随机取出口走动 + 自我续排 `call_out`：从山脚路口出发全图巡逻；副本与主图之间没有门，走不进副本 |
+| 云游道人（巡游） | `npc/sample_wanderer.lua` | `random_move` 随机选一个出口走动，并用 `call_out` 给自己重新定时：从山脚路口出发全图巡逻；副本与主图之间没有门，走不进副本 |
 | 月老（结婚登记） | `npc/sample_marriage.lua` | 住宅区驻守，演示结婚/离婚全流程（费用 100 金） |
 
 ### 山脚林间空地
@@ -141,29 +141,29 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 | NPC / 场景 | 文件 | 说明 |
 |-----|------|------|
 | 林间空地 | `room/sample_woods.lua` | 死胡同支线场地（山脚单门进出），不设 no_fight |
-| 山道强人 | `npc/sample_road_rogue.lua` | 「记仇 / 切磋」的脚本侧配合——**出言不逊才记账，客气请教才当场还手**：`do_talk`「挑衅」按 `is_killing` 分真假支（首次 `set_killer` 记账，而它**不开打**、只把人写进追杀名单，所以同一句能反复问）· `do_talk`「讨教」→ `fight_ob` 还手不记账（这句才开战）· 收受贿赂 → `remove_all_killer` 双方销账 · 打到死由 `die` 接管（`killer_reward` + `MakeCorpse`） |
+| 山道强人 | `npc/sample_road_rogue.lua` | 「记仇 / 切磋」的脚本侧配合——**出言不逊才记账，客气请教才当场还手**：`do_talk`「挑衅」按 `is_killing` 分真假两支（首次 `set_killer` 记账，而它**不开打**、只把人写进追杀名单，所以同一句能反复问）· `do_talk`「讨教」→ `fight_ob` 还手不记账（这句才开战）· 收受贿赂 → `remove_all_killer` 双方销账 · 打到死由 `die` 接管（`killer_reward` + `MakeCorpse`） |
 
 **记仇与切磋的分野**（引擎侧 `src\cmd\CmdStandardCombat.cpp`）：
 - `/fight` 切磋 → `CNpc::accept_fight` → `do_bishi` 比试房，**全程不碰杀意名单**；
   `/kill` 记仇 → `cmd_hit_ob` + **双向 `set_killer`**（源码注释即「记仇的」）。
   两条路开的都是战斗房，差别只在名单——「看起来XX想杀死你」这句私发只在后者出现。
-- 名单记的是**跨会面的追杀关系**：`is_killing` 读它、`remove_all_killer` 撤它，
+- 名单记的是**跨会面的追杀关系**：`is_killing` 读取它、`remove_all_killer` 撤销它，
   人还在名单里，下次进房会被 `CChar::init` 的 hatred 分支自动开战。
-- 数据集同款读法见 `npc/pub4/pub_guidao.lua:47`：先问 `is_killing` 再决定下不下死手；
+- 数据集里的同样用法见 `npc/pub4/pub_guidao.lua:47`：先问 `is_killing` 再决定下不下死手；
   「进房即宣死战」（`huashan_mei` 对三人 `set_killer` 一类）是表达恶意的**特殊**用法，
-  本样本不走那条。
+  本示例不走那条路。
 
 **死亡与击杀奖励**：
 - 死亡由脚本接管：`killer_reward` 结算奖励 → `MakeCorpse` 造尸体 → 自毁；
   **不回链 `die_base`**，否则奖励与尸体交回 C++ 再做一遍（对照青蛇的回链写法）
 - 击杀奖励另配 `nk_bonus` 固定经验：`nk_gain` 按双方历练折算，对手历练远高于
-  这类杂鱼时折出来就是 0、杀了等于白杀——固定值只能走 `hooks.pre_kill_reward`
+  这类杂鱼时折算出来就是 0，杀了等于白杀——固定值只能走 `hooks.pre_kill_reward`
 
 ### 茶棚（山脚分支）
 
 | 场景 | 文件 | 说明 |
 |------|------|------|
-| 山脚茶棚 | `room/sample_tea_stall.lua` | 有水源（resource/water），可 fill 装茶；进房逗留事件演示 `call_out_room`（呆满 10 拍续茶，提前离开即作废）；**临时 NPC** 范例——素体 `blank_npc` 现场捏人 + `move` 放人、到点 `destruct` 收走，不用 `add_object` 故不进房间登记表，`destruct` 后不再出现（对照 `npcs` 声明的固定刷新 NPC 随房间刷新复生） |
+| 山脚茶棚 | `room/sample_tea_stall.lua` | 有水源（resource/water），可 fill 装茶；进房逗留事件演示 `call_out_room`（逗留满 10 拍后续茶，提前离开即作废）；**临时 NPC** 范例——用空白模板 `blank_npc` 现场创建、`move` 放进房间、到点 `destruct` 收走，不用 `add_object` 故不进房间登记表，`destruct` 后不再出现（对照 `npcs` 声明的固定刷新 NPC 随房间刷新复生） |
 
 ### 半山腰
 
@@ -171,7 +171,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 |-----|------|------|
 | 青云子（师父） | `npc/sample_master.lua` | 门派"青云门"祖师，可拜师学武 |
 | 练功木人 | `npc/sample_wooden_dummy.lua` | 镜像NPC（自装配 `npc/mirror_base.lua`）：`/ask 对练` 照挑战者复制自己，被打散即自毁、随房间 reset 复生 |
-| 重伤山贼 | 素体 `lua-default/npc/blank_npc.lua`，由 `room/sample_mountain_mid.lua` 内联改名压血构建（无独立脚本） | 有效气血上限只剩 1 的重伤靶（一次负伤即死、不还手）：击杀经验走 `nk_gain` 按双方历练折算，死亡走标准链（`CChar::die` → 尸体） |
+| 重伤山贼 | 空白模板 `lua-default/npc/blank_npc.lua`，由 `room/sample_mountain_mid.lua` 内联改名、压低血量构建而成（无独立脚本） | 有效气血上限只剩 1 的重伤靶子（一次负伤即死、不还手）：击杀经验走 `nk_gain` 按双方历练折算，死亡走标准链（`CChar::die` → 尸体） |
 
 **师父机制**（参照 `lua/npc/class` 下的NPC）：
 - 使用 `create_family()` 创建门派
@@ -187,11 +187,11 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
   脚本自定义的同名函数即接管（如木人的 `die`）
 - `mirror_base.make_mirror(self, me, diff)`（经模块引用调用，不是 `self:` 方法）
   把 `me` 的技能、技能映射、激发、先天属性、气血内力与历练等级整套按 `diff / 10`
-  抄到 NPC 身上——木人的「对练」由此而来：`/t 练功木人` + `/ask 对练`，
+  复制到 NPC 身上——木人的「对练」由此而来：`/t 练功木人` + `/ask 对练`，
   它当场变成「八成的你」
-- `make_mirror` 不设置名字，脚本抄完必须把自己的名字写回来，
+- `make_mirror` 不设置名字，复制完成后脚本必须把自己的名字写回来，
   否则 `/t` 与房间识别从此认不出它
-- 木人不设 `chat_chance`（避开装配来的 `chat_msg` 概率遁走自毁），并自定义 `die`
+- 木人不设 `chat_chance`（避开装配来的 `chat_msg`，以免有概率触发遁走自毁），并自定义 `die`
   把「化为灰烬」换成散成一地木头；死亡不走 `die_base`，故不掉尸体、不结算 NK 经验
 
 ### 山顶
@@ -202,7 +202,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 
 **练级奖励机制**（挂点见 `data/hooks.lua`，钩子契约见 `lua-default/data/hooks.lua`）：
 - `hooks.pre_kill_reward(killer, victim, reward)` 在击杀 NPC 经验封顶后、入账前被调用；
-  每次玩家击杀都会咨询（reward 可能为 0），因此固定奖励不因 nk_gain 的
+  每次玩家击杀都会调用它询问一次（reward 可能为 0），因此固定奖励不因 nk_gain 的
   组队分红、晕倒归属、经验折算等上游因素失效
 - 青蛇（`sample_qingshe`）与山道强人各设 `nk_bonus` 键（10000 / 100），
   挂点读到即以该值入账；未设该键的 NPC 返回 nil 按常规入账
@@ -216,8 +216,8 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 
 **任务机制**（`data/quest.lua`，钩子契约见 `lua-default/data/hooks.lua`）：
 - 引擎不认任何「任务」类型，任务是纯数据集逻辑，只挂在两个通用挂点上：
-  `hooks.pre_talk(npc, me, ask)` 每次对话咨询一次，
-  `hooks.pre_accept_object(npc, me, item)` 每次把东西交给 NPC 咨询一次
+  `hooks.pre_talk(npc, me, ask)` 每次对话时调用一次，
+  `hooks.pre_accept_object(npc, me, item)` 每次把东西交给 NPC 时调用一次
 - 返回 `{ handled = true }` = 本次由脚本接管（引擎不再走自己的询问菜单 /
   默认拒收）；返回 `nil` = 不适用，引擎照常走自身流程
 - 本示例是老李头的一桩小差事：`/ask 委托` 接下 → 交给他要的金创药
@@ -237,15 +237,15 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 
 **内力上限与经验果**：引擎只为 NPC 推导 `max_mp`，玩家的内力上限只能靠打坐
 每完成一轮涨 1 点。经验果吃下后除历练外还拓宽经脉（`max_mp +100`），
-但**上限抬了当前内力不会自己跟上来**——引擎始终把内力压在 `max_mp` 之下，
-吃完还得打坐一阵把内力真练进去（道理写在 `item/sample_xp.lua` 的注释里）。
+但**上限提高后当前内力不会自动跟上**——引擎始终把内力压在 `max_mp` 之下，
+吃完还得打坐一阵把内力练上去（道理写在 `item/sample_xp.lua` 的注释里）。
 
 **随机事件（概率性内容）**：
 - 山脚的向导老李头挂一个延迟函数，以 1/5 的概率用 `add_item` 在山顶刷出
   "一个奇怪的树"（`item/sample_tree.lua`）；未命中则 5 秒后重掷，直到刷出为止
 - 和怪树聊天（对它 `talk`）即摘下树上唯一一枚经验果——物件在命令分发中
-  先于内建命令截获定向命令，由脚本的 `handle_action` 决定摘果
-- 演示 `random()` + `call_out()` 驱动的概率事件与按需刷内容
+  先于内建命令截获定向命令，由脚本的 `handle_action` 决定是否摘果
+- 演示 `random()` + `call_out()` 驱动的概率事件与按需生成内容
 
 ### 副本（黑风寨）
 
@@ -289,7 +289,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 | `sample_mountain_foot.lua` | 山脚：向导+商人+巡游道人，三箱（木箱/药箱/锁着的箱子） |
 | `sample_mountain_mid.lua` | 半山腰：师父 + 练功木人 + 铁人桩 + 重伤山贼；`valid_startroom`/`sleep_room` |
 | `sample_mountain_top.lua` | 山顶：副本入口，青蛇练级点 |
-| `sample_tea_stall.lua` | 茶棚：水源 fill（含茶钱 fee）；`init` 里 `call_out_room` 逗留计时；临时 NPC——`load("npc", "blank_npc")` + `move` 放人、房间 `call_out` 到点 `destruct` 收走 |
+| `sample_tea_stall.lua` | 茶棚：水源 fill（含茶钱 fee）；`init` 里 `call_out_room` 逗留计时；临时 NPC——`load("npc", "blank_npc")` + `move` 放进房间、房间 `call_out` 到点 `destruct` 收走 |
 | `sample_bank.lua` | 钱庄：type=bankowner 老板（存取款/贷款）；**房间双名演示**——注册名 `山脚钱庄`（门与寻址用）vs 显示名 `钱庄`（客户端抬头用），设定见该文件头注 |
 | `sample_arena.lua` | 演武场：脚本驱动比武的落脚点 |
 | `sample_woods.lua` | 林间空地：死胡同支线，山道强人驻扎 |
@@ -304,7 +304,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 |------|------|
 | `sample_guide.lua` | 向导：inquiry 问答、排行榜、观察钩子、说话作揖、随机怪树 |
 | `sample_vendor.lua` | 商人：type=vendor，上架全部商品，交易文书菜单 |
-| `sample_wanderer.lua` | 云游道人：`random_move` + 自我续排 `call_out` 巡逻 |
+| `sample_wanderer.lua` | 云游道人：`random_move` 配 `call_out` 自动重新定时的巡逻 |
 | `sample_master.lua` | 青云子：收徒（attempt_apprentice）、悔过/验看问话 |
 | `sample_wooden_dummy.lua` | 练功木人：镜像NPC（require+install mirror_base），`/ask 对练` |
 | `sample_iron_dummy.lua` | 铁人桩：固定属性喂招沙包，`attack` 钩子演示 `base_attack` 交回 |
@@ -338,7 +338,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 | `sample_shedan.lua` | 蛇胆：即时双损伤 + 挂蛇毒（复用 poison_base） |
 | `sample_antidote.lua` | 解毒丸：`clear_condition` 整表解状态，毒与醉一并散（贵） |
 | `sample_xionghuang.lua` | 雄黄：`apply_condition` 传 0 定向摘蛇毒一项，专解蛇胆之毒（便宜对症） |
-| `sample_teleport.lua` | 传送符：二级菜单选目的地；owner 记主防倒卖 |
+| `sample_teleport.lua` | 传送符：二级菜单选目的地；记录 owner 字段以防倒卖 |
 | `sample_teapot.lua` | 酒壶：liquid 空容器（fill 装填） |
 | `sample_jiu.lua` | 烈酒：出厂即满，饮下挂 condition/drunk |
 | `sample_blind_box.lua` | 盲盒：`xrandom` 抽奖 + 开盒记档 |

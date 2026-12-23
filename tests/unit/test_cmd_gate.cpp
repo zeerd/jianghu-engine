@@ -20,7 +20,7 @@
 #include "Global.h"
 #include "Npc.h"
 #include "Room.h"
-#include "ServerConfig.h"
+#include "GameConfig.h"
 #include "User.h"
 #include "test_lua_env.h"
 
@@ -179,7 +179,7 @@ TEST_F(CommandGateDispatchTest, Command_FloodOldWindow_FallsThrough)
 TEST_F(CommandGateDispatchTest, Command_RateLimitOff_BoundaryPasses)
 {
     g_ini_data["server"]["rate_limit"] = "0";
-    CServerConfig::init();
+    CGameConfig::init();
 
     auto* u = new CUser();
     u->set_name("停用限流", "cg_nolimit");
@@ -200,7 +200,7 @@ TEST_F(CommandGateDispatchTest, Command_RateLimitOff_BoundaryPasses)
     EXPECT_EQ(15, u->query_temp("cmd/cnt")) << "关闭时计数保持不动";
 
     g_ini_data["server"]["rate_limit"] = "1";
-    CServerConfig::init();
+    CGameConfig::init();
     u->move(nullptr);
     delete u;
 }

@@ -26,7 +26,7 @@
 #include "test_scoped_room.h"
 #include "Room.h"
 #include "RoomMgr.h"
-#include "ServerConfig.h"
+#include "GameConfig.h"
 #include "User.h"
 #include "Utils.h"
 
@@ -52,7 +52,7 @@ protected:
     {
         ini_load("tests/unit/test_config.ini");
         g_ini_data["server"]["force_add_hp"] = on ? "1" : "0";
-        CServerConfig::init();
+        CGameConfig::init();
     }
 
     // 六项先天属性与等级固定：hp = con = 20，base = 300 + 10*20*3 = 900

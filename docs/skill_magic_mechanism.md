@@ -17,7 +17,7 @@
 
 | 概念 | 含义 | 存放位置 |
 |:---|:---|:---|
-| **技能种类（usage）** | 技能可被激发到的槽：`throwing` / `force` / `unarmed` / `sword` / `parry` / … | 各技能脚本的 `usages` 清单（`CLuaSkill::setup_usages`，`src/lua/LuaSkill.cpp`） |
+| **技能种类（usage）** | 技能可以被激发到的槽位：`throwing` / `force` / `unarmed` / `sword` / `parry` / … | 各技能脚本的 `usages` 清单（`CLuaSkill::setup_usages`，`src/lua/LuaSkill.cpp`） |
 | **基础技能** | 与种类同名的技能，即"这一类的默认技能"：`throwing` / `force` / … | 脚本 `lua-default/skill/basic/<种类>.lua` |
 | **高级技能** | 玩家用 `enable <种类> <高级技能>` 顶替某一种类的高级技能：`throw_adv` / `force_adv` / … | 脚本 `lua-sample/skill/<高级技能>.lua` |
 
@@ -93,7 +93,7 @@ usages = { "throwing" },                      -- 我能当"投掷"用
 | **同名以自身为准** | 本技能自己注册过的法术不会被继承项覆盖（`inherit_magics`，`src/skill/Skill.cpp`） |
 | **基础技能没有法术 → 不产生幽灵条目** | 基础技能表为空时，本技能表照旧为空 |
 | **只继承存在的脚本** | `script_exists` 过滤，避免为不存在的种类造出空技能 |
-| **防循环** | 创建链上的技能名记在静态集合里（`s_creating_skills`），A 继承 B、B 又继承 A 时不再往下走 |
+| **防循环** | 创建链上的技能名记在静态集合里（`s_creating_skills`），A 继承 B、B 又继承 A 时不再继续继承 |
 
 ### 3.3 结果长什么样
 
@@ -154,7 +154,7 @@ cast <种类名> <法术名>
 
 ### 4.2 归属转发：谁执行这个法术
 
-法术条目里存的是 **Lua 函数名**，不是函数本身。执行时要把这个名字回到**某个脚本的
+法术条目里存的是 **Lua 函数名**，不是函数本身。执行时要用这个名字到**某个脚本的
 table** 里取函数 —— 而继承来的 `sneak`，`do_sneak` 在 `throwing.lua` 里，
 **不在** `throw_adv.lua` 里。
 
@@ -183,9 +183,9 @@ C++ 侧**不实现法术**，法术一律由 Lua 脚本提供。
 
 | 回调 | 脚本里有 | 脚本里没有 | 归属技能的例子 |
 |:---|:---|:---|:---|
-| `hit_ob` | 调脚本的 | 回落**基础技能** | 高级内功 `force_adv` → 基本内功的内功反震 |
-| `query_action` | 调脚本的 | 回落**基础技能** | 高级投掷（没写姿势时）→ 基本投掷的出招姿势 |
-| 其余（`valid_learn` / `practice_skill` / `query_dodge_msg` / `query_parry_msg` …） | 调脚本的 | 回落 **C++ 基类默认实现** | — |
+| `hit_ob` | 调用脚本的实现 | 回落到**基础技能** | 高级内功 `force_adv` → 基本内功的内功反震 |
+| `query_action` | 调用脚本的实现 | 回落到**基础技能** | 高级投掷（没写姿势时）→ 基本投掷的出招姿势 |
+| 其余（`valid_learn` / `practice_skill` / `query_dodge_msg` / `query_parry_msg` …） | 调用脚本的实现 | 回落到 **C++ 基类默认实现** | — |
 
 ```
 CLuaSkillT::hit_ob(me, victim, damage)
@@ -236,10 +236,10 @@ CLuaSkillT::hit_ob(me, victim, damage)
 > **从技能缓存里摘除技能，必须走 `skill_release_one(name)`，不能直接 `delete`。**
 
 原因：继承项的 `owner` 指向基础技能。基础技能被销毁后，若继承者还留在缓存里，
-它的继承项就指向了已释放的对象 —— 施法转发时会踩到野指针。
+它的继承项就指向了已释放的对象 —— 施法转发时会访问到野指针。
 
 `skill_release_one`（`src/skill/SkillMgr.cpp`）会**连带摘除继承者**
-（传递闭包：继承自它的、以及继承自那些的），下次 `load_skill` 时重建并重新继承。
+（传递闭包：继承自它的技能，以及继承自那些技能的技能），下次 `load_skill` 时重建并重新继承。
 
 | 场景 | 正确做法 |
 |:---|:---|
@@ -285,7 +285,7 @@ return {
 
 要点：
 
-1. **法术实现只写一份在 Lua 里**；C++ 侧不再有法术实现，也不再有族基类
+1. **法术实现只在 Lua 里写一份**；C++ 侧不再有法术实现，也不再有族基类
    （脚本里不需要 `base` 字段，§3.4）。
 2. 声明了 `usages` 就会**自动继承**基础技能的法术（如基本投掷的 `sneak`），
    不需要、也不应该手工调用基类 `create`（技能侧没有这个钩子）。

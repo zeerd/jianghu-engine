@@ -188,7 +188,7 @@ TEST_F(BindRoomTest, LockedBindRecordsCasterAsOwner)
 
     EXPECT_STREQ("locked", box.querystr("status")) << "锁定生效(311)";
     EXPECT_STREQ("keeper", box.querystr("owner"))
-        << "第4参 userdata 记主(307-309)";
+        << "第4参 userdata 记录主人(307-309)";
     EXPECT_EQ(60, box.query("duration")) << "时长入 dbase(305)";
 }
 

@@ -5,7 +5,7 @@
 #include "Global.h"
 #include "Room.h"
 #include "User.h"
-#include "PartyConfig.h"
+#include "GameConfig.h"
 
 #include "LuaBindEnums.h"
 #include "ExceptionGuard.h"
@@ -435,7 +435,7 @@ int CFightRoom::join_team(CChar* ob, int Team)  // join_team(me, FIGHT_TEAM_A);
 
         if (!is_threshold_match() && !m_single) {
             char msg[255];
-            if (CPartyConfig::auto_follow_fight() && is_user(ob)
+            if (CGameConfig::auto_follow_fight() && is_user(ob)
                 && ob->query_temp("party/number")) {
                 DTItemList search;
                 CContainer* env;
@@ -458,7 +458,7 @@ int CFightRoom::join_team(CChar* ob, int Team)  // join_team(me, FIGHT_TEAM_A);
 
                 search.clear();
             }
-            else if (CPartyConfig::auto_follow_fight() && is_user(ob)) {
+            else if (CGameConfig::auto_follow_fight() && is_user(ob)) {
                 if (ob->querystr_temp("party/master")[0]
                     && ob->query_temp("party/follow")) {
                     CChar* pary_master = static_cast<CChar*>(

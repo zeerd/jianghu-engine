@@ -5,6 +5,7 @@
 #include <windows.h>
 
 #include "BankOwner.h"
+#include "GameConfig.h"
 #include "Money.h"
 
 //---------------------------------------------------------
@@ -34,9 +35,16 @@ int CBankOwner::do_deposit(CChar* me, money_t amount)
     message_vision(
         snprintf(msg, 255, "$N存入现款%s。", CMoney::money_str(amount)), me);
 
-    LOG_INFO("%s(%s)存入现款" MAPPING_VALUE_FMT "，存款达到" MAPPING_VALUE_FMT
-             "。",
-             me->name(1), me->id(1), amount, me->query("balance"));
+    if (amount >= CGameConfig::deposit_log_info_min()) {
+        LOG_INFO("%s(%s)存入现款" MAPPING_VALUE_FMT
+                 "，存款达到" MAPPING_VALUE_FMT "。",
+                 me->name(1), me->id(1), amount, me->query("balance"));
+    }
+    else {
+        LOG_DEBUG("%s(%s)存入现款" MAPPING_VALUE_FMT
+                  "，存款达到" MAPPING_VALUE_FMT "。",
+                  me->name(1), me->id(1), amount, me->query("balance"));
+    }
 
     return 1;
 }

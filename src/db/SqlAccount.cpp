@@ -136,6 +136,11 @@ bool db_verify_password(const char* id, const char* pass)
 // 哈希；否则按历史明文等值比对，通过后原地迁移为哈希并清空明文列。
 // 明文列为空（迁移后的账号、或从未设过口令）不参与比对——迁移会把明文
 // 列清成空串，若仍等值比对，空口令就能顶替真口令。
+//
+// 日志分级：认证失败（空口令拒绝、账号行缺失、凭据不符）由登录方输入触发、
+// 可被同一客户端反复重试，记 INFO 级——ERROR 行会经日志监控外发到飞书与
+// 分析链路，重试会把告警通道刷爆，而 INFO 行留在日志文件里照样可查。
+// 查询、派生、迁移失败是系统侧故障，保持 ERROR 级。
 bool db_authenticate_account(const char* id, const char* passwd)
 {
     if (!g_db) return false;
@@ -147,8 +152,8 @@ bool db_authenticate_account(const char* id, const char* passwd)
         // 哈希比对会命中「空口令的哈希」（旧版本留下的历史行），不拦就是
         // 空口令登进账号的通道
         if (pass.empty()) {
-            LOG_ERROR("db_authenticate_account: empty password rejected. id=%s",
-                      id);
+            LOG_INFO("db_authenticate_account: empty password rejected. id=%s",
+                     id);
             return false;
         }
 
@@ -164,9 +169,9 @@ bool db_authenticate_account(const char* id, const char* passwd)
             return false;
         }
         if (result.empty() || result.rows[0].columns.size() < 3) {
-            // 口令掩码：认证失败是 ERROR 级，ERROR 行会经日志监控外发，
-            // 而失败尝试的口令往往就是用户真实口令（见 encryption §2.7）
-            LOG_ERROR("database fail: user:%s passwd:*** store null", id);
+            // 口令掩码：失败尝试的口令往往就是用户真实口令，凭据不进日志
+            // 与日志级别无关（见 encryption §2.7）
+            LOG_INFO("database fail: user:%s passwd:*** store null", id);
             return false;
         }
 
@@ -184,7 +189,7 @@ bool db_authenticate_account(const char* id, const char* passwd)
 
         if (!matched) {
             // 账号不存在与口令不符同形：库里查不到与该口令匹配的凭据
-            LOG_ERROR("database fail: user:%s passwd:*** store null", id);
+            LOG_INFO("database fail: user:%s passwd:*** store null", id);
             return false;
         }
 

@@ -1,5 +1,5 @@
 
-`reverse-document`及其依赖的脚本、模板来自[Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios)。MIT授权。
+`reverse-document`及其依赖的脚本、模板来自[Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios)。采用 MIT 许可证。
 
 `test-audit`的想法来自[openclaw](https://github.com/openclaw/openclaw/blob/main/.agents/skills/test-audit/SKILL.md)
 
@@ -9,5 +9,5 @@
 [Claude-Code-Game-Studios](https://github.com/Donchitos/Claude-Code-Game-Studios) 引入，
 其中部分文件引用了未随包落地的上游资产（`directory-structure.md`、`technical-preferences.md`、
 `coding-standards.md`、`effects-map.md`、`director-gates.md`、`skill-authoring.md`、
-`gate-check` 技能、`game-design-document.md` 模板）——这些引用在本仓库无对应文件，
-以仓库实际存在的文件为准。
+`gate-check` 技能、`game-design-document.md` 模板）——这些引用在本仓库没有对应的文件，
+以仓库里实际存在的文件为准。

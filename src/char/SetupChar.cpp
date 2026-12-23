@@ -4,7 +4,7 @@
 
 #include "Char.h"
 #include "LuaHook.h"
-#include "ServerConfig.h"
+#include "GameConfig.h"
 
 // 随机先天属性缺省：六项属性只在未定义时写入
 void setup_human_base_attrs(CChar* me)
@@ -26,7 +26,7 @@ void setup_human_max_hp(CChar* me, mapping_value_t age)
     CMapping* m = me->query_entire_dbase();
 
     mapping_value_t hp = m->query("con");
-    if (CServerConfig::force_add_hp()) hp += me->query_skill("force", 1) / 10;
+    if (CGameConfig::force_add_hp()) hp += me->query_skill("force", 1) / 10;
 
     // 最大上限与等级的关系
     mapping_value_t base_value = 300 + m->query("level") * hp * 3;

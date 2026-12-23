@@ -19,7 +19,6 @@
 #include "CombatAnnounce.h"
 #include "AutoFight.h"
 #include "CombatConfig.h"
-#include "ServerConfig.h"
 #include "Money.h"
 #include "FightRoom.h"
 #include "Corpse.h"

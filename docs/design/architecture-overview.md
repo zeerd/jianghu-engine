@@ -19,7 +19,7 @@ verified-by: pending
 
 ## 1. 总览
 
-「金剑江湖」服务端引擎：C++ 实现核心驱动（网络、战斗、属性、持久化），
+「金剑江湖」是一个服务端引擎：C++ 实现核心驱动（网络、战斗、属性、持久化），
 游戏内容（NPC、物品、技能、房间、任务、状态、命令）全部由 Lua 5.5 脚本实现。
 
 ```
@@ -51,7 +51,7 @@ IO 层         IOCP 多线程：只收包、分类入队、回填投递（src/ne
 
 ### D2：机制留 C++，内容与规则交 Lua（核心设计支柱）
 
-引擎的立身之本，`README.md` 明言此分工，经用户确认为核心设计支柱。三条正式通道：
+这是引擎的立身之本，`README.md` 明言此分工，经用户确认为核心设计支柱。三条正式通道：
 
 1. **命令回落链**：`g_cmd_standard` → `g_cmd_user` → `g_cmd_wizard` →
    `lua_call_command`（`src/cmd/CmdHandle.cpp`）——C++ 内置三张表，Lua `commands`
@@ -65,7 +65,7 @@ IO 层         IOCP 多线程：只收包、分类入队、回填投递（src/ne
 
 绑定方向：Lua → C++ 走集中绑定表（`src/lua/LuaBind.cpp`，userdata + 元表
 `jianghu_object`，绑定包装统一把 C++ 异常转为 Lua error）；C++ → Lua 走钩子/查询表
-（`hooks` / `rules`）、命令表（`commands`）与回调。绑定表由仓库根 `check-binds.ps1` 做四方对账门禁。
+（`hooks` / `rules`）、命令表（`commands`）与回调。绑定表由仓库根 `check-binds.ps1` 做四方对账的门禁。
 
 - **后果**：数据集可独立于引擎演进、可热重载；动态语言的类型风险由启动前静态
   校验（`--check-lua`，见 §5）补偿。
@@ -74,22 +74,22 @@ IO 层         IOCP 多线程：只收包、分类入队、回填投递（src/ne
 
 - **现状**：`script_root`（用户数据集，优先，参与热重载）覆盖
   `default_script_root`（引擎兜底，不参与热重载——它是生产基线，自动重载与普通
-  `reload all` 都跳过它，`force` 仅供调试越权）。心跳每 5 秒调用
-  `check_for_reload()`：先 mtime/size 指纹快筛，再内容哈希确认，成功后通知实例
+  `reload all` 都跳过它，`force` 只供调试时越权）。心跳每 5 秒调用
+  `check_for_reload()`：先用 mtime/size 指纹快筛，再用内容哈希确认，成功后通知实例
   注册表、清除技能与 condition 状态缓存并广播 sys 频道；失败保留旧版本继续运行。
   被 `require` 的**共享模块**不进 `m_scripts`，心跳对 require 跟踪登记的模块文件
-  判变，变化即触发**依赖闭包重载**（清闭包内模块的 `package.loaded` 并重跑依赖
+  判断变化，变化即触发**依赖闭包重载**（清闭包内模块的 `package.loaded` 并重跑依赖
   它的实例脚本），巫师手动 `reload <名>` 对共享模块走同一闭包——机制与理由见
   `docs/design/lua-hot-reload.md`。扫描树（复合 key → 路径映射）只在启动与手动
   reload 时重建；`load_script` /
-  `reload_script` / `script_exists` 判定「找不到」时按节流窗口失败驱动重扫并重解析——启动后新增
-  （含子目录）的文件由按需加载直接发现，稳态没有「找不到」即零扫描。
-   三者同口径是刻意的：`script_exists` 是 `create_npc` 等装载的门，门判否
-   即落 `fn-` 空壳（`Fail NPC`），门不自愈就把新脚本永远挡在门外。
+  `reload_script` / `script_exists` 判定「找不到」时，按节流窗口以失败驱动重新扫描并重新解析——启动后新增
+  （含子目录）的文件由按需加载直接发现，稳态下没有「找不到」就不会扫描。
+   三者保持同一口径是刻意的：`script_exists` 是 `create_npc` 等装载的门，门判为否
+   即落成 `fn-` 空壳（`Fail NPC`），这扇门不自愈就会把新脚本永远挡在门外。
   另有巫师手动 `reload` 命令（`src/lua/LuaEngine.*`、`src/lua/LuaReload.cpp`、
   `src/engine/HeartBeat.cpp`、`src/cmd/CmdWizardSystem.cpp`）。
 - **意图**：机制事实（括号内依据来自代码注释与行为）。
-- **后果**：线上改脚本可热生效且失败不伤当前版本；默认根是可回退的安全底线。
+- **后果**：线上改脚本可以热生效，失败也不影响当前版本；默认根是可回退的安全底线。
 
 ### D4：IDatabase 抽象 + 双后端
 
@@ -105,7 +105,7 @@ IO 层         IOCP 多线程：只收包、分类入队、回填投递（src/ne
 
 TCP 文本协议：`\t` 分隔消息边界、GBK 编码、XOR 混淆、`&C=N&<键>=<值>` 下行格式，
 完整规范在 `docs/protocol.md`，抓包解密工具有 `cli/tools/wireshark-ccjh.lua`。
-字段宽度是协议契约，`char*` 形态与 `std::string` 化在仓内并存迁移中。
+字段宽度是协议契约，`char*` 形态与 `std::string` 化在仓内处于并存迁移的状态。
 
 ### D6：GUI 进程入口
 

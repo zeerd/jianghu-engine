@@ -6,7 +6,7 @@
 #include "Char.h"
 #include "User.h"
 #include "IniParser.h"
-#include "ServerConfig.h"
+#include "GameConfig.h"
 #include "test_char_common.h"
 
 class CharFamilyTest : public ::testing::Test {
@@ -29,7 +29,7 @@ protected:
     static void ResetConfig()
     {
         ini_load("tests/unit/test_config.ini");
-        CServerConfig::init();
+        CGameConfig::init();
     }
 
     static CChar* MakeMaster()
@@ -167,7 +167,7 @@ TEST_F(CharFamilyTest, PreventLearn_BetrayerAlwaysRefusedWhenCheckOn)
 {
     ini_load("tests/unit/test_config.ini");
     g_ini_data["server"]["no_betrayer_valid"] = "1";
-    CServerConfig::init();
+    CGameConfig::init();
 
     CChar* m = MakeMaster();
     CChar* a = new CChar();

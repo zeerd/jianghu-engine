@@ -3,6 +3,7 @@
 // Tests CBankOwner::Do_Deposit, Do_Withdraw, Do_Loan, Do_Balance, Query.
 //
 #include "pch.h"
+#include "GameConfig.h"
 #include "Char.h"
 #include "Npc.h"
 #include "BankOwner.h"
@@ -11,6 +12,7 @@
 #include "HeartBeat.h"  // g_destruct_list 快照回收
 #include "mock/mock_itemmgr.h"
 #include "test_lua_env.h"
+#include "test_log_hits.h"        // 日志落盘内容的观察面
 #include "test_state_recorder.h"  // 存单/播报的观察面
 
 extern char g_notify_fail_msg[512];
@@ -41,7 +43,8 @@ protected:
     CChar* player    = nullptr;
     CContainer* room = nullptr;
     CMockItemMgr mgr;
-    IItemMgr* saved_mgr = nullptr;
+    IItemMgr* saved_mgr   = nullptr;
+    LogLevel m_orig_level = LOG_LVL_TRACE;
     std::vector<CContainer*> m_live_at_setup;  // 延迟析构快照
 
     void SetUp() override
@@ -56,6 +59,8 @@ protected:
         saved_mgr        = g_item_mgr;
         mgr.load_factory = &BankCoinFactory;
         g_item_mgr       = &mgr;
+
+        m_orig_level = logger_get_level();
 
         bank = new CBankOwner();
         bank->set("name", "钱庄掌柜");
@@ -76,6 +81,9 @@ protected:
 
     void TearDown() override
     {
+        logger_set_level(m_orig_level);
+        g_ini_data["bank"].clear();
+        CGameConfig::init();  // 复位存款日志门槛，不污染后续用例
         // 1) 存活币先出列表（被毁灭的币 env 已空，跳过）
         for (auto* c : g_bank_coins) {
             if (c->environment()) {
@@ -261,8 +269,8 @@ TEST_F(BankOwnerTest, Do_Deposit_Positive_CreditsBalanceAndAnnounces)
     ear->delete_temp("client/loading");
 
     EXPECT_EQ(1, bank->do_deposit(player, 100));
-    EXPECT_EQ(100, player->query("balance")) << "扣现款入账(32-33)";
-    EXPECT_TRUE(ear->has("存入现款")) << "存单对房广播(34-35)";
+    EXPECT_EQ(100, player->query("balance")) << "扣现款入账(33-34)";
+    EXPECT_TRUE(ear->has("存入现款")) << "存单对房广播(35-36)";
 
     ear->move(nullptr);
     delete ear;
@@ -276,7 +284,7 @@ TEST_F(BankOwnerTest, Do_Deposit_NearLongMax_GuardRejects)
     ASSERT_EQ(1, CMoney::pay_player(player, 20));
 
     g_notify_fail_msg[0] = '\0';
-    EXPECT_EQ(0, bank->do_deposit(player, 10)) << "余额将满 → 拒存(28-29)";
+    EXPECT_EQ(0, bank->do_deposit(player, 10)) << "余额将满 → 拒存(29-31)";
     EXPECT_EQ(near_cap, player->query("balance")) << "被拒不动账";
     EXPECT_NE(std::string::npos,
               std::string(g_notify_fail_msg).find("没办法帮你保存"));
@@ -287,9 +295,9 @@ TEST_F(BankOwnerTest, Do_Withdraw_Positive_PaysCashAndReducesBalance)
     player->set("balance", (long)1000);
 
     EXPECT_EQ(1, bank->do_withdraw(player, 100));
-    EXPECT_EQ(900, player->query("balance")) << "扣账(54-55)";
+    EXPECT_EQ(900, player->query("balance")) << "扣账(63-64)";
     CContainer* coin = player->present_name("coin", CChar::IS_MONEY);
-    ASSERT_NE(nullptr, coin) << "现款到手(57)";
+    ASSERT_NE(nullptr, coin) << "现款到手(66)";
     EXPECT_EQ(100, coin->query_amount());
 }
 
@@ -297,9 +305,9 @@ TEST_F(BankOwnerTest, Do_Loan_Success_CreditsDebtAndPaysCash)
 {
     // 夹具 level=100 ∈ [80,170]，余额 0 → 贷 10 成功
     EXPECT_EQ(1, bank->do_loan(player, 10));
-    EXPECT_EQ(-10, player->query("balance")) << "欠账入册(88-90)";
+    EXPECT_EQ(-10, player->query("balance")) << "欠账入册(99-101)";
     CContainer* coin = player->present_name("coin", CChar::IS_MONEY);
-    ASSERT_NE(nullptr, coin) << "贷款到账(92)";
+    ASSERT_NE(nullptr, coin) << "贷款到账(103)";
     EXPECT_EQ(10, coin->query_amount());
 }
 
@@ -308,7 +316,7 @@ TEST_F(BankOwnerTest, Do_Loan_ExceedsStanding_GateRejects)
     player->set("level", (long)80);
     g_notify_fail_msg[0] = '\0';
     EXPECT_EQ(0, bank->do_loan(player, 2147483647))
-        << "贷额超出江湖地位对应上限 → 拒(85-86)";
+        << "贷额超出江湖地位对应上限 → 拒(96-97)";
     EXPECT_EQ(0, player->query("balance")) << "未动账";
     EXPECT_NE(std::string::npos,
               std::string(g_notify_fail_msg).find("你借不到这么多钱"));
@@ -323,8 +331,48 @@ TEST_F(BankOwnerTest, Do_Loan_WithExistingDebt_OverflowGuardRejects)
     player->set("balance", (long)-10);  // 既有欠款 → hamount<0
     g_notify_fail_msg[0] = '\0';
     EXPECT_EQ(0, bank->do_loan(player, amount))
-        << "欠款叠加将溢出槽位域上限 → 拒(83-84)";
+        << "欠款叠加将溢出槽位域上限 → 拒(94-95)";
     EXPECT_EQ(-10, player->query("balance")) << "被拒不动账";
     EXPECT_NE(std::string::npos,
               std::string(g_notify_fail_msg).find("别想刷钱"));
+}
+
+// ====================================================================
+// 存款日志的级别契约：门槛 [bank] deposit_log_info_min（默认 1000000），
+// 低于门槛记 DEBUG，达到门槛才占 INFO 级
+// ====================================================================
+
+TEST_F(BankOwnerTest, Do_Deposit_SmallAmount_LogsOnlyAtDebugLevel)
+{
+    g_ini_data["bank"]["deposit_log_info_min"] = "5000";
+    CGameConfig::init();
+
+    // 低于门槛的存款：INFO 级不落盘，排查时把级别调到 DEBUG 才看得到
+    logger_set_level(LOG_LVL_INFO);
+    ASSERT_EQ(1, CMoney::pay_player(player, 4999));
+    ASSERT_EQ(1, bank->do_deposit(player, 4999));
+    EXPECT_EQ(std::string::npos,
+              read_log_content().find(u8"存入现款4999，存款达到4999"))
+        << "低于门槛的存款流水不应出现在 INFO 级日志里";
+
+    logger_set_level(LOG_LVL_DEBUG);
+    ASSERT_EQ(1, CMoney::pay_player(player, 100));
+    ASSERT_EQ(1, bank->do_deposit(player, 100));
+    EXPECT_NE(std::string::npos,
+              read_log_content().find(u8"存入现款100，存款达到5099"))
+        << "低于门槛的存款流水按 DEBUG 落盘，删掉这行日志会漏记存取痕迹";
+}
+
+TEST_F(BankOwnerTest, Do_Deposit_AtInfoThreshold_LogsAtInfoLevel)
+{
+    g_ini_data["bank"]["deposit_log_info_min"] = "5000";
+    CGameConfig::init();
+
+    // 达到门槛的巨额存款：INFO 级即可观测，不依赖排查时调级别
+    logger_set_level(LOG_LVL_INFO);
+    ASSERT_EQ(1, CMoney::pay_player(player, 5000));
+    ASSERT_EQ(1, bank->do_deposit(player, 5000));
+    EXPECT_NE(std::string::npos,
+              read_log_content().find(u8"存入现款5000，存款达到5000"))
+        << "达到门槛的存款未升到 INFO 级，正常运行时看不到这笔异常大额流水";
 }

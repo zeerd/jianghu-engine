@@ -87,8 +87,8 @@ self:add_menu_item("显示文字", "命令", me)
   - `"$0动词 $1"`：由目标的 `handle_action(comm, me, arg)` 处理。
     **必须带 `$1`**，否则裸动词不会进入 `handle_action`。房间菜单同理。
 - **用作比较的关键词一律 ASCII**：命令串和 `ask ==` 中比较的字符串写
-  `"giveback"`、`"wen"` 这类，中文只放在显示文字 `show` 里。关键词要在脚本
-  源码与引擎送来的字节之间逐字节相等，ASCII 不依赖两边编码一致。
+  `"giveback"`、`"wen"` 这类，中文只放在显示文字 `show` 里。比较时，脚本源码中
+  的关键词必须与引擎送来的字节逐字节相等；ASCII 字符串不依赖两边编码一致。
 - 跨阶段或延时调用：`self:call_out("函数名", 秒, object_id())`（传函数值）；
   撤销用 `self:remove_call_out("fn")`。
 

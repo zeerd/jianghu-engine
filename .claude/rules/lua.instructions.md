@@ -22,13 +22,13 @@ if me:Query(IS_LIVING) == 0 then   -- 数值为 0（false 语义）
 if me:Query(IS_LIVING) ~= 0 then   -- 数值非 0（true 语义）
 ```
 
-判定必须显式 `~= 0`：nil 与 0 都走通用分支。
+判定时必须显式写 `~= 0`：nil 与 0 都会走通用分支。
 
 ## 2. 随机数：全局 `random(n)` 是 0 基，`math.random(n)` 是 1 基
 
 引擎绑定的全局 `random(n)` 取 **[0, n-1]**（n ≤ 0 时返回 0，实参必须是整数）；
 Lua 标准库 `math.random(n)` 取 **[1, n]**（单参 0/负数非法）。两者相差 1，方向写
-反就取到 nil，或让概率分支恒假/恒真：
+反就会取到 nil，或者让概率分支恒假/恒真：
 
 ```lua
 local name = pool[random(#pool) + 1]   -- 全局 random：0 基，必须 +1

@@ -19,7 +19,7 @@
 #include "CombatAnnounce.h"
 #include "AutoFight.h"
 #include "CombatConfig.h"
-#include "ServerConfig.h"
+#include "GameConfig.h"
 #include "Money.h"
 #include "FightRoom.h"
 #include "Corpse.h"
@@ -123,7 +123,7 @@ int CChar::prevent_learn(CChar* me, const char* skill)
     count_t betrayer;
 
     if ((betrayer = me->query("betrayer"))) {
-        if (CServerConfig::no_betrayer_valid()) {
+        if (CGameConfig::no_betrayer_valid()) {
             message_vision(
                 "$N神色间似乎对$n不是十分信任，也许是想起$p从前背叛师门的事情 "
                 "...。",

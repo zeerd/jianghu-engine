@@ -13,7 +13,7 @@
 --
 -- 明细是行级而非每文件计数——计数在多采集面之间不可合并（分母会随份数
 -- 翻倍），行号集合才能取并集：
---   N,<文件>,<恒计行数>   无论命中与否都进分母的行数。只由文件内容决定，
+--   N,<文件>,<恒计入分母的行数>   无论命中与否都进分母的行数。只由文件内容决定，
 --                         各采集面必然一致，取一即可
 --   H,<文件>,<行号>       该行被命中过（进分子）
 --   C,<文件>,<行号>       该行被命中过、且属「未命中才排除」的行
@@ -43,7 +43,9 @@ local function fail(...)
 end
 
 function M.start(statsfile)
-    if cov then return end
+    if cov then
+        return
+    end
     if not statsfile then
         fail("start: no statsfile")
         return
@@ -59,7 +61,7 @@ function M.start(statsfile)
         -- 绝对路径占位：set_config 对相对 reportfile 会走 io.popen 取 CWD；
         -- runreport=false 故该文件不会被创建，只为跳过 popen
         reportfile = statsfile .. ".report",
-        codefromstrings = true,  -- 文件 chunk 带 @ 走文件归因分支；此开关
+        codefromstrings = true, -- 文件 chunk 带 @ 走文件归因分支；此开关
         -- 让裸串 chunk（dostring 等）不被直接跳过，能否入分母仍由 include 裁定
         -- 分母按交付取：lua-default（默认数据集）与 lua-sample（样例世界）
         -- 都随引擎交付，都在分母里。tests/unit/lua-tests 是测试夹具，不入分母。
@@ -82,8 +84,7 @@ local function write_report(statsfile, corpus, reportfile)
     local ok_stats, stats_mod = pcall(require, "luacov.stats")
     local ok_scan, LineScanner = pcall(require, "luacov.linescanner")
     if not (ok_stats and ok_scan) then
-        fail("report: require failed: ", tostring(stats_mod), " / ",
-             tostring(LineScanner))
+        fail("report: require failed: ", tostring(stats_mod), " / ", tostring(LineScanner))
         return
     end
 
@@ -110,7 +111,9 @@ local function write_report(statsfile, corpus, reportfile)
             local line_nr, unconditional = 0, 0
             while true do
                 local line = fd:read("*l")
-                if not line then break end
+                if not line then
+                    break
+                end
                 line_nr = line_nr + 1
                 local always_excl, excl_when_miss = scanner:consume(line)
                 -- 与 luacov reporter 同式：恒排除的行不进任何一侧

@@ -656,9 +656,9 @@ TEST_F(DbLayerTest, AuthenticateAccount_DbExceptionDoesNotEscape)
 
 // --- SqlAccount.cpp: 认证失败日志不带口令 ---
 
-// 认证失败是 ERROR 级，ERROR 行会经日志监控外发到飞书与分析链路：失败尝试的
-// 口令往往就是用户真实口令，落日志即等于出网。两个失败分支——账号行缺失、
-// 凭据不符——都只记掩码。
+// 认证失败是 INFO 级：由登录方输入触发、可被同一客户端反复重试，ERROR 行会经
+// 日志监控外发到飞书与分析链路，重试会把告警通道刷爆。两个失败分支——账号行
+// 缺失、凭据不符——都只记掩码，且都不落 ERROR 行。
 // 断言取本次调用新增的日志增量：整文件里还有同一次运行中其他用例的行，
 // 直接 find 会把别人的输出算进来。
 static const char kAuthLogProbePass[] = "probe_pw_must_not_be_logged";
@@ -672,6 +672,10 @@ TEST_F(DbLayerTest, AuthenticateAccount_NoAccountRowKeepsPasswordOutOfLog)
     const std::string added = read_log_content().substr(before.size());
     EXPECT_NE(added.find("store null"), std::string::npos)
         << "账号行缺失分支没执行，本用例的断言落空: " << added;
+    EXPECT_NE(added.find("[INFO  ]"), std::string::npos)
+        << "账号行缺失不是 INFO 级: " << added;
+    EXPECT_EQ(added.find("[ERROR ]"), std::string::npos)
+        << "账号行缺失落了 ERROR 行: " << added;
     EXPECT_EQ(added.find(kAuthLogProbePass), std::string::npos)
         << "认证失败把失败尝试的口令写进了日志";
 }
@@ -686,8 +690,28 @@ TEST_F(DbLayerTest, AuthenticateAccount_CredentialMismatchKeepsPasswordOutOfLog)
     const std::string added = read_log_content().substr(before.size());
     EXPECT_NE(added.find("store null"), std::string::npos)
         << "凭据不符分支没执行，本用例的断言落空: " << added;
+    EXPECT_NE(added.find("[INFO  ]"), std::string::npos)
+        << "凭据不符不是 INFO 级: " << added;
+    EXPECT_EQ(added.find("[ERROR ]"), std::string::npos)
+        << "凭据不符落了 ERROR 行: " << added;
     EXPECT_EQ(added.find(kAuthLogProbePass), std::string::npos)
         << "认证失败把失败尝试的口令写进了日志";
+}
+
+// 空口令拒绝同属认证失败：记 INFO，不落 ERROR
+TEST_F(DbLayerTest, AuthenticateAccount_EmptyPasswordRejectedLoggedAtInfo)
+{
+    const std::string before = read_log_content();
+
+    EXPECT_FALSE(db_authenticate_account("1001", ""));
+
+    const std::string added = read_log_content().substr(before.size());
+    EXPECT_NE(added.find("empty password rejected"), std::string::npos)
+        << "空口令分支没执行，本用例的断言落空: " << added;
+    EXPECT_NE(added.find("[INFO  ]"), std::string::npos)
+        << "空口令拒绝不是 INFO 级: " << added;
+    EXPECT_EQ(added.find("[ERROR ]"), std::string::npos)
+        << "空口令拒绝落了 ERROR 行: " << added;
 }
 
 // 暗码历史行迁移写失败：校验结论不变（已通过），只记日志

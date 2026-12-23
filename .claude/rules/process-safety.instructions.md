@@ -15,11 +15,11 @@ applyTo: '**'
 - ❌ 按进程名 / 映像名终止：`Get-Process <name> | Stop-Process`、`taskkill /IM <name>`、
   `pkill -x`、`killall`、`wmic process ... delete`。
 - ❌ 无差别清场：不带 `-Id` 的 `Stop-Process`、不带 `/PID` 的 `taskkill`、按窗口标题或
-  服务名连坐终止。
-- ❌ 因「端口被占用」自行杀占用者。非 `jianghu` 进程占用测试端口 → 报错并提示人工释放；
-  `jianghu` 进程占用测试端口 → 只允许走下方唯一例外的定向回收。
+  服务名连带终止无关进程。
+- ❌ 因为「端口被占用」就自行杀掉占用进程。非 `jianghu` 进程占用测试端口 → 报错并提示人工释放；
+  `jianghu` 进程占用测试端口 → 只允许按下方唯一例外的规定定向回收。
 - ❌ 在任何指令 / 规则 / 技能 / 文档里写入「先杀掉残留进程再跑」这类会被 AI 当成动作
-  执行的描述。诊断给 `netstat`，处置交给人。
+  执行的描述。诊断时给出 `netstat` 输出，处置交给人。
 - ❌ 触碰用户在**非测试端口**上运行的 `jianghu.exe`——那是功能测试服务器，不是残留。
 
 ## 唯一例外：`run-integration-tests.ps1`

@@ -1,6 +1,6 @@
 -- sample_tea_stall.lua  山脚茶棚
 -- 示例房间：展示 resource/water（fill 装水）、call_out_room 逗留计时，
--- 以及临时 NPC——素体现场捏一个搬进来，到点由房间自己收走。
+-- 以及临时 NPC——用空白模板现场捏一个搬进来，到点由房间自己收走。
 return {
     type = "room",
     name = "山脚茶棚",
@@ -50,7 +50,7 @@ return {
             return
         end
 
-        -- 过路脚夫是临时 NPC：素体 blank_npc 现场捏一个搬进棚里。不用
+        -- 过路脚夫是临时 NPC：空白模板 blank_npc 现场捏一个搬进棚里。不用
         -- add_object("npc", ...)——那是固定刷新 NPC 的写法，destruct 之后
         -- 房间刷新时还会照 base_name 补回来；这里要他走人就真的没了，
         -- 所以由本房间攥着生杀（见 see_off）

@@ -14,7 +14,7 @@ return {
         "sample_wooden_dummy",
         "sample_iron_dummy",
         {
-            -- 重伤山贼：路边一击即死的残血靶，素体 blank_npc 就地捏人
+            -- 重伤山贼：路边一击即死的残血靶，空白模板 blank_npc 就地捏人
             name = "blank_npc",
             setup = function(self)
                 self:set("eff_hp", 1)

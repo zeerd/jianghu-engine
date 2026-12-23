@@ -283,6 +283,7 @@
     <ClCompile Include="test_skill_usages.cpp" />
     <!-- 0%-coverage test files -->
     <ClCompile Include="test_weapon_effect.cpp" />
+    <ClCompile Include="test_game_config.cpp" />
     <ClCompile Include="test_bank_owner.cpp" />
     <ClCompile Include="test_cmd_user_skill.cpp" />
     <ClCompile Include="test_cmd_user_vendor.cpp" />
@@ -305,8 +306,6 @@
     <ClCompile Include="test_cmd_standard_combat.cpp" />
     <ClCompile Include="test_cmd_user_party.cpp" />
     <ClCompile Include="test_cmd_user_social.cpp" />
-    <ClCompile Include="test_party_config.cpp" />
-    <ClCompile Include="test_server_config.cpp" />
     <ClCompile Include="test_connection_handle.cpp" />
     <ClCompile Include="test_gate_info.cpp" />
     <ClCompile Include="test_net_dispatch.cpp" />

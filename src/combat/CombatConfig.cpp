@@ -20,7 +20,7 @@ CCombatConfig::CCombatConfig()
 }
 
 // 启动期快照：把 [server] ip_limit / grudge 读进本实例。放在 init_game 调用，
-// 与 CServerConfig::init 同模式——ini 提供初值，运行期改值走 set()（巫师命令）。
+// 与 CGameConfig::init 同模式——ini 提供初值，运行期改值走 set()（巫师命令）。
 void CCombatConfig::load_ini()
 {
     m_ip_limit = ini_get_int("server", "ip_limit", 30);

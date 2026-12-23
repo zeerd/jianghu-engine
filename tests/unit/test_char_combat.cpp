@@ -373,7 +373,7 @@ TEST_F(CharCombatTest, ReceiveWound_OwnerRedirect)
     EXPECT_EQ(10, ch->receive_wound("hp", 10, pet));
     EXPECT_EQ((long)owner->object_id(),
               (long)ch->query_temp("last_damage_from"))
-        << "伤账同样记主人(102-103)";
+        << "伤账同样记录主人(102-103)";
     EXPECT_EQ(90, ch->query("eff_hp"));
 
     g_user_list.erase(owner->object_id());

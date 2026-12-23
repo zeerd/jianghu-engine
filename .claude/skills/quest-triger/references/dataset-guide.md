@@ -20,8 +20,8 @@ grep -rn 'set_name("张三' dataset --include=*.lua
 ```
 
 `set_name("张三", "zhang san")`：
-- 第一参数 = 屏幕显示名（Msg、`!t` 名字匹配用）
-- 第二参数 = **id**（`Obj=`、`!t zhang san,/kill` 用，可能含空格，原样照抄）
+- 第一参数 = 屏幕显示名，用于 Msg 和 `!t` 的名字匹配
+- 第二参数 = **id**，用于 `Obj=`、`!t zhang san,/kill`；可能含空格，需原样照抄
 
 ### 2. 房间名 → 是否存在（`!go` 目的地）
 
@@ -44,16 +44,16 @@ return {
 
 **`name` 与显示名是两套**：`!go` 用房间脚本的 `name = "..."` 字段，房间回显「你进入了…」用 `create()` 里的 `self:set_name("...")`；两者不一致的房间（如 `某处某某殿`/`某某殿` 这类带前缀与去前缀的）写到达 Msg 时用双候选括住（写法见 `triger-syntax.md` 匹配要点）。
 
-部分区域 `!go` 不可达（寻路图覆盖情况无法从数据集脚本判定）：运行中出现 `找不到从此处到*的路径` 时改 `/go 门名` 逐步走，门名取房间脚本 `add_object("door",` 第一参。
+部分区域 `!go` 不可达（寻路图覆盖情况无法从数据集脚本判定）：运行中出现 `找不到从此处到*的路径` 时改用 `/go 门名` 逐步走，门名取房间脚本中 `add_object("door",` 的第一个参数。
 
 ### 3. 任务 NPC 的任务逻辑
 
-任务 NPC 多在 `npc/d/`（剧情链）、`npc/pub*/`（任务大师）。读文件时抓这些部分：
+任务 NPC 多在 `npc/d/`（剧情链）、`npc/pub*/`（任务大师）。读文件时重点提取这些部分：
 
 | 代码位置 | 提取什么 |
 |---|---|
 | `create()` 里的 `set_name` | 中文名 + id |
-| `do_talk(self, me, ask)` | 接任务对话分支、菜单项第二参数（落点对照与话题定形见 `client-syntax.md` §3.6、§3.7） |
+| `do_talk(self, me, ask)` | 接任务对话分支、菜单项第二参数（落点对照与话题词的写法见 `client-syntax.md` §3.6、§3.7） |
 | `handle_action(self, comm, me, arg)` | `askquest`/`report`/`fail` 等命令分发 |
 | `say()` / `tell_object()` / `message("vision", ...)` 原文 | **Msg/KEY 素材**（`string.format` 的固定部分写死，可变部分换 `*`） |
 | `me:query("xx/yy", "T")` 状态键 | 任务阶段判断（`!if` 用） |
@@ -70,7 +70,7 @@ return {
 失败兜底: "张三怒道：你做事吞吞吐吐，已经错失了良机！" →  !t zhang san,/fail;
 ```
 
-菜单项第二参数怎么翻成 Cmd（含房间动作的直发形态）见 `client-syntax.md` §3.6。
+菜单项第二参数如何翻译成 Cmd（包括房间动作的直发形态），见 `client-syntax.md` §3.6。
 
 ### 4. 目标是随机 NPC（`random_npc()`）
 
@@ -84,7 +84,7 @@ return {
 
 `quest/quest_rewards.lua`：`$HIC恭喜你完成了「某某任务」的第%d个任务，获得了%d点经验。`
 `npc/d/某某/某某.lua` `reward_exp()`：`你获得了%s点经验、%d点江湖声望！`
-→ 都是收尾触发 `Msg=` 的素材，数字换 `*`。
+以上都是收尾触发 `Msg=` 的素材，其中的数字换成 `*`。
 
 ## 注意
 

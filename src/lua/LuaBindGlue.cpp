@@ -4,7 +4,6 @@
 
 #include "LuaBindIncludes.h"
 #include "IniParser.h"
-#include "ServerConfig.h"
 #include "../net/RegisterHall.h"
 #include "LoginAuth.h"   // is_user / is_wizard（谓词的引擎侧实现）
 #include "GameObject.h"  // is_living

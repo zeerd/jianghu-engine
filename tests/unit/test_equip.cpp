@@ -185,7 +185,7 @@ TEST_F(EquipTest, Wield_AllPositionsOccupiedRejected)
 
 TEST_F(EquipTest, Wield_ErrPositionSpawnsBothEars)
 {
-    // WIELD_ERR 是"耳"的双侧统称 → 优先右耳
+    // WIELD_ERR 是左右两耳通用的位置值 → 优先右耳
     SetApply();
     eq->set("wield_position", (int32_t)WIELD_ERR);
     eq->move(me);

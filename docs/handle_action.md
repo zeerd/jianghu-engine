@@ -43,7 +43,7 @@ virtual int handle_action(char* comm, CChar* me, char* arg, char* tar) = 0;
 
 ### 基类的「有效默认行为」
 
-四参版并非全为空：
+四参版并非都是空实现：
 
 - **`CRoom::handle_action(4 参)`**（`src/room/Room.cpp`）实现帮派 `back`（返回总部）命令；未命中时经 `CRoom::forward_action_to_contents` 把命令转给房间里的每个物件——NPC/物品的四参钩子（脚本 `handle_action4`）只有这条链可达。`CFBRoom` 不做 `back`、只做转发（`src/room/FBRoom.cpp`）。
 - **`CChar::handle_action(4 参)`**（`src/char/CharInterface.cpp`，`CChar::handle_action`）遍历角色背包内的物品，逐个调用其四参 `handle_action`——这是**随身物品截获命令**的机制（例如武器截获 `kill`）。房间转发到角色时进入这条链。
@@ -92,7 +92,7 @@ flowchart TD
    ```
    `where = me->environment()`。注意这里调用的是**四参版**，`me` 站在哪个地图房间，就先进哪个房间的 `handle_action`。
 
-   房间自身没吞掉命令时（①a），`CRoom::forward_action_to_contents` 逐个问房间里的物件，任一返回非 0 即吞掉命令；发令者本人不参与——他的随身物由目标截获（三参）负责。商家/银行只重写了三参业务入口（名字隐藏掉四参版本），它们的四参回退落到 `CChar::handle_action(4 参)` 的随身物品转发，不接业务入口——否则房间里摆个商家，所有命令就先被当成 `list`/`buy` 处理。
+   房间自身没吞掉命令时（①a），`CRoom::forward_action_to_contents` 逐个问房间里的物件，任一返回非 0 即吞掉命令；发令者本人不参与——他的随身物由目标截获（三参）负责。商家/银行只重写了三参业务入口（同名函数遮蔽了四参版本），它们的四参回退落到 `CChar::handle_action(4 参)` 的随身物品转发，不接业务入口——否则房间里摆个商家，所有命令就先被当成 `list`/`buy` 处理。
 
 2. **目标对象再截获**（`CmdHandle.cpp`，`CCmdHandle::command` 内目标截获段，准入询问紧随其前）：仅当命令带 `target` 且能在房间或背包里 `present` 到对象时：
    ```cpp
@@ -120,7 +120,7 @@ flowchart TD
 
    is_living 角色先过 `hooks.pre_command(me, who, Comm)`：脚本返回
    `{reason=文案}` 即由 C++ `message_vision` 播报并吞掉命令（「脚本写状态 → 拦截命令」
-   这类准入规则全部住在这里，C++ 只负责询问，不认识具体状态键）；
+   这类准入规则全部写在这里，C++ 只负责询问，不认识具体状态键）；
    返回 nil 才继续三参 `handle_action`。物品直接走三参版。
 
 3. 环境/目标都返回 0 后，才轮到 `do_channel` → `handlecommand`（依次查标准/用户/巫师命令表，未命中再分发 Lua 命令表；真正的 `guard`/`kill`/`fight` 实现位于标准命令表）→ `do_emote` → `notify_fail`。
@@ -151,14 +151,14 @@ NPC/Item 的四参版挂在 `handle_action4` 字段，Room 则仍叫 `handle_act
 ### 编码（三条分发路径统一 GBK）
 
 脚本源码以 UTF-8 存盘，**加载期统一转 GBK**（`load_file_as_gbk`，`src/lua/LuaEngine.cpp`），
-因此 **Lua 字符串空间是 GBK**：脚本字面量、`comm/arg/tar/dir` 入参、`querystr` 出参同为
+因此 **Lua 里的字符串都是 GBK**：脚本字面量、`comm/arg/tar/dir` 入参、`querystr` 出参同为
 GBK，可直接比较。三条分发路径（`src/lua/LuaRoom.inl`、`src/lua/LuaNpc.inl`、
 `src/lua/LuaItem.inl`）均**原样压栈、不做转码**。运行期需要转换时用绑定函数
 `utf8_to_gbk`（无反向绑定 `gbk_to_utf8`）。
 
 > **历史差异（已消除）**：`CLuaRoomT::handle_action/valid_leave` 曾单方面把入参转成
-> UTF-8，与字面量方向相反——靠样本命令均为 ASCII 与脚本侧 `utf8_to_gbk` 回转掩盖。
-> 已于 2026-10-24 统一为原样压栈，`house_base.lua`/`resident_base.lua` 的回转补偿
+> UTF-8，与字面量方向相反——样本命令均为 ASCII、脚本侧又用 `utf8_to_gbk` 回转，这一差异
+> 因此被掩盖。已于 2026-10-24 统一为原样压栈，`house_base.lua`/`resident_base.lua` 的回转补偿
 > 一并移除；契约由 `tests/unit/test_dispatch_encoding.cpp` 钉住。
 
 ---
@@ -206,7 +206,7 @@ return self:base_handle_action4(comm, me, arg, tar)
 
 ### 7.1 房间按条件拦截命令
 
-房间钩子（四参）在标准命令执行前命中即短路，可直接回绝；发令者站在哪个房间，`where` 就是哪个房间，故拦截发生在 `CCmdStandard::guard()` 之前——**有效**：
+房间钩子（四参）在标准命令执行前命中即短路，可直接回绝；发令者站在哪个房间，`where` 就是哪个房间，故拦截发生在 `CCmdStandard::guard()` 之前，下面这样写是有效的：
 
 ```lua
 if comm == "guard" and me:query("grant") < 50 then
@@ -247,13 +247,13 @@ end
 
 ### 7.4 菜单驱动命令（Item/NPC 三参版）
 
-`handle_action` 常与 `AddMenuItem`/`SendMenu` 配合：`do_use` 弹出菜单，玩家点击后引擎把菜单项命令回灌进 `CCmdHandle::command`，从而再次经过 `handle_action` 链。菜单项命令串形如 `"$0<comm> $1 [参数]"`：`$0`/`$1` 是**两字符**占位符，由客户端解析——`$0` 是被直接跳过的格式前缀（`$` + 一位数字，不产生任何字符），`$1` 替换为菜单所属对象的 object ID 作为命令目标槽，命令因此被路由回该对象的 `handle_action`。替换实现见 `cli/src/game_state_question.cc` 的 `resolve_menu_cmd`。
+`handle_action` 常与 `AddMenuItem`/`SendMenu` 配合：`do_use` 弹出菜单，玩家点击后引擎把菜单项命令回灌进 `CCmdHandle::command`，从而再次经过 `handle_action` 链。菜单项命令串形如 `"$0<comm> $1 [参数]"`：`$0`/`$1` 是**两字符**占位符，由客户端解析——`$0` 是被直接跳过的格式前缀（`$` + 一位数字，不产生任何字符），`$1` 替换为菜单所属对象的 object ID，充当命令的目标槽，命令因此被路由回该对象的 `handle_action`。替换实现见 `cli/src/game_state_question.cc` 的 `resolve_menu_cmd`。
 
 ---
 
 ## 八、常见陷阱
 
-1. **`comm` 与 `me` 写反**：脚本里 `me:query(...)` 会把字符串当对象、`comm == "guard"` 永远不成立，回退 `base_handle_action` 时还会抛 `bad argument (string expected, got jianghu_object)` 被框架 `pcall` 吞掉并记入 ERROR 日志，命令拦截**静默失效**。评审/编写时对照第四节表格确认字段名与顺序。
+1. **`comm` 与 `me` 写反**：脚本里 `me:query(...)` 会把字符串当对象、`comm == "guard"` 永远不成立，回退 `base_handle_action` 时还会抛 `bad argument (string expected, got jianghu_object)`，该错误被框架 `pcall` 捕获并记入 ERROR 日志，命令拦截**静默失效**。评审/编写时对照第四节表格确认字段名与顺序。
 
 2. **忘调 `base` 回退**：房间脚本以 `return 0` 收尾会丢失 `CRoom::handle_action` 的 `back`（`src/room/Room.cpp`）；NPC 以 `return 0` 收尾会丢失 `CChar::handle_action(4 参)` 的背包物品转发。凡接管 `handle_action` 又需要基类副作用的，末尾应 `return self:base_handle_action4(...)`（或 3 参版）。
 
@@ -261,7 +261,7 @@ end
 
 4. **`tonumber(tar)` 判空**：`tar` 可能为空串（无目标命令）。房间脚本入口应先 `if me == nil then return 1 end` 之类防御；对目标用 `self:Present(tonumber(tar))` 后要判 `nil` 再用。
 
-5. **编码**：三条分发路径入参与脚本字面量同为 GBK（见第四节），中文参数可直接比较；如脚本内手搓 UTF-8 文本与入参比较会静默不相等，需先 `utf8_to_gbk` 转回。
+5. **编码**：三条分发路径入参与脚本字面量同为 GBK（见第四节），中文参数可直接比较；如果脚本里自己拼出 UTF-8 文本与入参比较，比较结果会静默地不相等，需先 `utf8_to_gbk` 转回。
 
 6. **`CItem.handle_action(...)` 不存在**：Lua 侧并未注册 `CItem` 这类 C++ 类型全局表，`return CItem.handle_action(self, comm, me, arg)` 会因 `indexing a nil value` 报错并被框架 `pcall` 捕获后回退基类——功能上「碰巧」仍回退成功，但属于**无效写法**。物品钩子未定义或 `pcall` 失败时框架会自动回退基类；需要显式回退时写 `self:base_handle_action(comm, me, arg)`（对物品其效果同样是返回 0：`CItem` 的 3 参基类实现本身即返回 0）。
 

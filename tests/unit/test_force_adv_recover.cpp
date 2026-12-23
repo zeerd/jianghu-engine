@@ -21,7 +21,7 @@
 #include "Container.h"
 #include "LuaSkill.h"  // CLuaSkill
 #include "IniParser.h"
-#include "ServerConfig.h"
+#include "GameConfig.h"
 #include "test_lua_env.h"
 #include "test_state_recorder.h"  // 玩家出手扣蓝的观察面
 
@@ -160,7 +160,7 @@ void ApplyPrepareSwitch(bool force_no_need_prepare)
     ini_load("tests/unit/test_config.ini");
     g_ini_data["server"]["force_no_need_prepare"]
         = force_no_need_prepare ? "1" : "0";
-    CServerConfig::init();
+    CGameConfig::init();
 }
 
 // 法术限定必须配合“基本内功”，但角色未把内功装备到 force 槽

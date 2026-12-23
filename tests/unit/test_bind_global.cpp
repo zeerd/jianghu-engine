@@ -20,8 +20,6 @@ extern char g_notify_fail_msg[512];
 #include "Attack.h"         // CAttack::damge_to_string（下放对拍基准）
 #include "LoginRegister.h"  // check_legal_name（下放对拍基准）
 
-#include "ServerConfig.h"
-
 #include "test_state_recorder.h"  // 频道定向投递观察面
 
 #include "test_char_common.h"  // CharMockDb

@@ -6,7 +6,7 @@
 
 #include "Char.h"
 #include "IniParser.h"
-#include "ServerConfig.h"
+#include "GameConfig.h"
 
 namespace {
 
@@ -20,7 +20,7 @@ protected:
     {
         ini_load("tests/unit/test_config.ini");
         g_ini_data["server"]["force_add_hp"] = force_add_hp ? "1" : "0";
-        CServerConfig::init();
+        CGameConfig::init();
     }
 
     // 属性固定、不携带任何会影响气血的角色，保证结果只随开关变化

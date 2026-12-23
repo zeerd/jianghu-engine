@@ -11,7 +11,7 @@
 #include "Sql.h"
 #include "LuaBindEnums.h"
 #include "LuaHook.h"
-#include "ServerConfig.h"
+#include "GameConfig.h"
 
 //---------------------------------------------------------
 // Construction/Destruction
@@ -183,7 +183,7 @@ int CSkill::check_cast_force(CChar* me)
 {
     bool gift = false;
 
-    if (CServerConfig::force_no_need_prepare()) {
+    if (CGameConfig::force_no_need_prepare()) {
         CMapping* skills = me->query_skills();
         CVector v;
         skills->keys(v);

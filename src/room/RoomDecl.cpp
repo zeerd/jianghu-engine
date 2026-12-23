@@ -11,7 +11,7 @@
 
 namespace {
 
-// 条目缺 name 时的缺省载体：只给 setup 的纯捏人条目复用 blank_npc 素体
+// 条目缺 name 时的缺省载体：只给 setup 的纯捏人条目复用 blank_npc 空白模板
 constexpr const char* DEFAULT_NPC_NAME = "blank_npc";
 
 // npc 条目的摆放参数（与 self:add_object("npc", …) 的 opts 表同键）

@@ -2,23 +2,23 @@
 
 改动落在 `src/`、`tests/`、`cli/` 时读本文件。依据分层：**仓库规则与
 `.clang-format` 优先，Google C++ Style Guide 只兜底**；指南只
-用于仓库沉默处，且是编码标准不是语言要求，合法代码不因违反指南被判「未定义/
+用于仓库规则未涉及处，且是编码标准不是语言要求，合法代码不因违反指南被判「未定义/
 损坏」。
 
 ## 确立构建契约
 
 从最近的 `.vcxproj` / `.sln` 读实际设置：C++17（`stdcpp17`）、MSVC、
 **默认 x64**（Win32 仍可构建，但不是默认平台）、`/source-charset:utf-8`、Level3 警告。
-区分 C++ 源与生成头、区分 `src/`（生产）、`tests/`（Google Test）、`cli/`
-（独立工具）三个面的规则差异。版本敏感的语言断言查 C++17 标准与 MSVC 文档，
+要区分 C++ 源与生成头，也要区分 `src/`（生产）、`tests/`（Google Test）、`cli/`
+（独立工具）三个面的规则差异。版本敏感的语言断言要查 C++17 标准与 MSVC 文档，
 不要求 C++17 目标使用 C++20 设施。
 
 ## 仓库命名规则（覆盖 Google 指南的 Naming 节）
 
-评审时最常要对表的几条：
+评审时最常要核对的几条：
 
 - 函数、方法、变量、参数一律 `snake_case`；**Google 指南的函数 PascalCase 在
-  本工程不适用**，反报才是错的。
+  本工程不适用**，反过来报告才是错的。
 - 类 `PascalCase` 且带 `C` 前缀，struct 不带前缀；成员 `m_ + snake_case`（不是
   尾下划线）；静态 `s_`；全局 `g_`；常量/宏 `UPPER_SNAKE`（不是 `kMixedCase`）。
 - 枚举暴露给 Lua 的成员是协议，必须 `UPPER_SNAKE` 且不可改名。
@@ -41,14 +41,14 @@
 | 异常 | 局部构造/更新、清理、`noexcept`、跨 API 边界抛出 | 可抛出的操作与随之而来的终止/泄漏/不变量破坏 |
 | 兼容性 | 公开布局、虚表、导出签名、模板、序列化 | 受支持的源/二进制消费方或存量格式受影响 |
 
-整数提升、有符号/无符号转换、尺寸运算对照实际边界判断；无符号回绕不是 UB，
+整数提升、有符号/无符号转换、尺寸运算要对照实际边界判断；无符号回绕不是 UB，
 可能是分配或下标契约被违反。moved-from 标准库对象一般有效但值不确定，先说清
-操作与前置条件再报误用。
+操作与前置条件，再报告误用。
 
 ## 本工程专项检查
 
 - **注释铁律**：`src/` 注释出现迁移记录、测试计划、E2E 剧本、覆盖率、验收
-  清单、文档编号、被删代码的痕迹——发现；注释只能解释功能、接口、机制归属。
+  清单、文档编号、被删代码的痕迹，就是发现；注释只能解释功能、接口、机制归属。
 - **测试配套**：修改 `.cpp`/`.h` 未同步对应 `test_*.cpp`（或已有用例未更新），
   按 unit-test 规则报告；验证途径只有仓库根 `.\run-unit-tests.ps1`（Release）。
   新增测试的价值先过 test-audit 技能的编写门槛，不按行覆盖率凑数。
@@ -70,14 +70,14 @@
 .\style.ps1                   # clang-format + stylua 自检
 ```
 
-能跑则跑最小相关集（如 `--gtest_filter` 聚焦），如实记录命令与结果；从未运行
-的检查不得声称通过。测试通过不反证未测路径安全。改过 C++ 后三件套缺一不可：
-配套测试 + run-coverage + run-cppcheck。
+能运行就运行最小相关集（如 `--gtest_filter` 聚焦），如实记录命令与结果；从未运行
+的检查不得声称通过。测试通过不能反证未测路径是安全的。改过 C++ 后，配套测试、
+run-coverage、run-cppcheck 三件缺一不可。
 
 ## 主要来源
 
 - [Google C++ Style Guide](https://google.github.io/styleguide/cppguide.html)：
-  仓库沉默处的兜底标准（Naming/Formatting 节除外，以仓库规则为准）。
+  仓库规则未涉及处的兜底标准（Naming/Formatting 节除外，以仓库规则为准）。
 - [ISO C++ standards](https://isocpp.org/std/the-standard)：语言断言的权威。
 - [cppcheck](https://cppcheck.sourceforge.io/)：`run-cppcheck.ps1` 背后的
   静态分析器。

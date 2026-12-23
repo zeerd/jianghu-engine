@@ -11,7 +11,7 @@
 从工程配置读实际运行时：**Lua 5.5**（`3rd/include/lua55`、`lua55.lib`），经
 `CLuaEngine` 嵌入 C++ 引擎，绑定层由 `lua_bind_init()` 提供。不要从 `.lua`
 扩展名或本机默认 `lua` 二进制猜版本；不要建议 LuaJIT/Luau/Lua 5.1 特有语法
-（5.1 缺失的标准库在 5.5 都有，如 `table.pack`/`table.unpack`）。语义争议查
+（5.1 缺失的标准库在 5.5 都有，如 `table.pack`/`table.unpack`）。语义有争议时查
 [Lua 5.5 手册](https://www.lua.org/manual/5.5/manual.html)对应章节。
 
 宿主边界：
@@ -19,15 +19,15 @@
 - `lua-default/` 是**生产代码**（默认脚本），`lua-sample/` 是**教材**
   （演示最少代码最多功能）——两者都不是测试夹具，见下方专项检查。
 - C++↔Lua 边界：错误穿越 C++ 栈的行为以引擎的 protected call 与清理路径为准，
-  不臆断 Lua error 会执行 C++ 析构；GC 不是外部资源的及时释放保证，看宿主
+  不要臆断 Lua error 会执行 C++ 析构；GC 不保证及时释放外部资源，要看宿主
   的显式清理契约。
 
 ## 仓库命名规则（覆盖 Roblox 指南的 Naming 节）
 
-评审时最常要对表的几条：
+评审时最常要核对的几条：
 
 - 文件/模块名、函数、局部变量一律 `snake_case`，与对象 `base_name` 一致；
-  **报「应改 camelCase/itemCount」在本工程是错误结论**。
+  **报告「应改成 camelCase/itemCount」在本工程是错误结论**。
 - 模块表固定 `M` 或对象类型名；常量 `UPPER_SNAKE`；私有加前导 `_`。
 - 对象脚本文件名即游戏数据键，必须与 `base_name` 一致。
 - 与 C++ 绑定表键同名的函数保持原名（改名会断绑定）。
@@ -52,21 +52,21 @@
 只有 `nil` 和 `false` 是假，`0`、空串是真。数值型标志必须显式 `== 0` /
 `~= 0` 判定；`if obj:Query(KEY) then` 恒真、`not 0` 恒假就是缺陷。`or` 默认
 值只有在契约要保留 false 时才是 bug。`#` 不是稀疏表的通用计数，`ipairs` 遇
-缺即停，`pairs` 无序。多返回值经赋值/加括号/非末位会截断。
+缺即停，`pairs` 无序。多返回值在赋值、加括号或处于非末位时会被截断。
 
 ## 本工程专项检查
 
 - **样本教材铁律**：`lua-sample/` 不得为测试目的加异常逻辑或脚手架；每个调用
-  要符合事实逻辑、不为演示生硬拼接；改动是否该发生，理由必须是教学设计。
+  要符合事实逻辑、不为演示生硬拼接；改动是否应该发生，理由必须是教学设计。
 - **生产脚本铁律**：`lua-default/` 的改动理由必须是机制/契约/世界设定；注释
-  出现测试计划、E2E 剧本、覆盖率、验收清单、文档编号——发现。
+  出现测试计划、E2E 剧本、覆盖率、验收清单、文档编号，就是发现。
 - **为测试改生产**：遇测试失败先看测试侧（剧本、补给、`-ResetDb`、config），
-  在 `src/` 或 `lua-default/` 里塞测试特判/硬编码键名保值是发现。
+  在 `src/` 或 `lua-default/` 里塞测试特判、硬编码键名保值，就是发现。
 - **`style.ps1` 前的 BOM**：Lua 文件 UTF-8 无 BOM（`remove-lua-bom.ps1` 纳管
   三个目录）。
 - **绑定完整性**：新增脚本函数若要给 C++ 调用，核对绑定表；`--check-lua` 静态
   检查（require 闭包、未绑定全局/方法）是底线，其盲区见
-  `src/lua/LuaSyntaxChecker.cpp` 文件头，不能拿工具绿灯当脚本正确的判定。
+  `src/lua/LuaSyntaxChecker.cpp` 文件头，不能把工具的绿灯当作脚本正确的判定。
 
 ## 聚焦验证
 
@@ -88,5 +88,5 @@
 - [Lua 5.5 reference manual](https://www.lua.org/manual/5.5/manual.html)：
   语义权威。
 - [Roblox Lua Style Guide](https://roblox.github.io/lua-style-guide/)：仅在
-  仓库与本文件都沉默处参考其通用建议；Naming、if-expression、服务 API、
+  仓库与本文件都未涉及处参考其通用建议；Naming、if-expression、服务 API、
   缩进/列宽各节不适用。

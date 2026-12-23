@@ -7,7 +7,7 @@
 #include "User.h"
 #include "Room.h"
 #include "CmdUser.h"
-#include "PartyConfig.h"
+#include "GameConfig.h"
 #include "test_state_recorder.h"
 #include "test_lua_env.h"
 
@@ -214,7 +214,7 @@ TEST_F(CmdUserPartyTest, Party_AlreadyLeadingRejected)
 
 TEST_F(CmdUserPartyTest, Party_PartyFullRejected)
 {
-    me->set_temp("party/number", CPartyConfig::max_members());
+    me->set_temp("party/number", CGameConfig::max_members());
     char arg[256]        = "";
     g_notify_fail_msg[0] = '\0';
     EXPECT_EQ(CallParty(me, other->object_id(), arg), 0);
