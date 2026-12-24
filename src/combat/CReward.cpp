@@ -410,7 +410,7 @@ void CReward::handle_npc_kill_reward(CChar* killer, CChar* victim, exp_t reward)
     bool hook_overrode        = false;
 
     // 击杀奖励的数据集结算（彩票、经验倍率、朱果配额、固定保底经验）：
-    // 每次玩家击杀 NPC 都先咨询挂点——nk_gain 的组队分红、晕倒归属、
+    // 每次玩家击杀 NPC 都先咨询钩子——nk_gain 的组队分红、晕倒归属、
     // 经验折算都可能把 reward 算成 0，若在咨询之前早返回，脚本写入的
     // 固定奖励会因这些上游因素失效。脚本在场则以其返回的 reward 入账，
     // 缺席/未返回则按 C++ 封顶值入账；咨询后仍 <=0 的奖励不入账、不发提示，
@@ -432,7 +432,7 @@ void CReward::handle_npc_kill_reward(CChar* killer, CChar* victim, exp_t reward)
                   " 封顶=" MAPPING_VALUE_FMT
                   " 击杀者=%s 历练=" MAPPING_VALUE_FMT
                   " 受害者=%s 历练=" MAPPING_VALUE_FMT,
-                  hook_overrode ? "挂点 pre_kill_reward 改写为 0"
+                  hook_overrode ? "钩子 pre_kill_reward 改写为 0"
                                 : "nk_gain 回传 0（真因见上文日志）",
                   capped_reward, nk_limit, killer->querystr("id"),
                   killer->query("combat_exp"), victim->querystr("id"),

@@ -6,6 +6,7 @@
 //   - can_combine_in_box 的脚本分支
 //   - reload_script 的缓存 ref 支
 //   - create(flag) 的缺脚本/空脚本双兜底
+//   - setup 钩子转发与缺钩子兜底
 //   - lua_do_action_base 的环境推导
 //
 //
@@ -141,6 +142,32 @@ TEST_F(LuaItemTest, ReloadScriptUsesCachedRefAndRerunsCreate)
 
     EXPECT_EQ(1, item.query("li_created"))
         << "reload 走缓存支并重跑 create(41-47)";
+}
+
+TEST_F(LuaItemTest, SetupRunsScriptHookAndKeepsStackBalanced)
+{
+    CLuaItem item("fixture_lua_item");
+    item.set_name("测试道具", "li_setup");
+    item.create(0);
+    ASSERT_EQ(1, item.query("li_created"));
+
+    lua_State* L        = ensure_lua_env();
+    const int stack_top = lua_gettop(L);
+
+    item.setup();
+
+    EXPECT_EQ(stack_top, lua_gettop(L)) << "setup 收尾不能漏弹脚本表";
+    EXPECT_EQ(1, item.query("li_setup")) << "setup 钩子执行";
+}
+
+TEST_F(LuaItemTest, SetupFallsBackToCppWithoutScriptHook)
+{
+    CLuaItem blank("fixture_blank_item");
+    blank.set_name("空钩子", "li_setup_blank");
+    blank.create(0);
+
+    blank.setup();
+    EXPECT_EQ(0, blank.query("li_setup")) << "无 setup 钩子时走基类空实现";
 }
 
 TEST_F(LuaItemTest, CreateFlagMissingScriptFallsBack)

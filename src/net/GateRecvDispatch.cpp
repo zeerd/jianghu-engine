@@ -7,10 +7,12 @@
 #include <cstring>
 
 #include "GameSvr.h"
+#include "../util/SystemMonitor.h"
 
 RecvAction dispatch_gate_recv(CGateInfo* gate, DWORD bytesReceived,
                               const char* peerIp)
 {
+    system_monitor().add_recv_bytes(bytesReceived);
     gate->OverlappedEx[0].bufLen += static_cast<int>(bytesReceived);
     int buflen = gate->OverlappedEx[0].bufLen;
 

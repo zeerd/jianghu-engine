@@ -109,7 +109,7 @@ TEST_F(BindContainerDbaseTest, SetQueryTemp)
     PushStr("t/x");
     PushStr("T");
     EXPECT_EQ(9, CallInt(l_query, 3));
-    // 同键持久袋不受影响：两袋隔离
+    // 同键写入持久 dbase 不受影响：两张表互不干扰
     EXPECT_EQ(0, ch.query("t/x"));
 
     // 字符串值与数字同支

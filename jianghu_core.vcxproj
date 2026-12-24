@@ -406,6 +406,8 @@
     <ClCompile Include="src\util\ExceptionGuard.cpp" />
     <ClCompile Include="src\util\LogMonitor.cpp" />
     <ClCompile Include="src\util\LogMonitorMessage.cpp" />
+    <ClCompile Include="src\util\SystemMonitor.cpp" />
+    <ClCompile Include="src\util\SystemMonitorBind.cpp" />
     <ClCompile Include="src\util\FeishuClient.cpp" />
     <ClCompile Include="src\util\OpencodeRunner.cpp" />
     <ClCompile Include="src\util\Random.cpp" />
@@ -453,6 +455,7 @@
     <ClInclude Include="src\util\CrashLog.h" />
     <ClInclude Include="src\util\CrashReport.h" />
     <ClInclude Include="src\util\LogMonitor.h" />
+    <ClInclude Include="src\util\SystemMonitor.h" />
     <ClInclude Include="src\util\FeishuClient.h" />
     <ClInclude Include="src\util\OpencodeRunner.h" />
     <ClInclude Include="src\util\CommandLine.h" />

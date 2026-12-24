@@ -1,6 +1,6 @@
 ---
 name: reverse-document
-description: "Generate missing design or architecture docs from existing implementation — works backwards from code and prototypes."
+description: "Generate missing design or architecture docs from existing implementation — works backwards from code and prototypes. 从既有代码、原型或系统反向补写缺失的设计文档或架构文档时使用；用户说「补设计文档」「从代码反向出架构文档」「给这个模块补文档」时触发。"
 argument-hint: "<type> <path> (e.g., 'design src/gameplay/combat' or 'architecture Assets/Scripts/Core')"
 user-invocable: true
 allowed-tools: Read, Glob, Grep, Write, Edit, Bash(bash "*/.claude/skills/reverse-document/../../hooks/yaml-helper.sh" resolve_config *)

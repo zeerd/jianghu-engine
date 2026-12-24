@@ -29,8 +29,8 @@ CMapping* CContainer::query_entire_temp_dbase() { return &_T; }
 //---------------------------------------------------------
 #include "LuaBindIncludes.h"
 
-// 末参作用域选袋："T" → 临时属性袋，nil/缺省 → 持久 dbase，其他值报错
-// （写错落点比写错值更难排查，宁可拒绝）
+// 末参决定写入哪张表：传 "T" 写临时状态 _T，nil 或省略写持久 dbase _M，
+// 其他值报错（写错落点比写错值更难排查，宁可拒绝）
 static bool scope_is_temp(lua_State* L, int idx)
 {
     if (lua_isnoneornil(L, idx)) return false;

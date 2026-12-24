@@ -200,12 +200,12 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 |-----|------|------|
 | 青蛇 | `npc/sample_qingshe.lua` | 1级练级怪，不会还手；击杀经 `hooks.pre_kill_reward` 奖励 10000 经验，死时 `die` 把蛇胆丢在脚下 |
 
-**练级奖励机制**（挂点见 `data/hooks.lua`，钩子契约见 `lua-default/data/hooks.lua`）：
+**练级奖励机制**（钩子见 `data/hooks.lua`，钩子契约见 `lua-default/data/hooks.lua`）：
 - `hooks.pre_kill_reward(killer, victim, reward)` 在击杀 NPC 经验封顶后、入账前被调用；
   每次玩家击杀都会调用它询问一次（reward 可能为 0），因此固定奖励不因 nk_gain 的
   组队分红、晕倒归属、经验折算等上游因素失效
 - 青蛇（`sample_qingshe`）与山道强人各设 `nk_bonus` 键（10000 / 100），
-  挂点读到即以该值入账；未设该键的 NPC 返回 nil 按常规入账
+  钩子读到即以该值入账；未设该键的 NPC 返回 nil 按常规入账
 - 击杀后青蛇随房间 reset 自动补充，可持续练级
 
 **死亡掉落机制**（脚本 `die`，见 `npc/sample_qingshe.lua`）：
@@ -215,7 +215,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
   同一颗蛇胆杂货铺也有售（货位见 `npc/sample_vendor.lua`）
 
 **任务机制**（`data/quest.lua`，钩子契约见 `lua-default/data/hooks.lua`）：
-- 引擎不认任何「任务」类型，任务是纯数据集逻辑，只挂在两个通用挂点上：
+- 引擎不认任何「任务」类型，任务是纯数据集逻辑，只挂在两个通用钩子上：
   `hooks.pre_talk(npc, me, ask)` 每次对话时调用一次，
   `hooks.pre_accept_object(npc, me, item)` 每次把东西交给 NPC 时调用一次
 - 返回 `{ handled = true }` = 本次由脚本接管（引擎不再走自己的询问菜单 /
@@ -224,7 +224,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
   （交物被钩子接管）→ `/ask 复命` 领赏；任务状态记在角色 dbase 的
   `quest/lilaotou` 上，随角色存档走
 
-**其余挂点**（同样见 `data/hooks.lua`）：
+**其余钩子**（同样见 `data/hooks.lua`）：
 - `hooks.post_fight(me, victim)`：常规出手结算完后的追加攻击钩子，攻守双方各走一次
   （本世界用它做左手连击：左手是带 `can_combo` 标记的轻便短兵时快手再补一记）
 - `hooks.pre_buy(vendor, buyer, goods)`：收款前改价（本世界是商人看脸——以
@@ -356,7 +356,7 @@ book.create(self, nFlag, { name = "内功秘籍", skill_name = "force", ... })
 
 | 文件 | 说明 |
 |------|------|
-| `hooks.lua` | script_root 挂点：post_setup 起步金、pre_kill_reward、post_fight、pre_buy 看脸定价、post_buy |
+| `hooks.lua` | script_root 钩子：post_setup 起步金、pre_kill_reward、post_fight、pre_buy 看脸定价、post_buy |
 | `quest.lua` | 老李头的委托：pre_talk 接委托/复命 + pre_accept_object 交物 |
 | `exam.lua` | 天下大考：pre_channel 频道接管（出题/判分/奖励） |
 | `channel_config.lua` | 扩展频道配置（f1-f4、answer） |

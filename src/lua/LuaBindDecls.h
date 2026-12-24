@@ -173,6 +173,7 @@ int l_skill_prepare(lua_State* L);
 int l_split(lua_State* L);
 int l_start_busy(lua_State* L);
 int l_start_powerup(lua_State* L);
+int l_system_stats(lua_State* L);
 int l_tell_object(lua_State* L);
 int l_throw_weapon(lua_State* L);
 int l_unconcious(lua_State* L);

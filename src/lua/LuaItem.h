@@ -46,6 +46,9 @@ public:
     // 重写 create()：调用 Lua 脚本的 create 函数
     virtual void create(int flag = 0);
 
+    // 重写 setup()：框架在 create() 之后调用，转发到 Lua 脚本的 setup 函数
+    virtual void setup();
+
     // 刷新脚本引用并调用 Lua reload(self) 回调（热重载用）
     void reload_script();
 

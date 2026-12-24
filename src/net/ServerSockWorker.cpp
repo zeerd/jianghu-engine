@@ -9,6 +9,7 @@
 #include "NetCompletion.h"
 #include "ServerSockHandler.h"
 #include "../util/ExceptionGuard.h"
+#include "../util/SystemMonitor.h"
 
 bool g_terminated = false;
 
@@ -69,6 +70,7 @@ DWORD WINAPI server_worker_thread(LPVOID CompletionPortID)
 
             // 发送完成：释放缓冲与引用，恢复发送通道并继续队列
             case WorkerAction::SendDone: {
+                system_monitor().add_sent_bytes(dwBytesTransferred);
                 LPOVERLAPPEDSEND sendBuf
                     = reinterpret_cast<LPOVERLAPPEDSEND>(lpOverlapped);
                 CGateInfo* gate_info

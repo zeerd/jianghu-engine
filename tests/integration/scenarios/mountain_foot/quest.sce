@@ -1,4 +1,4 @@
-# quest.sce — 任务（通用挂点 pre_talk / pre_accept_object，见 data/quest.lua）
+# quest.sce — 任务（通用钩子 pre_talk / pre_accept_object，见 data/quest.lua）
 #   没接委托就交物 → 交物钩子不接管，引擎默认拒收
 #   接委托 → 交物被钩子接管（物品真的移交给老李头）→ 复命领赏
 #   任务状态记在角色 dbase 的 quest/lilaotou 上，随角色存档走

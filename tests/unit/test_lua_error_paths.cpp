@@ -1,7 +1,7 @@
 // test_lua_error_paths.cpp — 脚本回调抛错时的报错与回退契约
 //
 // 契约：CLuaNpcT / CLuaItemT / CLuaRoomT / CLuaSkill 的每个脚本回调包装层、
-// 以及通用挂点（pre_talk / pre_accept_object），在 lua_pcall 失败时必须
+// 以及通用钩子（pre_talk / pre_accept_object），在 lua_pcall 失败时必须
 //   1. 打一条 ERROR 日志，指明是哪个脚本的哪个回调失败（调用方定位线上
 //      故障的唯一线索：格式串 + 脚本名 + Lua 错误原文）；
 //   2. 按该回调既定语义回退基类实现（或静默吞掉），绝不让 Lua 错误穿透
@@ -15,7 +15,7 @@
 // 补写后下个心跳必须自愈装入新内容。
 //
 // 夹具：tests/unit/lua-tests/{npc,item,room,skill}/ 下的 t_error_* 夹具，
-// 每个回调都 error()，一条用例即可驱动整个报错面；通用挂点由用例直接往
+// 每个回调都 error()，一条用例即可驱动整个报错面；通用钩子由用例直接往
 // hooks 表注入抛错的钩子。
 //
 //
@@ -415,10 +415,12 @@ TEST_F(LuaErrorPathTest, ItemCallbacks_LogAndFallBackToBase)
     ASSERT_NE(holder, nullptr);
 
     ErrorLogProbe create_probe("Lua item create failed [t_error_item]");
+    ErrorLogProbe setup_probe("Lua item setup failed [t_error_item]");
     holder->set("base_name", "t_error_item");
     holder->create();
     holder->setup();
     create_probe.ExpectOnce();
+    setup_probe.ExpectOnce();
 
     CLuaItem* item = dynamic_cast<CLuaItem*>(holder.get());
     ASSERT_NE(item, nullptr);
@@ -683,7 +685,7 @@ TEST_F(LuaErrorPathTest, SkillCallbacks_LogAndFallBackToBase)
 }
 
 // ====================================================================
-// 通用挂点：钩子抛错时的报错与回退契约
+// 通用钩子：钩子抛错时的报错与回退契约
 // ====================================================================
 
 TEST_F(LuaErrorPathTest, QuestHooks_LogAndReturnSafeDefaults)

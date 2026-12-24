@@ -1,14 +1,14 @@
-# 挂点与数据文件（data）
+# 钩子与数据文件（data）
 
-> 参考资料：`lua-default/data/hooks.lua`（挂点接口的来源）、
+> 参考资料：`lua-default/data/hooks.lua`（钩子接口的来源）、
 > `lua-sample/data/*.lua`。dataset 以既有实现为准，与代码冲突时以代码为准。
 
 ## 1. 检查 dataset
 
-- 挂点参数和返回值以 `lua-default/data/hooks.lua` 的注释为准，每条注释都说明
+- 钩子参数和返回值以 `lua-default/data/hooks.lua` 的注释为准，每条注释都说明
   调用位置和返回值含义。检索 dataset 的 `data/hooks.lua`，确认本项目已经实现
-  哪些挂点。
-- 修改某个行为前，先检索是否已有挂点负责该行为；优先修改既有实现，避免重复
+  哪些钩子。
+- 修改某个行为前，先检索是否已有钩子负责该行为；优先修改既有实现，避免重复
   增加入口。
 - 检索新的 `data/*.lua` 文件名，确保没有重复。
 
@@ -22,28 +22,28 @@
 
 ## 3. 直接实现与通过 `install` 注册
 
-`data/hooks.lua` 是挂点表的实现文件。可以使用子模块组织代码，参考
+`data/hooks.lua` 是钩子表的实现文件。可以使用子模块组织代码，参考
 `lua-sample/data/hooks.lua` 开头：
 
 ```lua
 require("data.rank").install(rules)          -- 将称谓查询函数注册到 rules 表
-require("data.quest").install(hooks)         -- 将子模块挂点注册到 hooks 表
+require("data.quest").install(hooks)         -- 将子模块钩子注册到 hooks 表
 require("data.box_draw_log")                 -- 纯数据或建表模块只需 require
 
-function hooks.post_setup(me) ... end        -- 直接实现挂点
+function hooks.post_setup(me) ... end        -- 直接实现钩子
 function hooks.pre_kill_reward(killer, victim, reward) ... end
 ```
 
 `data/rank.lua` 等子模块导出 `install(t)`，在函数内给 `t.xxx` 赋函数：
-`rank` 注册到 `rules`，其他挂点模块通常注册到 `hooks`。挂点接口不变，
+`rank` 注册到 `rules`，其他钩子模块通常注册到 `hooks`。钩子接口不变，
 `install` 只负责组织代码。
 
-## 4. 常用挂点
+## 4. 常用钩子
 
 完整接口见 `lua-default/data/hooks.lua` 注释和 `docs/design/hooks.md`。
 下表只列常见入口：
 
-| 挂点 | 调用时机 | 返回值 |
+| 钩子 | 调用时机 | 返回值 |
 |---|---|---|
 | `post_setup(me)` | 属性和气血初始化末尾；NPC 与玩家都会调用，用 `is_user()` 区分 | 无；用 dbase 标记防止重复发放 |
 | `post_look(target, observer)` | 观察对象时 | 无，只输出内容 |
@@ -56,8 +56,8 @@ function hooks.pre_kill_reward(killer, victim, reward) ... end
 | `pre_hit(actor, target, detail)` | 攻击前检查 | `{reason=文案}` 表示拒绝；nil 表示允许 |
 | `pre_attack` / `pre_damage` / `pre_land` / `post_parry` / `post_damage` / `post_attack` | 战斗结算的不同阶段 | pre 根据返回字段修改结果或接管；post 用 `{text=…}` 补充文本，详见接口注释 |
 
-**任务链只使用 `pre_talk`、`pre_accept_object` 两个通用挂点**，引擎没有单独的
-「任务」挂点类型。完整任务写法使用 `quest-authoring`。
+**任务链只使用 `pre_talk`、`pre_accept_object` 两个通用钩子**，引擎没有单独的
+「任务」钩子类型。
 
 ## 5. 全局数据文件
 
@@ -81,8 +81,8 @@ function hooks.pre_kill_reward(killer, victim, reward) ... end
 | 症状 | 原因 | 处理 |
 |---|---|---|
 | 修改 hooks 后不生效 | dataset 未提供同名 `data/hooks.lua`，或文件不在正确的脚本根目录 | 核对 `script_root` 和文件位置；同名文件是整体替代，不会合并 |
-| 挂点参数对不上 | 凭记忆编写参数顺序 | 查看 `lua-default/data/hooks.lua` 的接口注释 |
+| 钩子参数对不上 | 凭记忆编写参数顺序 | 查看 `lua-default/data/hooks.lua` 的接口注释 |
 | 初始金钱或奖励重复发放 | 没有使用 dbase 完成标记 | 参照 `post_setup` 添加并检查标记键 |
 | 数据库表一直未创建 | 建表语句晚于 `prepare_tables` 才登记 | 改为在 `require` 阶段登记，见 §5 |
-| 子模块挂点未注册 | 没有调用 `install(hooks)`，或调用与实现顺序错误 | 检查 `data/hooks.lua` 开头的 `require` 和 `install` 顺序 |
+| 子模块钩子未注册 | 没有调用 `install(hooks)`，或调用与实现顺序错误 | 检查 `data/hooks.lua` 开头的 `require` 和 `install` 顺序 |
 | 钩子报错后行为不符合预期 | Lua 错误被引擎记录为 `LOG_ERROR`，随后执行默认处理 | 根据日志修复脚本，并在使用前检查 nil |

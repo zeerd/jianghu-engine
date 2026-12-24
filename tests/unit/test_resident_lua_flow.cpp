@@ -287,6 +287,26 @@ TEST_F(fixture, BackhomeInvitedGuestEntersWhenMasterHome)
     master_marker->move(nullptr);
 }
 
+TEST_F(fixture, LoadRoomRestoresSavedHouseName)
+{
+    register_house_entry("owner1", 0);
+    preset_house_archive("owner1", "owner1", 2);
+
+    CRoom* house = load_room("house_测试城_owner1");
+    ASSERT_NE(nullptr, house);
+    EXPECT_STREQ("雅室", house->name())
+        << "已有房屋存档时 create 重建房内物件不得覆盖房名";
+}
+
+TEST_F(fixture, LoadRoomFreshHouseUsesDefaultName)
+{
+    // 不预置房屋存档：工厂置 fail_ob，create 写入首建缺省房名
+    CRoom* house = load_room("house_测试城_owner1");
+    ASSERT_NE(nullptr, house);
+    EXPECT_NE(0, house->query("fail_ob"));
+    EXPECT_STREQ("房间", house->name());
+}
+
 // =====================================================================
 // clear_house：欠费扣除（不足 30 天不动、扣款、余额不足）
 // =====================================================================

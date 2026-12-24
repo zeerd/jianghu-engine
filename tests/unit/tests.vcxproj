@@ -339,6 +339,7 @@
     <ClCompile Include="test_opencode_runner.cpp" />
     <ClCompile Include="test_log_monitor.cpp" />
     <ClCompile Include="test_log_monitor_limits.cpp" />
+    <ClCompile Include="test_system_monitor.cpp" />
     <ClCompile Include="test_crash_report.cpp" />
     <ClCompile Include="test_crash_log.cpp" />
     <ClCompile Include="test_create_dump.cpp" />

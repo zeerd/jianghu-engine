@@ -1,7 +1,7 @@
 // test_attack.cpp - CAttack 攻击管线行为基线
 //
 // 一、直驱 resolve_parry / calculate_damage（AttackTestPeer friend 入口），锚定
-// 攻击管线钩子挂点的接线（钩子本身是数据集脚本，引擎只按事件词表分派；
+// 攻击管线钩子钩子的接线（钩子本身是数据集脚本，引擎只按事件词表分派；
 // 词表与契约见 docs/design/hooks.md）：
 //   1. 招架判定前 → hooks.pre_parry；
 //   2. 招架成立 → hooks.post_parry（landed=true）；

@@ -1,6 +1,6 @@
 ---
 name: quest-triger
-description: 给定接任务的 NPC 和 数据集，分析该 NPC 的任务流程，生成只含 Triger 部分的 ini 任务脚本。用于编写或扩展 X-MUD/叛逆客户端的任务自动化脚本。
+description: 给定接任务的 NPC 与数据集，分析该 NPC 的任务流程，生成只含 Triger 部分的 ini 任务自动化脚本。用户说「给这个 NPC 写任务脚本」「生成 Triger 脚本」「扩展这个 ini 任务」「写 X-MUD/叛逆客户端任务自动化脚本」时使用；只生成 Triger 部分，不实现剧情任务链，也不审查任务设计。
 ---
 
 # 任务脚本 Triger 生成

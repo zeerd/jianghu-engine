@@ -242,6 +242,7 @@ static const luaL_Reg global_funcs[]
        {"paihangbang", l_paihangbang},
        {"script_exists", l_script_exists},
        {"ini_get", l_ini_get},
+       {"system_stats", l_system_stats},
        {NULL, NULL}};
 
 //---------------------------------------------------------

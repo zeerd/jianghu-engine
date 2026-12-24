@@ -15,7 +15,7 @@ C++ → Lua 的脚本扩展通道按语义分两张全局表：
 
 事件 = 引擎做的一件可观测的事（买、看、出手、掉血……）。钩子名 = 位置 + 事件：
 `pre_<event>` 在引擎默认逻辑执行**前**征询，`post_<event>` 在默认逻辑执行**后**
-通知。名字本身即位置契约——读名字就知道挂点在事件哪一侧，不依赖注释记忆。
+通知。名字本身即位置契约——读名字就知道钩子在事件哪一侧，不依赖注释记忆。
 
 ### pre 侧契约
 
@@ -51,7 +51,7 @@ C++ 调用点，而不是脚本的义务——空对侧不给脚本带来任何�
 | `setup` | 角色初始化流程首尾（属性/气血/分支/体重算完前后） | `pre_setup` | `post_setup` |
 | `create` | 对象创建与重初始化首尾 | `pre_create` | `post_create` |
 | `look` | 观察输出前后 | `pre_look` | `post_look` |
-| `talk` | NPC 对话受理首尾（接管不触发 post；脚本完全自定义 `do_talk` 的 NPC 不经挂点） | `pre_talk` | `post_talk` |
+| `talk` | NPC 对话受理首尾（接管不触发 post；脚本完全自定义 `do_talk` 的 NPC 不经钩子） | `pre_talk` | `post_talk` |
 | `accept_object` | NPC 收物判定与接受前后 | `pre_accept_object` | `post_accept_object` |
 | `buy` | 收款前 / 交货后 | `pre_buy` | `post_buy` |
 | `channel` | 发言受理（权限/频率/身份处理完）前 / 广播完成后 | `pre_channel` | `post_channel` |
@@ -100,9 +100,9 @@ C++ 调用点，而不是脚本的义务——空对侧不给脚本带来任何�
 - 钩子名是脚本协议面（脚本按字符串引用）：改名 = 仓内教材与外部数据集同批
   硬切，无双名兼容期。
 
-## 战斗管线挂点的位置裁定（原审计条目，已裁定）
+## 战斗管线钩子的位置裁定（原审计条目，已裁定）
 
-1. **`post_parry` 的写回与位置**：该挂点位于招架判定落定之后
+1. **`post_parry` 的写回与位置**：该钩子位于招架判定落定之后
    （未招架支此时已在掉血之后），其 `damage` 覆盖对本次掉血不生效，且在成立支
    会覆盖 `RESULT_PARRY` 哨兵、破坏套装夺兵判定（`WeaponEffect` 按
    `damage == RESULT_PARRY` 识别）。**裁定**：`post_parry` 纯通知 + 通用 `text`
@@ -117,7 +117,7 @@ C++ 调用点，而不是脚本的义务——空对侧不给脚本带来任何�
    接管跳过伤害正合 pre 语义。
 3. **`post_talk` 时机**：接管（`handled`）时引擎侧对话未发生 → 不触发；
    引擎标准菜单支、NPC 菜单支、默认回绝支跑完后触发；脚本完全自定义
-   `do_talk`（不经 `base_do_talk`）的 NPC 两侧挂点都不经过（与 `pre_talk`
+   `do_talk`（不经 `base_do_talk`）的 NPC 两侧钩子都不经过（与 `pre_talk`
    现状一致）。
 4. **`post_hit` / `post_attack` / `post_fight` 三层边界**：
    `post_hit` = `CChar::cmd_hit_ob` 出手动作完成（战斗建立、`begin_fight` 落地）；

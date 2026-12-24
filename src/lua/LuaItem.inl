@@ -115,6 +115,35 @@ void CLuaItemT<T>::create(int flag)
     LOG_TRACE("OUT");
 }
 
+// 调用 Lua 脚本的 setup 函数（框架在 create() 之后调用）
+// 脚本未定义 setup 时回退到基类，保持与 NPC/Room 的钩子语义一致
+template <typename T>
+void CLuaItemT<T>::setup()
+{
+    if (m_script_ref == LUA_NOREF) {
+        T::setup();
+        return;
+    }
+
+    lua_State* L = g_LuaEngine->get_state();
+    CLuaActiveRefGuard _guard(m_script_ref);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, m_script_ref);
+    lua_getfield(L, -1, "setup");
+    if (!lua_isfunction(L, -1)) {
+        lua_pop(L, 2);
+        T::setup();
+        return;
+    }
+
+    lua_bind_push_object(L, this);
+    if (lua_pcall(L, 1, 0, 0) != LUA_OK) {
+        LOG_ERROR("Lua item setup failed [%s]: %s", m_script_name.c_str(),
+                  lua_tostring(L, -1));
+        lua_pop(L, 1);
+    }
+    lua_pop(L, 1);  // 弹出 script table
+}
+
 // 调用 Lua 脚本的 do_use 函数
 template <typename T>
 int CLuaItemT<T>::do_use(CChar* me, CContainer* target)

@@ -1,10 +1,10 @@
--- hooks.lua — C++ 挂点的默认实现与逐钩子签名源头（default_script_root 回退数据集）
+-- hooks.lua — C++ 钩子的默认实现与逐钩子签名源头（default_script_root 回退数据集）
 --
 -- 加载规则：开机按 script_root → default_script_root 逐级回退，**整文件先命中者生效**
 -- （LuaHook.cpp lua_hook_boot）。本文件位于 default_script_root；当 script_root
 -- 提供同名文件时以其实现为准——届时本文件的默认规则（如下方 pre_hit 的
 -- 75 级新手保护）不生效，等同该世界自行放宽。
--- 大部分挂点只做参考注释、无实现（缺席 = C++ 照常执行自身默认逻辑）；
+-- 大部分钩子只做参考注释、无实现（缺席 = C++ 照常执行自身默认逻辑）；
 -- 已实现的默认规则见各节标注。
 --
 -- 事件词表与 pre/post 总契约见 docs/design/hooks.md；**本文件是每个钩子的
@@ -59,13 +59,13 @@
 -- 对话与交付
 --
 -- hooks.pre_talk(npc, me, ask)
---   调用点：NPC 对话。CNpc::do_talk 与 Lua NPC 的 base_do_talk 共用此挂点，
+--   调用点：NPC 对话。CNpc::do_talk 与 Lua NPC 的 base_do_talk 共用此钩子，
 --   每次对话只咨询一次；脚本侧（任务等）据此决定是否接管本次对话。
 --   npc   对话对象；me  发起对话的角色；ask  本次询问的话题。
 --   返回值：{handled=true} = 接管本次对话（引擎终止对话，不再走任何询问菜单）；
 --           {flow="engine"} = 不接管，但本次对话归引擎标准询问流程；
 --           nil / 缺席 = 不接管，本次对话归对象自身流程（NPC 脚本询问菜单）。
---   注：脚本完全自定义 do_talk（不经 base_do_talk）的 NPC 不经此挂点。
+--   注：脚本完全自定义 do_talk（不经 base_do_talk）的 NPC 不经此钩子。
 --
 -- hooks.post_talk(npc, me, ask)
 --   调用点：引擎询问流程跑完后（pre_talk 接管时不触发——接管支的收尾写在

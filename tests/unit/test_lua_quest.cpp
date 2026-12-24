@@ -1,9 +1,9 @@
-// test_lua_quest.cpp - 任务系统经通用挂点接入的契约
+// test_lua_quest.cpp - 任务系统经通用钩子接入的契约
 //
 // 任务系统不再有 C++ 专用通道：数据集把 quest_mgr 装进全局 hooks 表，
-// 引擎只认两个通用挂点（pre_talk / pre_accept_object）；NPC 击杀结算复用
-// 引擎既有的 hooks.pre_kill_reward（唯一的击杀结算点），不另开挂点。
-// 本文件守护挂点的调用点契约：
+// 引擎只认两个通用钩子（pre_talk / pre_accept_object）；NPC 击杀结算复用
+// 引擎既有的 hooks.pre_kill_reward（唯一的击杀结算点），不另开钩子。
+// 本文件守护钩子的调用点契约：
 //   1. 缺席 = 不适用，C++ 走自身默认流程（询问菜单 / 不接收物品）；
 //   2. pre_talk 的 handled / flow 两个字段：接管对话 / 归引擎标准询问流程；
 //   3. pre_accept_object 的 handled 字段：物品交付已处理；
@@ -245,7 +245,7 @@ TEST_F(LuaQuestHookTest, PreAcceptObject_NotHandled_ReturnsZero)
 }
 
 // ====================================================================
-// NPC 击杀结算：任务结算复用引擎既有的 hooks.pre_kill_reward，不另开挂点
+// NPC 击杀结算：任务结算复用引擎既有的 hooks.pre_kill_reward，不另开钩子
 // ====================================================================
 
 // hooks.pre_kill_reward 是唯一的 NPC 击杀结算点：既可改写入账经验，也可承接

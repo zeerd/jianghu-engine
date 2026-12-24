@@ -18,6 +18,7 @@
 #include "IDatabase.h"
 #include "Item.h"  // into 的非活物目标
 #include "Sql.h"
+#include "SystemMonitor.h"
 #include "lua/LuaEngine.h"
 #include "lua/LuaHook.h"
 #include "test_lua_env.h"
@@ -380,6 +381,50 @@ TEST_F(CmdLuaCommandTest, Into_KeepsPreexistingInfinityFlag)
 
     me.move(&room);
     FreeIntoTarget(carrier);
+}
+
+// ====================================================================
+// 生产命令：lua-default/command/sysstats.lua —— 巫师查看系统资源监控
+// ====================================================================
+
+TEST_F(CmdLuaCommandTest, SysStats_NonWizardRejected)
+{
+    CmdLuaHarness harness;
+    EXPECT_EQ(harness.Dispatch("sysstats", &me, 0, ""), 0);
+    EXPECT_NE(std::string(g_notify_fail_msg).find("权限"), std::string::npos);
+}
+
+TEST_F(CmdLuaCommandTest, SysStats_InvalidSpanShowsUsage)
+{
+    me.set("grant", (long)CChar::GRANT_WIZARD);
+    CmdLuaHarness harness;
+    EXPECT_EQ(harness.Dispatch("sysstats", &me, 0, "2h"), 0);
+    EXPECT_NE(std::string(g_notify_fail_msg).find("用法"), std::string::npos);
+}
+
+TEST_F(CmdLuaCommandTest, SysStats_WizardGetsThirtyBucketRows)
+{
+    // 保证全局监控里有一拍样本，非空桶与空桶两行格式都走到
+    system_monitor().sample_once();
+    system_monitor().sample_once();
+
+    auto* wiz = new StateRecordingUser();
+    wiz->set_name("巫师", "sysstats_wiz");
+    wiz->set("grant", (long)CChar::GRANT_WIZARD);
+    wiz->set_max_encumbrance(1000000);
+    wiz->move(&room);
+    wiz->delete_temp("client/loading");
+    wiz->clear();
+
+    CmdLuaHarness harness;
+    EXPECT_EQ(harness.Dispatch("sysstats", wiz, 0, ""), 1);
+    EXPECT_TRUE(wiz->has("系统资源监控"));
+    EXPECT_TRUE(wiz->has("1h"));
+    // 标题 + 表头 + 30 个时间桶
+    EXPECT_EQ(static_cast<size_t>(32), wiz->msgs.size());
+
+    wiz->move(nullptr);
+    delete wiz;
 }
 
 // ====================================================================

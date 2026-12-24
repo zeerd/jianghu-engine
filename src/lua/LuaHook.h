@@ -7,7 +7,7 @@
  * docs/design/hooks.md）；rules = 规则查询（问句，无事件位置）；
  * commands = 命令分发。
  * 语义：钩子缺席（引擎未初始化 / 表或函数未定义）= 静默合法，
- * 调用方照常执行自身默认逻辑；在场 = 按各挂点契约消费返回值。
+ * 调用方照常执行自身默认逻辑；在场 = 按各钩子契约消费返回值。
  * 脚本由 lua_hook_boot 开机加载（script_root 优先，回退 default_script_root）。
  */
 

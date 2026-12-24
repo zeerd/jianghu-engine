@@ -1,6 +1,6 @@
 ---
 name: dataset-authoring
-description: 在游戏数据集（dataset 目录由用户给定，未给时先询问）中新建或修改单个、少量脚本。用户要求添加或修改房间、NPC、物品、状态（condition）、技能（skill）、挂点或数据文件（data）时使用，包括「给 dataset 加个房间」「加个商人 NPC」「做个新武器」「加个状态」「改一下 hooks」等请求。先检查 dataset 中的同类脚本，选择模板和可复用模块；会影响结果的歧义先请用户确认，再编码并运行完整验证。完整剧情任务链不属本技能，应使用 quest-authoring。
+description: 在游戏数据集（dataset 根目录未给时先询问）中新建或修改单个、少量脚本：房间、NPC、物品、状态（condition）、技能（skill）、钩子（hooks）与数据文件（data）。用户要求添加或修改 dataset 里的房间、NPC、物品、状态、技能、钩子或数据文件时使用，包括「给 dataset 加个房间」「加个商人 NPC」「做个新武器」「加个状态」「改一下 hooks」「改一下这个物品/房间/NPC」等请求。
 ---
 
 # 编写数据集脚本
@@ -16,8 +16,7 @@ description: 在游戏数据集（dataset 目录由用户给定，未给时先�
 2. **dataset 根目录**：使用用户提供的路径；没给就先问，不自行假设，
    也不默认使用引擎仓库中的 `lua-sample`。
 
-**与 `quest-authoring` 的分工**：本技能处理单个或少量房间、NPC、物品、状态、
-技能和挂点脚本。需要实现从接任务到发奖的完整剧情任务时，改用 `quest-authoring`。
+**适用范围**：本技能处理单个或少量房间、NPC、物品、状态、技能脚本，以及 `data/hooks.lua` 的钩子与 `data/` 下的数据文件。
 
 **先读代码**：`lua-sample/`、`lua-default/` 提供引擎示例，用户的 dataset 提供
 实际项目的写法。动手前检索同类脚本；本技能与代码不一致时，以代码为准。
@@ -33,8 +32,7 @@ description: 在游戏数据集（dataset 目录由用户给定，未给时先�
 | 物品（武器、药品、食物、装备、陈设、容器） | `references/item.md` |
 | 状态 condition（毒、醉等持续效果） | `references/condition.md` |
 | 技能 skill（武学、绝招、知识类） | `references/skill.md` |
-| 挂点 hooks、`data/` 数据文件 | `references/data.md` |
-| 完整剧情任务链 | 改用 `quest-authoring`，不使用本技能 |
+| 钩子 hooks、`data/` 数据文件 | `references/data.md` |
 
 一次需求涉及多类脚本时，分别阅读对应参考文件，并在同一次改动中统一设计。
 例如「一个带守卫的副本房」需要同时阅读 `room.md` 和 `npc.md`。
@@ -138,10 +136,10 @@ powershell -File .\_roomcheck.ps1
 |---|---|
 | `references/room.md` | 写房间前：`npcs`/`doors` 声明、注册名与显示名、固定刷新与临时 NPC、特殊房型 |
 | `references/npc.md` | 写 NPC 前：回调、询问和菜单、自定义死亡处理、战斗 NPC |
-| `references/item.md` | 写物品前：使用流程、基类复用、装备槽位、任务物品归属 |
+| `references/item.md` | 写物品前：使用流程、基类复用、装备槽位、物品标记与归属 |
 | `references/condition.md` | 写状态前：脚本接口、心跳次数、添加和移除状态 |
 | `references/skill.md` | 写技能前：出招表、学习和练习条件、知识类技能、绝招 |
-| `references/data.md` | 修改 hooks 或 data 文件前：挂点接口、加载顺序、`install` 注册方式 |
+| `references/data.md` | 修改 hooks 或 data 文件前：钩子接口、加载顺序、`install` 注册方式 |
 
 按 §1 选择需要的文件，不必全部阅读。与代码冲突时以代码为准。
 
@@ -155,5 +153,5 @@ powershell -File .\_roomcheck.ps1
 - [ ] 新增注释只说明功能、接口和设计理由，没有测试依据或迁移记录。
 - [ ] `stylua`、`validate.ps1`、`_roomcheck.ps1` 全部通过，`--check-lua`
       全量检查没有新增报错。
-- [ ] 修改 C++/Lua 后已运行 `style.ps1`；若修改了 `src/`，另按 `unit-test`
-      技能补充单元测试。本技能通常只修改 dataset。
+- [ ] 修改 C++/Lua 后已运行 `style.ps1`；若修改了 `src/`，另按项目单元测试
+      要求补充单元测试。本技能通常只修改 dataset。

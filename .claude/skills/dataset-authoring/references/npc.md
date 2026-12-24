@@ -105,7 +105,7 @@ end
 - 击杀者通过 `find("object", self:query("last_damage_from", "T"))` 查找，
   并用 `self:querystr("owner") == me:id(1)` 核对归属。
 - 固定击杀经验使用 `set("nk_bonus", N)`，由 `hooks.pre_kill_reward` 发放，
-  不经过 `nk_gain` 历练折算；挂点接口见 `references/data.md`。
+  不经过 `nk_gain` 历练折算；钩子接口见 `references/data.md`。
 
 ## 6. 战斗 NPC 要点
 

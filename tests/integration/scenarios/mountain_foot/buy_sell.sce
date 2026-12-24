@@ -1,6 +1,6 @@
 # buy_sell.sce — 商人：货物清单 / 购买 / 出售
 #
-# 覆盖：CVendor::do_list / do_buy / do_sell（含 pre_buy / post_buy 挂点）。
+# 覆盖：CVendor::do_list / do_buy / do_sell（含 pre_buy / post_buy 钩子）。
 # 判定：买卖各断言本人专属回执——`message_vision` 对本人渲染「你…」、对房间
 #   其他人渲染「<名字>…」，所以「你从杂货老板那里买下了…」只有自己买成功时
 #   才会出现，山脚多账号并行采购时不会被别人的成交串起来。

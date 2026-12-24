@@ -216,7 +216,7 @@ bool lua_hook_boot(lua_State* L)
     if (!hook_run_script(L, roots[0], "constants"))
         hook_run_script(L, roots[1], "constants");
 
-    // data/hooks.lua：C++ 挂点的脚本侧实现，缺失/失败记错并置 all_loaded=false
+    // data/hooks.lua：C++ 钩子的脚本侧实现，缺失/失败记错并置 all_loaded=false
     // （开机校验点）。commands 不在此加载：命令一律 command/<命令名>.lua 按需
     // require，commands 表与分发器完全由 C++ 构造，不依赖任何脚本文件。
     bool hooks_loaded = false;

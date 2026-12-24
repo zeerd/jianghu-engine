@@ -9,8 +9,8 @@
 #   运行包 jianghu-<版本>-x64.zip，解开为同名目录，内容为
 #     jianghu.exe、libmysql.dll、config.ini、lua-default\、lua-sample\、
 #     jianghu_cli.exe、cli.conf、cli\sample.dat、skills\
-#     （dataset-authoring、quest-authoring 两个内容创作技能，随包供
-#     数据集/任务链创作引用）
+#     （dataset-authoring、quest-design、quest-authoring 三个内容创作技能，随运行包
+#     一并分发，供编写数据集、设计剧情任务与编写任务代码时参考）
 #   调试包 jianghu-<版本>-x64-symbols.zip，解开为 jianghu-<版本>-symbols\，
 #     内容为 jianghu.pdb、jianghu.map、jianghu_cli.pdb。它们与运行包里的
 #     可执行文件出自同一次构建，做 dump 回溯时把 pdb 放到可执行文件同目录
@@ -162,7 +162,7 @@ Copy-Item (Join-Path $RootDir 'lua-sample') -Destination $StageDir -Recurse
 # 内容创作技能：数据集与任务链的创作规程随包分发，放 skills\ 顶层
 $SkillsStageDir = Join-Path $StageDir 'skills'
 New-Item -ItemType Directory -Force -Path $SkillsStageDir | Out-Null
-foreach ($SkillName in @('dataset-authoring', 'quest-authoring')) {
+foreach ($SkillName in @('dataset-authoring', 'quest-design', 'quest-authoring')) {
     $SkillSrc = Join-Path $RootDir (Join-Path '.claude\skills' $SkillName)
     if (-not (Test-Path $SkillSrc)) { throw "技能目录缺失：$SkillSrc" }
     Copy-Item $SkillSrc -Destination $SkillsStageDir -Recurse

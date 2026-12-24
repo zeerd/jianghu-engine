@@ -7,7 +7,7 @@
 // 封顶入账（公共算法）； 折算 times=(有效经验 − dx/2)/(dx+1) 的分子是
 // 受害者的 combat_exp，nkgain 档位只决定奖励量级——两者不同量纲，
 // 混用会让高历练击杀者把所有怪折成 0。彩票、经验倍率、朱果与 lu32
-// 悬赏属数据集 kill_bonus 挂点的内容，不作本文件被测面。
+// 悬赏属数据集 kill_bonus 钩子的内容，不作本文件被测面。
 //
 //
 #include "pch.h"
@@ -605,12 +605,12 @@ TEST_F(RewardPartyTest, NpcKillReward_HookBonusOverrides)
         LUA_OK);
     delete v;
 }
-// ---------------- pre_kill_reward：奖励为 0 时挂点仍被咨询（固定奖励不失效）
+// ---------------- pre_kill_reward：奖励为 0 时钩子仍被咨询（固定奖励不失效）
 // ---------------- 击杀奖励是数据集规则（如 1 级练级山鸡固定 10000
 // 经验），不得因 nk_gain 的上游因素（组队分红回传 0、晕倒归属拒发、高 cx
 // 经验折算钳成 0）算出 0 而失效：handle_npc_kill_reward 必须先咨询
-// pre_kill_reward 挂点，脚本返回 固定奖励即可入账并发提示；之后 (仍) 为 0
-// 的奖励保持静默——不入账、不 发提示、挂点缺席时行为与从前一致。
+// pre_kill_reward 钩子，脚本返回 固定奖励即可入账并发提示；之后 (仍) 为 0
+// 的奖励保持静默——不入账、不 发提示、钩子缺席时行为与从前一致。
 TEST_F(RewardPartyTest, NpcKillReward_ZeroReward_StillConsultsHook)
 {
     ensure_lua_env();
@@ -629,13 +629,13 @@ TEST_F(RewardPartyTest, NpcKillReward_ZeroReward_StillConsultsHook)
     v->set("level", (long)1);
     v->set("combat_exp", (long)10);  // 档位 NK 基数仅 35 → times 钳成 0
 
-    // 挂点缺席：0 奖励静默（不入账、不发提示）
+    // 钩子缺席：0 奖励静默（不入账、不发提示）
     g_reward.killer_reward(killer, v);
     EXPECT_EQ(1000000, killer->query("combat_exp"))
-        << "无挂点覆盖则 0 奖励不入账";
-    EXPECT_FALSE(killer->has("NK经验")) << "无挂点覆盖则 0 奖励不发提示";
+        << "无钩子覆盖则 0 奖励不入账";
+    EXPECT_FALSE(killer->has("NK经验")) << "无钩子覆盖则 0 奖励不发提示";
 
-    // 挂点在场：C++ 算出 0 也必须被咨询，固定奖励照常入账并发提示
+    // 钩子在场：C++ 算出 0 也必须被咨询，固定奖励照常入账并发提示
     EXPECT_EQ(luaL_dostring(L,
                             "kb_calls = 0;"
                             "__orig_kb = hooks.pre_kill_reward;"
@@ -647,9 +647,9 @@ TEST_F(RewardPartyTest, NpcKillReward_ZeroReward_StillConsultsHook)
     killer->clear();
     g_reward.killer_reward(killer, v);
     EXPECT_EQ(1, kb_calls())
-        << "0 奖励也必须咨询挂点，固定奖励不得因上游因素失效";
+        << "0 奖励也必须咨询钩子，固定奖励不得因上游因素失效";
     EXPECT_EQ(1000000 + 10000, killer->query("combat_exp"))
-        << "挂点写入的固定奖励入账（不按 nk_gain 的 0 丢弃）";
+        << "钩子写入的固定奖励入账（不按 nk_gain 的 0 丢弃）";
     EXPECT_TRUE(killer->has("获得10000点NK经验"));
     EXPECT_EQ(
         luaL_dostring(L,

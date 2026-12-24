@@ -149,9 +149,13 @@ function house.check_pays(self)
     self:set("need_pays", price)
 end
 
--- 建房：默认房名、睡眠房标记、柜子与仆役
+-- 建房：默认房名、睡眠房标记、柜子与仆役。
+-- 动态实例每次装载都会执行 create 重建房内物件；房名只在首建（读档未命中，
+-- 引擎置 fail_ob）时写缺省值，已有存档沿用读档恢复的玩家房名。
 function house.create(self)
-    self:set_name("房间", "house")
+    if self:query("fail_ob") ~= 0 then
+        self:set_name("房间", "house")
+    end
 
     self:set("sleep_room", 1)
     self:set("area", "house")

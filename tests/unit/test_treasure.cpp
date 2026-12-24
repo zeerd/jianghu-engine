@@ -245,6 +245,33 @@ TEST_F(TreasureRouteTest, CreateItemRestoresSavedataBeforeCreate)
 }
 
 // ====================================================================
+// setup 阶段：create 之后重新读档覆盖随机属性并恢复存盘路由
+// ====================================================================
+TEST_F(TreasureRouteTest, SetupRestoresSavedataAfterCreate)
+{
+    // 存档行不带新引擎的路由字段，setup 读回后须自行补齐
+    CMapping saved;
+    saved.set("name", "存盘宝刀");
+    saved.set("攻击", (mapping_value_t)999);
+    saved.set("unique_id", "uuid-setup-1");
+
+    db.SetQueryResultMatching(
+        "select obj_data from t_treasure",
+        MockDatabase::MakeSingleRow({saved.get_buffer()}));
+
+    CContainer* t = own(make_item("treasure_setup_test", "uuid-setup-1"));
+    ASSERT_NE(t, nullptr);
+
+    EXPECT_STREQ("存盘宝刀", t->querystr("name"))
+        << "setup 必须在 create 之后覆盖脚本生成的默认名称";
+    EXPECT_EQ(999, t->query("攻击"))
+        << "setup 必须在 create 之后覆盖脚本重掷的属性";
+    EXPECT_STREQ("t_treasure", t->querystr("save_table"));
+    EXPECT_STREQ("unique_id", t->querystr("save_key"));
+    EXPECT_EQ(1, t->query_attr(CMainObject::CAN_SAVE));
+}
+
+// ====================================================================
 // 箱子析构：声明专属表的箱内物件被 purge
 // ====================================================================
 TEST_F(TreasureRouteTest, BoxDestructPurgesRoutedItem)

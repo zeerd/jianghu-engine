@@ -9,6 +9,10 @@ function item.create(self, flag)
     error("create boom")
 end
 
+function item.setup(self)
+    error("setup boom")
+end
+
 function item.do_use(self, me, target)
     error("do_use boom")
 end

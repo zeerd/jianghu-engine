@@ -10,6 +10,10 @@ return {
         self:set("li_created", 1)
     end,
 
+    setup = function(self)
+        self:set("li_setup", 1)
+    end,
+
     do_use = function(self, me, target)
         return 1
     end,

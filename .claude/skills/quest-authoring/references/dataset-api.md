@@ -339,6 +339,30 @@ load("item", "<模板>"):move(me)         -- 发物品
 `$n` 表示第二人，全场景可见；只给当事人看的得物、结算、私语用 `tell_object`。
 动作叙述不要用 `say`，否则会被错误地加上说话人标签。
 
+### 称谓
+
+台词需要随对象的身份、性别、年龄或门派选择称呼时，显式调用称谓函数并把返回的
+字符串拼进文本：
+
+```lua
+query_respect(ob)        -- 对 ob 的尊称
+query_rude(ob)           -- 对 ob 的贬称
+query_self(ob)           -- ob 的谦称（自称）
+query_self_rude(ob)      -- ob 的粗俗自称
+```
+
+```lua
+self:say("这位" .. query_respect(me) .. "，留步。", me)
+self:say(string.format("%s怎么可能是%s的对手？", query_self(self), query_respect(me)), me)
+```
+
+- 在 `self:say`、`tell_object`、`message("vision", …)` 里拼接这些函数的返回值。
+  称谓文本由 `rules.rank` 钩子给出，角色可用 `rank_info/respect`、
+  `rank_info/rude`、`rank_info/self`、`rank_info/self_rude` 覆写；传入非角色对象时
+  返回空串，拼进句子前先检查返回值不为空。
+- 剧本已把称呼写成固定字面时照原字面写入；剧本要求称呼随对象变化，或把称呼
+  标为待定、占位时，改用称谓函数拼接。
+
 奖励公式与消息模板见 `reward-rules.md`。
 
 ## 9. 编码前必须检查的规则
@@ -366,6 +390,8 @@ load("item", "<模板>"):move(me)         -- 发物品
 12. **不在 workspace 留下测试用的错误脚本**；需要试验时在临时目录创建，用完即删。
 13. **临时 NPC 不用 `add_object("npc", ...)`**。该方式会在 `destruct` 后的房间
     刷新中补回 NPC；临时 NPC 应使用 `load("npc", ...)` + `move`，见 §7。
+14. **称谓拼接**：台词里的称呼用 §8「称谓」的称谓函数拼接，剧本写定的称呼
+    照抄字面。
 
 ## 10. 排查表
 

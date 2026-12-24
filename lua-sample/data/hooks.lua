@@ -1,9 +1,9 @@
--- hooks.lua — sample 世界（script_root = lua-sample）的 C++ 挂点实现
+-- hooks.lua — sample 世界（script_root = lua-sample）的 C++ 钩子实现
 --
 -- 加载规则：开机按 script_root → default_script_root 逐级回退，先命中者生效。
 -- 本文件位于 script_root，覆盖 lua-default/data/hooks.lua 参考脚本；
--- 未在此实现的挂点仍按“缺席 = C++ 默认逻辑”生效。
--- 事件词表、pre/post 通用契约与各挂点签名见 docs/design/hooks.md 与
+-- 未在此实现的钩子仍按“缺席 = C++ 默认逻辑”生效。
+-- 事件词表、pre/post 通用契约与各钩子签名见 docs/design/hooks.md 与
 -- lua-default/data/hooks.lua 的注释。
 --
 -- 出手准入（hooks.pre_hit）：本世界不设新手门槛——能否对他人动手属世界观
@@ -49,7 +49,7 @@ end
 --   咨询后仍 <=0 的奖励不入账、不发提示。
 function hooks.pre_kill_reward(killer, victim, reward)
     -- 固定击杀经验（nk_bonus）：入账值原本要过 nk_gain 的历练折算——对手历练
-    -- 远高于这类杂鱼时折出来就是 0，杀了等于白杀；写死在本挂点上才折不掉。
+    -- 远高于这类杂鱼时折出来就是 0，杀了等于白杀；写死在本钩子上才折不掉。
     -- 练级怪青蛇 nk_bonus=10000，山道强人 nk_bonus=100，其余 NPC 缺席走常规入账
     local bonus = victim:query("nk_bonus")
     if bonus ~= 0 then
