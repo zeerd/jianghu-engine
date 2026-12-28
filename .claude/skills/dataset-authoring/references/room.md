@@ -51,6 +51,10 @@ return {
 }
 ```
 
+`create` 排在 `type`、`name`、`npcs`、`doors` 等声明字段之后，是返回表的第一个
+函数；`do_look`、`init`、`handle_action` 等回调按调用顺序排在它后面。文件头第一行
+写文件名与中文名，随后说明房间用途。
+
 其他示例：`lua-sample/room/sample_tea_stall.lua` 演示房间资源和进房事件。
 
 **固定内容与临时内容分开写**：固定房间的 NPC 和出口使用 `npcs`、`doors`；

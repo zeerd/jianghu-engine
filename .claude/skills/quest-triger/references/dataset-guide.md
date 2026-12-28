@@ -55,7 +55,7 @@ return {
 | `create()` 里的 `set_name` | 中文名 + id |
 | `do_talk(self, me, ask)` | 接任务对话分支、菜单项第二参数（落点对照与话题词的写法见 `client-syntax.md` §3.6、§3.7） |
 | `handle_action(self, comm, me, arg)` | `askquest`/`report`/`fail` 等命令分发 |
-| `say()` / `tell_object()` / `message("vision", ...)` 原文 | **Msg/KEY 素材**（`string.format` 的固定部分写死，可变部分换 `*`） |
+| `say()` / `tell_object()` / `message("vision", ...)` 原文 | **Msg/KEY 素材**（`string.format` 的固定部分写死，可变部分换 `*`）；`say(文本, me)`/询问回答显示时行首多 `NPC中文名:` 前缀，`tell_object`/`message` 不加，见 `triger-syntax.md` 匹配文字要点 |
 | `me:query("xx/yy", "T")` 状态键 | 任务阶段判断（`!if` 用） |
 | `load("item", "xxx")` / `carry_object("xxx")` | 任务物品 id |
 | `position_npc()` 返回的 `env:name(1)` | 目标所在**房间名**（`!go` 目的地） |

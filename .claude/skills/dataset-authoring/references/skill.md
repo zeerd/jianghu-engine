@@ -28,6 +28,10 @@ return {
 }
 ```
 
+`create` 是返回表的第一个函数，`query_action`、`valid_learn`、`practice_skill`
+以及 `do_qi` 等绝招回调按调用顺序排在它后面。文件头第一行写文件名与中文技能名，
+随后说明技能用途。
+
 示例：`lua-sample/skill/sword_adv.lua` 包含完整战斗技能，
 `lua-sample/skill/qingyun_xinfa.lua` 演示知识类技能的最小实现。
 

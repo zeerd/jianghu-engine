@@ -36,6 +36,10 @@ return {
 }
 ```
 
+条件脚本没有 `create`，入口函数 `init` 放在返回表的第一个函数位置，
+`update_condition` 排在它后面。文件头第一行写文件名与状态名，随后说明状态效果
+与心跳次数依据。
+
 示例：`lua-sample/condition/snake_poison.lua` 演示可叠加的持续伤害，
 `lua-sample/condition/drunk.lua` 演示随倒计时变化的状态。
 

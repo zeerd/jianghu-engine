@@ -38,6 +38,10 @@ function hooks.pre_kill_reward(killer, victim, reward) ... end
 `rank` 注册到 `rules`，其他钩子模块通常注册到 `hooks`。钩子接口不变，
 `install` 只负责组织代码。
 
+数据文件没有 `create`。文件头注释写明文件名与用途；`require`、`install` 和常量
+排在最前面，入口函数（`hooks.lua` 的钩子函数、子模块的 `install`）按调用顺序
+紧随其后，局部辅助函数排在入口函数之后或使用前。
+
 ## 4. 常用钩子
 
 完整接口见 `lua-default/data/hooks.lua` 注释和 `docs/design/hooks.md`。
